@@ -70,6 +70,12 @@ are kept for at least two years; a per-product summary stores all-time highs and
 lows permanently while the product is tracked. When a product's snapshot is
 pruned as idle, its raw history and summary are removed with it.
 
+Availability is recorded separately as stock-state transitions, beginning with
+a baseline at the first persisted observation. Restock cards use the most recent
+out-of-stock period for their outage line and count prior restocks inside 90
+days; a stock flicker under a day is not shown. Transitions have no historical
+backfill and follow the same raw-retention window as price history.
+
 ## Outbox semantics
 
 - A baseline advance and its notification commit atomically, so a crash cannot
@@ -115,6 +121,8 @@ Opening an older database performs an idempotent migration:
   become `failed` with cause `LegacyState`.
 - `price_snapshots`, `delivered_entries`, `initialized_feeds`, `health_state`,
   and existing `price_notifications` rows are preserved.
+- `availability_history` is created if absent and starts empty; older stock
+  transitions cannot be backfilled from price snapshots.
 
 Take a consistent database backup before the first start with this version; the
 dropped tables are not recreated.
@@ -146,6 +154,7 @@ new-entry or delivery-history caps that can stop a feed permanently.
 | --- | --- |
 | Pure snapshot classification | `tests/test_price_snapshot_diff.py` |
 | Inline boundary, digest, reports, retries, atomic persistence | `tests/test_price_notification_outbox.py` |
+| Availability transitions, outage context, and retention | `tests/test_availability_history.py`, `tests/test_price_history_delivery.py`, `tests/test_price_history_retention.py` |
 | Shared scan limits, confirmation rotation, silent updates, health | `tests/test_price_scan_pipeline.py` |
 | Public entry points, conversion order, and delivery spacing | `tests/test_price_monitor_flow.py` |
 | Provider-specific confirmation and comparison | `tests/test_cccenter_price_monitor.py`, `tests/test_neksio_price_monitor.py`, `tests/test_setec_price_confirmation.py` |

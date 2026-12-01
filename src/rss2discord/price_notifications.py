@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 from enum import StrEnum
+from typing import cast
 
 from rss2discord.defaults import PRICE_HISTORY_WINDOW_DAYS
 from rss2discord.models import (
@@ -153,24 +155,17 @@ def entry_from_json(value: str) -> EntryData:
             payload.get("price_period_days", PRICE_HISTORY_WINDOW_DAYS),
         ),
         price_is_period_low=bool(payload.get("price_is_period_low", False)),
-        price_last_cheap_at=(
-            None
-            if payload.get("price_last_cheap_at") is None
-            else int(payload["price_last_cheap_at"])
-        ),
+        price_last_cheap_at=_optional_int(payload, "price_last_cheap_at"),
         price_history=_price_history_from_json(payload.get("price_history")),
-        restock_outage_seconds=(
-            None
-            if payload.get("restock_outage_seconds") is None
-            else int(payload["restock_outage_seconds"])
-        ),
-        restock_count_90d=(
-            None
-            if payload.get("restock_count_90d") is None
-            else int(payload["restock_count_90d"])
-        ),
+        restock_outage_seconds=_optional_int(payload, "restock_outage_seconds"),
+        restock_count_90d=_optional_int(payload, "restock_count_90d"),
         restocked=bool(payload.get("restocked", False)),
     )
+
+
+def _optional_int(payload: Mapping[str, object], key: str) -> int | None:
+    value = payload.get(key)
+    return None if value is None else int(cast(str | int, value))
 
 
 def _price_history_from_json(value: object) -> tuple[PriceHistoryWindow, ...]:
