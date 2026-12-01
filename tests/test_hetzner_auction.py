@@ -7,6 +7,7 @@ import pytest
 
 from rss2discord.configuration import FeedConfig
 from rss2discord.fetch_errors import FeedFetchError
+from rss2discord.models import SourceMetric
 from rss2discord.providers.hetzner_auction.catalog import (
     HetznerAuctionCatalogClient,
 )
@@ -214,6 +215,19 @@ def test_strategy_builds_card_fields() -> None:
     ]
     assert data.source_metrics[1].value == "64 GB ECC"
     assert data.source_metrics[2].value == "512 GB NVMe; 512 GB NVMe"
+
+
+def test_strategy_marks_a_fixed_price_listing() -> None:
+    strategy = HetznerAuctionStrategy(client=client_with())
+    server = HetznerAuctionServer.model_validate(
+        raw_server(fixed=True, reduce_next_timestamp=None),
+    )
+
+    data = strategy.get_entry_data(server)
+
+    assert "Fixed price" in data.description
+    assert "Next price reduction:" not in data.description
+    assert SourceMetric(label="Pricing", value="Fixed price") in data.source_metrics
 
 
 def test_config_accepts_hetzner_auction_strategy() -> None:

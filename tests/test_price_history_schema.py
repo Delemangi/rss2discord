@@ -187,6 +187,21 @@ def test_reinitialization_neither_duplicates_nor_resurrects_rows(
         assert _history_rows(connection) == []
 
 
+def test_availability_history_table_is_created(tmp_path: Path) -> None:
+    with sqlite3.connect(tmp_path / "state.db") as connection:
+        initialize_schema(connection)
+        initialize_schema(connection)
+
+        columns = [
+            str(row[1])
+            for row in connection.execute(
+                "PRAGMA table_info(availability_history)",
+            )
+        ]
+
+    assert columns == ["feed_id", "product_id", "available", "observed_at"]
+
+
 def test_primary_key_rejects_a_duplicate_observation(tmp_path: Path) -> None:
     with sqlite3.connect(tmp_path / "state.db") as connection:
         initialize_schema(connection)

@@ -1055,6 +1055,54 @@ def test_equal_price_restock_badges_without_redundant_previous_or_change() -> No
     assert "Stock" not in metrics
 
 
+def test_restock_reports_outage_duration_and_prior_restocks() -> None:
+    # Given - an item that returns after a long outage and has restocked before
+    message = make_message(
+        entry=EntryData(
+            title="Item",
+            link="https://example.test/item",
+            description="",
+            author="",
+            timestamp=None,
+            source_metrics=(
+                SourceMetric("Price", "80 MKD"),
+                SourceMetric("Stock", "In stock"),
+                SourceMetric("Merchant", "Example"),
+            ),
+            restocked=True,
+            restock_outage_seconds=18 * 86_400,
+            restock_count_90d=3,
+        ),
+    )
+
+    # When
+    metrics = get_metrics_content(message)
+
+    # Then - the outage and repeat-restock history are supporting details
+    assert "Out of stock: 18 days" in metrics
+    assert "Prior restocks: 3 in 90 days" in metrics
+    assert "Stock:" not in metrics
+
+
+def test_restock_hides_a_brief_stock_flicker() -> None:
+    # Given - an item that was unavailable for less than a day
+    message = make_message(
+        entry=EntryData(
+            title="Item",
+            link="https://example.test/item",
+            description="",
+            author="",
+            timestamp=None,
+            source_metrics=(SourceMetric("Price", "80 MKD"),),
+            restocked=True,
+            restock_outage_seconds=3_600,
+        ),
+    )
+
+    # Then - no outage line is worth the space
+    assert "Out of stock" not in get_metrics_content(message)
+
+
 def test_restock_with_price_drop_keeps_previous_and_change() -> None:
     # Given - an item that restocked and dropped in price at the same time
     message = make_message(

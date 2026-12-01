@@ -98,6 +98,8 @@ def woocommerce_product_metrics(
     metrics.append(
         SourceMetric("Stock", "In stock" if product.is_in_stock else "Out of stock"),
     )
+    if product.type == "variable":
+        metrics.append(SourceMetric("Pricing", "Variable"))
     if product.sku:
         metrics.append(SourceMetric("SKU", product.sku))
     return tuple(metrics)

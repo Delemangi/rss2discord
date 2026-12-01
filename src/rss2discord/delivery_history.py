@@ -11,6 +11,7 @@ from decimal import Decimal, InvalidOperation
 from rss2discord.defaults import (
     PRICE_HISTORY_WINDOW_DAYS,
     PRICE_HISTORY_WINDOWS,
+    RESTOCK_HISTORY_WINDOW_DAYS,
 )
 from rss2discord.models import PriceHistoryContext, PriceHistoryWindow, PriceSnapshot
 
@@ -44,6 +45,12 @@ class _ExtremeRow:
     low_observed_at: int
     high_amount: Decimal
     high_formatted: str
+
+
+@dataclass(frozen=True, slots=True)
+class _AvailabilityRow:
+    available: bool
+    observed_at: int
 
 
 def _chunks(values: tuple[str, ...], size: int) -> Iterable[tuple[str, ...]]:
@@ -115,6 +122,48 @@ def _last_cheap_at(
     if not candidates:
         return None
     return max(row.observed_at for row in candidates)
+
+
+def _restock_context(
+    observation: PriceSnapshot,
+    rows: Sequence[_AvailabilityRow],
+    now: int,
+) -> tuple[int | None, int | None]:
+    """Return the outage that just ended and the count of prior restocks."""
+    if observation.available is not True or not rows:
+        return None, None
+    ordered = sorted(rows, key=lambda row: row.observed_at)
+    out_of_stock = [row for row in ordered if not row.available]
+    if not out_of_stock:
+        return None, None
+    last_outage = out_of_stock[-1]
+    recovery = next(
+        (
+            row
+            for row in ordered
+            if row.observed_at > last_outage.observed_at and row.available
+        ),
+        None,
+    )
+    ended_at = now if recovery is None else recovery.observed_at
+    outage_seconds = max(0, ended_at - last_outage.observed_at)
+    cutoff = now - RESTOCK_HISTORY_WINDOW_DAYS * _SECONDS_PER_DAY
+    prior_restocks = 0
+    previous: _AvailabilityRow | None = None
+    for row in ordered:
+        # The recovery that ends this outage is the transition this card is
+        # reporting; it is not a prior restock even when the scan persisted it
+        # before the message was built.
+        if (
+            previous is not None
+            and not previous.available
+            and row.available
+            and (recovery is None or row.observed_at != recovery.observed_at)
+            and row.observed_at >= cutoff
+        ):
+            prior_restocks += 1
+        previous = row
+    return outage_seconds or None, prior_restocks or None
 
 
 def _window(
@@ -197,6 +246,15 @@ class PriceHistoryRepository:
         for chunk in _chunks(tuple(observations), _HISTORY_CHUNK_SIZE):
             rows_by_product = self._rows_by_product(feed_id, chunk, effective_now)
             extremes = self._extremes_by_product(feed_id, chunk)
+            availability_by_product = self._availability_by_product(
+                feed_id,
+                tuple(
+                    product_id
+                    for product_id in chunk
+                    if observations[product_id].available is True
+                ),
+                effective_now,
+            )
             for product_id in chunk:
                 observation = observations[product_id]
                 rows = rows_by_product.get(product_id, ())
@@ -244,6 +302,11 @@ class PriceHistoryRepository:
                 )
                 if all_time is not None:
                     windows.append(all_time)
+                outage_seconds, restock_count = _restock_context(
+                    observation,
+                    availability_by_product.get(product_id, ()),
+                    effective_now,
+                )
                 contexts[product_id] = PriceHistoryContext(
                     low=price_range.low,
                     low_formatted=price_range.low_formatted,
@@ -256,8 +319,41 @@ class PriceHistoryRepository:
                         currency_rows,
                         effective_now,
                     ),
+                    restock_outage_seconds=outage_seconds,
+                    restock_count_90d=restock_count,
                 )
         return contexts
+
+    def _availability_by_product(
+        self,
+        feed_id: str,
+        product_ids: tuple[str, ...],
+        now: int,
+    ) -> dict[str, tuple[_AvailabilityRow, ...]]:
+        if not product_ids:
+            return {}
+        placeholders = ", ".join("?" for _ in product_ids)
+        rows = self._connection.execute(
+            "SELECT product_id, available, observed_at "  # noqa: S608
+            "FROM availability_history WHERE feed_id = ? "
+            f"AND product_id IN ({placeholders}) AND observed_at <= ? "
+            "ORDER BY product_id, observed_at",
+            (feed_id, *product_ids, now),
+        )
+        grouped: dict[str, list[_AvailabilityRow]] = {}
+        for product_id, available, observed_at in rows:
+            try:
+                row = _AvailabilityRow(
+                    available=bool(int(str(available))),
+                    observed_at=int(str(observed_at)),
+                )
+            except (TypeError, ValueError):
+                continue
+            grouped.setdefault(str(product_id), []).append(row)
+        return {
+            product_id: tuple(product_rows)
+            for product_id, product_rows in grouped.items()
+        }
 
     def _extremes_by_product(
         self,

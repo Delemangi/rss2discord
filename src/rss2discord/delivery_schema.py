@@ -34,6 +34,7 @@ def initialize_schema(connection: sqlite3.Connection) -> None:
         _migrate_legacy_anhoch_snapshots(connection)
         _create_price_history(connection)
         _create_price_extremes(connection)
+        _create_availability_history(connection)
         _backfill_initialized_feeds(connection)
         _create_price_confirmation_cursors(connection)
         _migrate_legacy_price_cursors(connection)
@@ -200,6 +201,18 @@ class _ExtremeSeed:
     high_amount: Decimal
     high_formatted: str
     high_observed_at: int
+
+
+def _create_availability_history(connection: sqlite3.Connection) -> None:
+    # Availability history is append-only and starts empty: the first observed
+    # state is recorded on the next price scan. Old product-level rows are
+    # retained alongside price history and pruned with the snapshot.
+    connection.execute(
+        "CREATE TABLE IF NOT EXISTS availability_history ("
+        "feed_id TEXT NOT NULL, product_id TEXT NOT NULL, "
+        "available INTEGER NOT NULL, observed_at INTEGER NOT NULL, "
+        "PRIMARY KEY (feed_id, product_id, observed_at)) WITHOUT ROWID",
+    )
 
 
 def _create_price_extremes(connection: sqlite3.Connection) -> None:

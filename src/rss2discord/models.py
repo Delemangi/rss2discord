@@ -73,6 +73,10 @@ class EntryData:
     price_history: tuple[PriceHistoryWindow, ...] = ()
     # Most recent prior observation at or below the current price.
     price_last_cheap_at: int | None = None
+    # Stock-history context for restock alerts. The outage is measured from the
+    # last observed out-of-stock state; the count covers prior restocks only.
+    restock_outage_seconds: int | None = None
+    restock_count_90d: int | None = None
     # Marks a stock alert instead of a price move, so renderers do not title
     # the card as a change and digests can count it separately.
     restocked: bool = False
@@ -89,6 +93,8 @@ class PriceHistoryContext:
     is_low: bool
     windows: tuple[PriceHistoryWindow, ...] = ()
     last_cheap_at: int | None = None
+    restock_outage_seconds: int | None = None
+    restock_count_90d: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -27,6 +27,10 @@ INSERT_EXTREME = (
     "high_amount, high_formatted, high_observed_at) "
     "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
 )
+INSERT_AVAILABILITY = (
+    "INSERT INTO availability_history "
+    "(feed_id, product_id, available, observed_at) VALUES (?, ?, ?, ?)"
+)
 
 
 def insert_history(
@@ -95,6 +99,29 @@ def extreme_rows(store: DeliveryStore) -> list[tuple[str, str, str]]:
         for product_id, low, high in store._connection.execute(
             "SELECT product_id, low_amount, high_amount FROM price_extremes "
             "ORDER BY product_id",
+        )
+    ]
+
+
+def insert_availability(
+    store: DeliveryStore,
+    product_id: str,
+    available: bool,
+    observed_at: int,
+) -> None:
+    with store._connection:
+        store._connection.execute(
+            INSERT_AVAILABILITY,
+            ("feed", product_id, int(available), observed_at),
+        )
+
+
+def availability_rows(store: DeliveryStore) -> list[tuple[str, int, int]]:
+    return [
+        (str(product_id), int(available), int(observed_at))
+        for product_id, available, observed_at in store._connection.execute(
+            "SELECT product_id, available, observed_at FROM availability_history "
+            "ORDER BY product_id, observed_at",
         )
     ]
 
@@ -194,3 +221,33 @@ def test_zero_day_retention_is_a_no_op(tmp_path: Path) -> None:
         assert result.price_history == 0
         assert result.total == 0
         assert history_rows(store) == [("1", OLD - 100), ("1", OLD)]
+
+
+def test_old_availability_rows_keep_the_newest_for_observed_products(
+    tmp_path: Path,
+) -> None:
+    ancient = NOW - 800 * DAY
+    with DeliveryStore(tmp_path / "state.db") as store:
+        insert_snapshot(store, "1", NOW - DAY)
+        insert_availability(store, "1", False, ancient - 100)
+        insert_availability(store, "1", True, ancient)
+        insert_availability(store, "1", False, NOW - DAY)
+
+        result = store.prune_old_records(retention_days=RETENTION_DAYS)
+
+        assert result.availability_history == 2
+        assert availability_rows(store) == [("1", 0, NOW - DAY)]
+
+
+def test_availability_rows_for_idle_products_are_pruned_with_the_snapshot(
+    tmp_path: Path,
+) -> None:
+    with DeliveryStore(tmp_path / "state.db") as store:
+        insert_snapshot(store, "2", OLD - 100)
+        insert_availability(store, "2", False, OLD - 200)
+        insert_availability(store, "2", True, OLD - 100)
+
+        result = store.prune_old_records(retention_days=RETENTION_DAYS)
+
+        assert result.availability_history == 2
+        assert availability_rows(store) == []

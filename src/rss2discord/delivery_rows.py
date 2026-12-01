@@ -12,27 +12,36 @@ from rss2discord.price_amount import canonicalize_price_amount
 _SNAPSHOT_LOOKUP_CHUNK = 500
 
 _SNAPSHOT_ROW = tuple[str, str, str, str, str, int | None]
+_EXISTING_ROW = tuple[str, str, int | None]
 
 
 def _existing_snapshot_prices(
     connection: sqlite3.Connection,
     feed_id: str,
     product_ids: Iterable[str],
-) -> dict[str, tuple[str, str]]:
-    """Read the persisted amount and currency for the requested products."""
-    existing: dict[str, tuple[str, str]] = {}
+) -> dict[str, _EXISTING_ROW]:
+    """Read the persisted amount, currency, and availability per product."""
+    existing: dict[str, _EXISTING_ROW] = {}
     pending = tuple(product_ids)
     for start in range(0, len(pending), _SNAPSHOT_LOOKUP_CHUNK):
         chunk = pending[start : start + _SNAPSHOT_LOOKUP_CHUNK]
         placeholders = ", ".join("?" for _ in chunk)
         rows = connection.execute(
-            "SELECT product_id, amount, currency FROM price_snapshots "  # noqa: S608
+            "SELECT product_id, amount, currency, available "  # noqa: S608
+            "FROM price_snapshots "
             f"WHERE feed_id = ? AND product_id IN ({placeholders})",
             (feed_id, *chunk),
         )
         existing.update(
-            (str(product_id), (str(amount), str(currency)))
-            for product_id, amount, currency in rows
+            (
+                str(product_id),
+                (
+                    str(amount),
+                    str(currency),
+                    None if available is None else int(available),
+                ),
+            )
+            for product_id, amount, currency, available in rows
         )
     return existing
 
@@ -40,12 +49,12 @@ def _existing_snapshot_prices(
 def _existing_prices_by_feed(
     connection: sqlite3.Connection,
     snapshots: Iterable[_SNAPSHOT_ROW],
-) -> dict[tuple[str, str], tuple[str, str]]:
-    """Look up persisted prices per feed with a bounded IN clause."""
+) -> dict[tuple[str, str], _EXISTING_ROW]:
+    """Look up persisted prices and availability per feed with a bounded IN."""
     by_feed: dict[str, list[str]] = {}
     for feed_id, product_id, _amount, _formatted, _currency, _available in snapshots:
         by_feed.setdefault(feed_id, []).append(product_id)
-    existing: dict[tuple[str, str], tuple[str, str]] = {}
+    existing: dict[tuple[str, str], _EXISTING_ROW] = {}
     for feed_id, product_ids in by_feed.items():
         existing.update(
             ((feed_id, product_id), value)
@@ -61,15 +70,16 @@ def _existing_prices_by_feed(
 def _append_price_history(
     connection: sqlite3.Connection,
     snapshots: Iterable[_SNAPSHOT_ROW],
-    existing: dict[tuple[str, str], tuple[str, str]],
+    existing: dict[tuple[str, str], _EXISTING_ROW],
 ) -> None:
     """Record one history row per new or amount/currency-changing snapshot."""
     observed_at = int(time.time())
-    rows = [
-        (feed_id, product_id, amount, formatted, currency, observed_at)
-        for feed_id, product_id, amount, formatted, currency, _available in snapshots
-        if existing.get((feed_id, product_id)) != (amount, currency)
-    ]
+    rows: list[tuple[str, str, str, str, str, int]] = []
+    for feed_id, product_id, amount, formatted, currency, _available in snapshots:
+        previous = existing.get((feed_id, product_id))
+        if previous is not None and previous[:2] == (amount, currency):
+            continue
+        rows.append((feed_id, product_id, amount, formatted, currency, observed_at))
     connection.executemany(
         "INSERT OR IGNORE INTO price_history "
         "(feed_id, product_id, amount, formatted, currency, observed_at) "
@@ -77,6 +87,30 @@ def _append_price_history(
         rows,
     )
     _upsert_price_extremes(connection, rows)
+
+
+def _append_availability_history(
+    connection: sqlite3.Connection,
+    snapshots: Iterable[_SNAPSHOT_ROW],
+    existing: dict[tuple[str, str], _EXISTING_ROW],
+) -> None:
+    """Record the first observed stock state and every later transition."""
+    observed_at = int(time.time())
+    rows: list[tuple[str, str, int, int]] = []
+    for feed_id, product_id, _amount, _formatted, _currency, available in snapshots:
+        if available is None:
+            continue
+        previous = existing.get((feed_id, product_id))
+        if previous is not None and previous[2] == available:
+            continue
+        rows.append((feed_id, product_id, available, observed_at))
+    if not rows:
+        return
+    connection.executemany(
+        "INSERT OR IGNORE INTO availability_history "
+        "(feed_id, product_id, available, observed_at) VALUES (?, ?, ?, ?)",
+        rows,
+    )
 
 
 def _upsert_price_extremes(
@@ -188,3 +222,4 @@ def upsert_price_snapshots(
         materialized,
     )
     _append_price_history(connection, materialized, existing)
+    _append_availability_history(connection, materialized, existing)

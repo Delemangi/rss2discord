@@ -76,6 +76,8 @@ def entry_to_json(entry: EntryData) -> str:
         "price_period_days": entry.price_period_days,
         "price_is_period_low": entry.price_is_period_low,
         "price_last_cheap_at": entry.price_last_cheap_at,
+        "restock_outage_seconds": entry.restock_outage_seconds,
+        "restock_count_90d": entry.restock_count_90d,
         "price_history": [
             {
                 "days": window.days,
@@ -157,6 +159,16 @@ def entry_from_json(value: str) -> EntryData:
             else int(payload["price_last_cheap_at"])
         ),
         price_history=_price_history_from_json(payload.get("price_history")),
+        restock_outage_seconds=(
+            None
+            if payload.get("restock_outage_seconds") is None
+            else int(payload["restock_outage_seconds"])
+        ),
+        restock_count_90d=(
+            None
+            if payload.get("restock_count_90d") is None
+            else int(payload["restock_count_90d"])
+        ),
         restocked=bool(payload.get("restocked", False)),
     )
 

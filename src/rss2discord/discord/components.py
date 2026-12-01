@@ -5,6 +5,7 @@ from typing import Final
 from urllib.parse import quote
 
 from rss2discord.configuration import FeedConfig
+from rss2discord.defaults import RESTOCK_HISTORY_WINDOW_DAYS
 from rss2discord.discord.pwn_watch import (
     is_pwn_watch_feed,
     present_pwn_watch,
@@ -63,6 +64,8 @@ MAX_MEDIA_GALLERY_ITEMS: Final = 10
 # A well-formed <t:...:R> is tiny; this only bounds unparseable timestamps,
 # which fall back to being echoed verbatim.
 MAX_FOOTER_TIMESTAMP_CHARACTERS: Final = 128
+# Brief stock flickers are not worth a card line; only a real outage is.
+MIN_RESTOCK_OUTAGE_SECONDS: Final = 86_400
 
 SEPARATOR_SPACING_COMPACT: Final = 1
 METADATA_SEPARATOR: Final = " • "
@@ -418,6 +421,8 @@ def _metrics_with_price_details(
     _promote_discovery_reference_price(entry, metrics)
     _insert_discount_metric(entry, metrics, headline_badges)
     _apply_period_history(entry, metrics, headline_badges)
+    if entry.restocked:
+        _append_restock_history(entry, metrics)
 
     headline_badge = (
         HEADLINE_BADGE_SEPARATOR.join(headline_badges) if headline_badges else None
@@ -458,6 +463,41 @@ def _remove_restock_noise(entry: EntryData, metrics: list[SourceMetric]) -> None
             metric.label == "Stock" and metric.value.strip().casefold() == "in stock"
         )
     ]
+
+
+def _append_restock_history(entry: EntryData, metrics: list[SourceMetric]) -> None:
+    """Add how long the item was unavailable and how often it restocked."""
+    if entry.restock_outage_seconds is not None and (
+        entry.restock_outage_seconds >= MIN_RESTOCK_OUTAGE_SECONDS
+    ):
+        metrics.append(
+            SourceMetric(
+                "Out of stock",
+                _format_outage_duration(entry.restock_outage_seconds),
+            ),
+        )
+    if entry.restock_count_90d:
+        metrics.append(
+            SourceMetric(
+                "Prior restocks",
+                f"{entry.restock_count_90d} in {RESTOCK_HISTORY_WINDOW_DAYS} days",
+            ),
+        )
+
+
+def _format_outage_duration(seconds: int) -> str:
+    days = max(0, seconds) // 86_400
+    if days < 1:
+        return "less than a day"
+    if days == 1:
+        return "1 day"
+    if days < 60:
+        return f"{days} days"
+    if days < 365:
+        months = days // 30
+        return f"{months} month" if months == 1 else f"{months} months"
+    years = days // 365
+    return f"{years} year" if years == 1 else f"{years} years"
 
 
 def _drop_duplicate_previous_price(

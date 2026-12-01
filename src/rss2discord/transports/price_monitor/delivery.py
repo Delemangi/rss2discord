@@ -4,7 +4,7 @@ import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import replace
 from functools import partial
-from typing import assert_never, cast
+from typing import assert_never
 from uuid import uuid4
 
 from rss2discord.configuration import FeedConfig
@@ -307,6 +307,7 @@ def _deliver_inline_cards(
                 amount=record.current_amount,
                 formatted=record.current_price,
                 currency=record.currency,
+                available=True if record.entry.restocked else None,
             )
             for record in records
             if record.entry.price_change_percentage is not None
@@ -398,29 +399,38 @@ def _with_price_history(
     message: WebhookMessage,
     context: PriceHistoryContext | None,
 ) -> WebhookMessage:
-    """Attach range context to an inline change or restock card when one is known."""
-    if context is None or not context.windows:
+    """Attach range and restock context to an inline change or restock card."""
+    if context is None:
+        return message
+    if (
+        not context.windows
+        and context.restock_outage_seconds is None
+        and context.restock_count_90d is None
+    ):
         return message
     if message.entry.price_change_percentage is None and not message.entry.restocked:
         return message
-    first = context.windows[0]
-    return cast(
-        WebhookMessage,
-        replace(
-            message,
-            entry=replace(
-                message.entry,
-                price_period_low=first.low,
-                price_period_high=first.high,
-                price_period_days=(
-                    first.days if first.days is not None else PRICE_HISTORY_WINDOW_DAYS
-                ),
-                price_is_period_low=first.is_low,
-                price_history=context.windows,
-                price_last_cheap_at=context.last_cheap_at,
+    entry = message.entry
+    if context.windows:
+        first = context.windows[0]
+        entry = replace(
+            entry,
+            price_period_low=first.low,
+            price_period_high=first.high,
+            price_period_days=(
+                first.days if first.days is not None else PRICE_HISTORY_WINDOW_DAYS
             ),
-        ),
-    )
+            price_is_period_low=first.is_low,
+            price_history=context.windows,
+            price_last_cheap_at=context.last_cheap_at,
+        )
+    if message.entry.restocked:
+        entry = replace(
+            entry,
+            restock_outage_seconds=context.restock_outage_seconds,
+            restock_count_90d=context.restock_count_90d,
+        )
+    return replace(message, entry=entry)
 
 
 def _wait_before_next(
