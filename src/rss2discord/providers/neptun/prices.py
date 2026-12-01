@@ -9,7 +9,11 @@ from rss2discord.models import PriceSnapshot, SourceMetric
 from rss2discord.providers.catalog_price_monitor import CatalogPriceMonitor
 from rss2discord.providers.neptun.http import NEPTUN_LABEL
 from rss2discord.providers.neptun.models import NeptunProduct
-from rss2discord.providers.neptun.strategy import NeptunStrategy, format_neptun_mkd
+from rss2discord.providers.neptun.strategy import (
+    NeptunStrategy,
+    format_neptun_mkd,
+    neptun_detail_metrics,
+)
 from rss2discord.retries import FetchRetryPolicy
 from rss2discord.transports.price_monitor import price_direction
 
@@ -66,18 +70,7 @@ class NeptunPriceMonitor(CatalogPriceMonitor[NeptunProduct]):
                     format_neptun_mkd(product.regular_price),
                 ),
             )
-        metrics.extend(
-            (
-                SourceMetric("Manufacturer", product.manufacturer.name),
-                SourceMetric("Code", product.code_number),
-                SourceMetric(
-                    "Online",
-                    "Available"
-                    if product.available_online and product.available_webshop
-                    else "Unavailable",
-                ),
-            ),
-        )
+        metrics.extend(neptun_detail_metrics(product))
         return WebhookMessage(
             feed=self._feed,
             entry=replace(

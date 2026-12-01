@@ -13,6 +13,7 @@ from rss2discord.providers.ananas.bounds import (
 )
 from rss2discord.providers.ananas.models import AnanasProduct
 from rss2discord.providers.ananas.strategy import (
+    ananas_detail_metrics,
     format_ananas_mkd,
     format_ananas_timestamp,
 )
@@ -68,10 +69,7 @@ class AnanasPriceMonitor(CatalogPriceMonitor[AnanasProduct]):
             metrics.append(
                 SourceMetric("Original", format_ananas_mkd(product.base_price)),
             )
-        metrics.append(
-            SourceMetric("Stock", "In stock" if product.in_stock else "Out of stock"),
-        )
-        metrics.append(SourceMetric("Merchant", product.merchant))
+        metrics.extend(ananas_detail_metrics(product))
         return WebhookMessage(
             feed=self._feed,
             entry=EntryData(

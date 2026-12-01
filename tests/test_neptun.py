@@ -5,7 +5,11 @@ from pydantic import ValidationError
 
 from rss2discord.models import SourceMetric
 from rss2discord.providers.neptun.models import NeptunProduct
-from rss2discord.providers.neptun.strategy import NeptunStrategy, format_neptun_mkd
+from rss2discord.providers.neptun.strategy import (
+    NeptunStrategy,
+    format_neptun_mkd,
+    neptun_detail_metrics,
+)
 from tests.neptun_helpers import product_payload
 
 
@@ -49,6 +53,8 @@ def test_neptun_strategy_maps_product_to_rich_entry() -> None:
         SourceMetric("Manufacturer", "Lenovo"),
         SourceMetric("Code", "CODE-42"),
         SourceMetric("Online", "Available"),
+        SourceMetric("Warranty", "12 months"),
+        SourceMetric("Stock", "Only 3 left"),
     )
 
 
@@ -78,6 +84,40 @@ def test_neptun_product_models_observed_currency_and_warranty_types() -> None:
 
     assert product.currency_label == "ден."
     assert product.warranty == 12
+
+
+def test_neptun_detail_metrics_report_preorder_without_warranty() -> None:
+    payload = product_payload(42)
+    payload["Quantity"] = 0
+    payload["Preorder"] = True
+    payload["Warranty"] = 0
+    product = NeptunProduct.model_validate(payload)
+
+    metrics = neptun_detail_metrics(product)
+
+    assert SourceMetric("Stock", "Available for preorder") in metrics
+    assert not any(metric.label == "Warranty" for metric in metrics)
+
+
+def test_neptun_detail_metrics_hide_large_stock_counts() -> None:
+    payload = product_payload(42)
+    payload["Quantity"] = 25
+    product = NeptunProduct.model_validate(payload)
+
+    metrics = neptun_detail_metrics(product)
+
+    assert SourceMetric("Stock", "In stock") in metrics
+
+
+def test_neptun_detail_metrics_report_out_of_stock() -> None:
+    payload = product_payload(42)
+    payload["Quantity"] = 0
+    payload["Preorder"] = False
+    product = NeptunProduct.model_validate(payload)
+
+    metrics = neptun_detail_metrics(product)
+
+    assert SourceMetric("Stock", "Out of stock") in metrics
 
 
 def test_neptun_strategy_interprets_winter_date_in_europe_skopje() -> None:
