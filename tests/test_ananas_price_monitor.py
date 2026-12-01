@@ -12,6 +12,7 @@ from rss2discord.providers.ananas.prices import (
     AnanasCatalog,
     AnanasPriceMonitor,
 )
+from rss2discord.providers.ananas.strategy import ananas_detail_metrics
 from rss2discord.retries import FetchRetryPolicy, SQLiteRetryPolicy
 from rss2discord.transports.price_monitor import (
     PriceAlertDelivery,
@@ -44,6 +45,8 @@ def make_product(
     price: Decimal | int = 1000,
     base_price: Decimal | int | None = 1200,
     in_stock: bool = True,
+    available: int | None = 2,
+    has_variations: bool = False,
     merchant: str = "Ananas Shop",
 ) -> AnanasProduct:
     return AnanasProduct(
@@ -58,10 +61,10 @@ def make_product(
         base_price=None if base_price is None else Decimal(base_price),
         currency="MKD",
         in_stock=in_stock,
-        available=2,
+        available=available,
         merchant=merchant,
         first_published_ms=1_710_511_159_942,
-        has_variations=False,
+        has_variations=has_variations,
     )
 
 
@@ -154,7 +157,7 @@ def test_price_monitor_delivers_price_change_message(
             SourceMetric("Price", "900 ДЕН"),
             SourceMetric("Previous", "1.000 ДЕН", prior=True),
             SourceMetric("Original", "1.200 ДЕН"),
-            SourceMetric("Stock", "In stock"),
+            SourceMetric("Stock", "Only 2 left"),
             SourceMetric("Merchant", "Ananas Shop"),
         )
         assert store.load_price_snapshots("ananas")[0].amount == Decimal(900)
@@ -225,3 +228,31 @@ def test_price_monitor_groups_observations_by_slug(
         assert snapshots[0].product_id == "alpha"
         assert snapshots[0].amount == Decimal(700)
         assert len(sender.messages) == 1
+
+
+def test_ananas_detail_metrics_show_low_stock_and_variants() -> None:
+    product = make_product(available=4, has_variations=True)
+
+    assert ananas_detail_metrics(product) == (
+        SourceMetric("Stock", "Only 4 left"),
+        SourceMetric("Variants", "Multiple options"),
+        SourceMetric("Merchant", "Ananas Shop"),
+    )
+
+
+def test_ananas_detail_metrics_hide_large_stock_counts() -> None:
+    product = make_product(available=40)
+
+    assert ananas_detail_metrics(product) == (
+        SourceMetric("Stock", "In stock"),
+        SourceMetric("Merchant", "Ananas Shop"),
+    )
+
+
+def test_ananas_detail_metrics_report_out_of_stock() -> None:
+    product = make_product(in_stock=False)
+
+    assert ananas_detail_metrics(product) == (
+        SourceMetric("Stock", "Out of stock"),
+        SourceMetric("Merchant", "Ananas Shop"),
+    )

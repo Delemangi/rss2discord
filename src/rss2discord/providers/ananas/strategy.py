@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import final, override
+from typing import Final, final, override
 
 from rss2discord.models import EntryData, EntryId, SourceMetric
 from rss2discord.price_amount import canonicalize_price_amount, discount_percentage
@@ -11,6 +11,8 @@ from rss2discord.providers.ananas.bounds import ANANAS_LABEL
 from rss2discord.providers.ananas.catalog import AnanasCatalogClient
 from rss2discord.providers.ananas.models import AnanasProduct
 from rss2discord.transports.base import ScraperStrategy
+
+_LOW_STOCK_LIMIT: Final = 10
 
 
 @final
@@ -52,10 +54,7 @@ class AnanasStrategy(ScraperStrategy):
             metrics.append(
                 SourceMetric("Original", format_ananas_mkd(entry.base_price)),
             )
-        metrics.append(
-            SourceMetric("Stock", "In stock" if entry.in_stock else "Out of stock"),
-        )
-        metrics.append(SourceMetric("Merchant", entry.merchant))
+        metrics.extend(ananas_detail_metrics(entry))
         discount = (
             discount_percentage(entry.base_price, entry.price)
             if entry.base_price is not None
@@ -72,6 +71,23 @@ class AnanasStrategy(ScraperStrategy):
             source_metrics=tuple(metrics),
             discount_percentage=discount,
         )
+
+
+def ananas_detail_metrics(product: AnanasProduct) -> tuple[SourceMetric, ...]:
+    """Return the stock, variant, and merchant details worth showing."""
+    metrics = [SourceMetric("Stock", _ananas_stock_label(product))]
+    if product.has_variations:
+        metrics.append(SourceMetric("Variants", "Multiple options"))
+    metrics.append(SourceMetric("Merchant", product.merchant))
+    return tuple(metrics)
+
+
+def _ananas_stock_label(product: AnanasProduct) -> str:
+    if not product.in_stock:
+        return "Out of stock"
+    if product.available is not None and 0 < product.available <= _LOW_STOCK_LIMIT:
+        return f"Only {product.available} left"
+    return "In stock"
 
 
 def format_ananas_mkd(amount: Decimal) -> str:

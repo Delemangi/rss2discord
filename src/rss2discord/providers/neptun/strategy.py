@@ -14,6 +14,7 @@ from rss2discord.providers.neptun.models import NeptunProduct
 from rss2discord.transports.base import ScraperStrategy
 
 NEPTUN_TIME_ZONE: Final = "Europe/Skopje"
+_LOW_STOCK_LIMIT: Final = 10
 
 
 @final
@@ -45,18 +46,7 @@ class NeptunStrategy(ScraperStrategy):
             metrics.append(
                 SourceMetric("Original", format_neptun_mkd(entry.regular_price)),
             )
-        metrics.extend(
-            (
-                SourceMetric("Manufacturer", entry.manufacturer.name),
-                SourceMetric("Code", entry.code_number),
-                SourceMetric(
-                    "Online",
-                    "Available"
-                    if entry.available_online and entry.available_webshop
-                    else "Unavailable",
-                ),
-            ),
-        )
+        metrics.extend(neptun_detail_metrics(entry))
         discount = (
             discount_percentage(entry.regular_price, entry.actual_price)
             if entry.actual_price > 0 and entry.regular_price != entry.actual_price
@@ -82,6 +72,34 @@ class NeptunStrategy(ScraperStrategy):
             source_metrics=tuple(metrics),
             discount_percentage=discount,
         )
+
+
+def neptun_detail_metrics(product: NeptunProduct) -> tuple[SourceMetric, ...]:
+    """Return the availability, warranty, and identity details worth showing."""
+    metrics = [
+        SourceMetric("Manufacturer", product.manufacturer.name),
+        SourceMetric("Code", product.code_number),
+        SourceMetric(
+            "Online",
+            "Available"
+            if product.available_online and product.available_webshop
+            else "Unavailable",
+        ),
+    ]
+    if product.warranty > 0:
+        metrics.append(SourceMetric("Warranty", f"{product.warranty} months"))
+    metrics.append(SourceMetric("Stock", _neptun_stock_label(product)))
+    return tuple(metrics)
+
+
+def _neptun_stock_label(product: NeptunProduct) -> str:
+    if product.quantity > 0:
+        if product.quantity <= _LOW_STOCK_LIMIT:
+            return f"Only {product.quantity} left"
+        return "In stock"
+    if product.preorder:
+        return "Available for preorder"
+    return "Out of stock"
 
 
 def format_neptun_mkd(amount: int | Decimal) -> str:
