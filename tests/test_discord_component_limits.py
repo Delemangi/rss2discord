@@ -387,7 +387,7 @@ def test_discount_badge_respects_text_limits() -> None:
     assert len(contents[0]) <= MAX_HEADING_CHARACTERS
     assert contents[-1] == "-# News"
     assert len(contents[-1]) <= MAX_FOOTER_LINE_CHARACTERS
-    assert any("**20% off**" in content for content in contents)
+    assert any("**20% off list**" in content for content in contents)
 
 
 def test_price_change_card_without_history_fields_is_unchanged() -> None:
@@ -425,7 +425,7 @@ def test_price_change_card_without_history_fields_is_unchanged() -> None:
                         "type": 10,
                     },
                     {
-                        "content": "Price: **80 MKD** ~~90 MKD~~\n-# \u200b\n-# Change: -11.1% · Discount: 20% off\n-# List price: 100 MKD",
+                        "content": "Price: **80 MKD** ~~90 MKD~~\n-# \u200b\n-# Change: -11.1% · Discount: 20% off list\n-# List price: 100 MKD",
                         "type": 10,
                     },
                     {"content": "Description", "type": 10},
@@ -506,7 +506,7 @@ def test_restocked_false_price_change_card_is_unchanged() -> None:
                         "type": 10,
                     },
                     {
-                        "content": "Price: **80 MKD** ~~90 MKD~~\n-# \u200b\n-# Change: -11.1% · Discount: 20% off\n-# List price: 100 MKD",
+                        "content": "Price: **80 MKD** ~~90 MKD~~\n-# \u200b\n-# Change: -11.1% · Discount: 20% off list\n-# List price: 100 MKD",
                         "type": 10,
                     },
                     {"content": "Description", "type": 10},
@@ -555,7 +555,7 @@ def test_restocked_false_discovery_card_is_unchanged() -> None:
                         "type": 10,
                     },
                     {
-                        "content": "Price: **80 MKD** ~~100 MKD~~ · **20% off**",
+                        "content": "Price: **80 MKD** ~~100 MKD~~ · **20% off list**",
                         "type": 10,
                     },
                     {"content": "Description", "type": 10},

@@ -391,6 +391,34 @@ def test_all_time_window_uses_the_durable_summary(tmp_path: Path) -> None:
         "120 MKD",
         False,
     )
+    assert all_time.low_observed_at == NOW - 800 * DAY
+
+
+def test_context_reports_last_time_the_price_was_matched_or_beaten(
+    tmp_path: Path,
+) -> None:
+    connection = sqlite3.connect(tmp_path / "state.db")
+    initialize_schema(connection)
+    insert_history(connection, "1", "100", NOW - 40 * DAY)
+    insert_history(connection, "1", "70", NOW - 30 * DAY)
+    insert_history(connection, "1", "80", NOW - 5 * DAY)
+    connection.execute(
+        "INSERT INTO price_extremes "
+        "(feed_id, product_id, currency, first_observed_at, last_observed_at, "
+        "low_amount, low_formatted, low_observed_at, "
+        "high_amount, high_formatted, high_observed_at) "
+        "VALUES ('feed', '1', 'MKD', ?, ?, '70', '70 MKD', ?, '100', '100 MKD', ?)",
+        (NOW - 40 * DAY, NOW - 5 * DAY, NOW - 30 * DAY, NOW - 40 * DAY),
+    )
+    connection.commit()
+
+    context = PriceHistoryRepository(connection).load_price_history_context(
+        "feed",
+        {"1": snapshot("1", "80")},
+        now=NOW,
+    )["1"]
+
+    assert context.last_cheap_at == NOW - 5 * DAY
 
 
 def test_all_time_window_still_falls_back_to_rows_without_a_summary(

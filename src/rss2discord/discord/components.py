@@ -91,6 +91,7 @@ BARE_LINK_PREFIX: Final[re.Pattern[str]] = re.compile(
     re.IGNORECASE,
 )
 LINE_BREAK: Final[re.Pattern[str]] = re.compile("[\r\n\v\f\u2028\u2029]+")
+TIMESTAMP_TOKEN: Final[re.Pattern[str]] = re.compile(r"<t:\d+:[RrFfTtDd]>")
 
 
 def build_components_v2_payload(
@@ -126,6 +127,7 @@ def build_components_v2_payload(
     metrics_with_details, headline_discount_badge = _metrics_with_price_details(entry)
     metrics = _build_metrics(
         metrics_with_details,
+        entry,
         headline_suffix=headline_discount_badge,
     )
     footer = (
@@ -385,11 +387,11 @@ def _format_discount_percentage(percentage: str) -> str:
     """
     text = percentage.strip()
     if not text.endswith("%"):
-        return f"{text} off"
+        return f"{text} off list"
     value_text = text[:-1].strip()
     if "." in value_text:
         value_text = value_text.rstrip("0").rstrip(".")
-    return f"{value_text or '0'}% off"
+    return f"{value_text or '0'}% off list"
 
 
 def _metrics_with_price_details(
@@ -590,10 +592,12 @@ def _apply_period_history(
         badge_low = windows[low_index].low
         for window in _distinct_low_windows(windows[low_index + 1 :], badge_low):
             _append_period_low_metric(window, metrics)
+        _append_last_cheap_metric(entry, metrics)
         return
     _append_period_range_metric(windows[0], metrics)
     for window in _distinct_low_windows(windows[1:], None):
         _append_period_low_metric(window, metrics)
+    _append_last_cheap_metric(entry, metrics)
 
 
 def _period_label(window: PriceHistoryWindow) -> str:
@@ -629,8 +633,26 @@ def _append_period_low_metric(
 ) -> None:
     """Append a longer-window low so the current price can be compared to it."""
     label = f"{_period_label(window)} low"
+    if any(metric.label == label for metric in metrics):
+        return
+    value = window.low
+    if window.days is None and window.low_observed_at is not None and not window.is_low:
+        value = f"{window.low} · <t:{window.low_observed_at}:R>"
+    metrics.append(SourceMetric(label, value))
+
+
+def _append_last_cheap_metric(
+    entry: EntryData,
+    metrics: list[SourceMetric],
+) -> None:
+    """Show when the current price was last matched or beaten."""
+    if entry.price_last_cheap_at is None:
+        return
+    label = "Last this cheap"
     if not any(metric.label == label for metric in metrics):
-        metrics.append(SourceMetric(label, window.low))
+        metrics.append(
+            SourceMetric(label, f"<t:{entry.price_last_cheap_at}:R>"),
+        )
 
 
 def _append_period_range_metric(
@@ -662,6 +684,7 @@ def _is_price_decrease(entry: EntryData) -> bool:
 
 def _build_metrics(
     metrics: tuple[SourceMetric, ...],
+    entry: EntryData,
     headline_suffix: str | None = None,
 ) -> str | None:
     if not metrics:
@@ -678,7 +701,7 @@ def _build_metrics(
             headline = f"{headline}{HEADLINE_BADGE_SEPARATOR}{headline_suffix}"
         else:
             headline = headline_suffix
-    supporting = _grouped_supporting_metrics(rendered, prior_index)
+    supporting = _grouped_supporting_metrics(rendered, prior_index, entry)
 
     # Group related details rather than spending one line on every field. A
     # dense product alert would otherwise turn into a wall of subtext lines.
@@ -697,7 +720,7 @@ def _build_metrics(
     return "\n".join(lines)
 
 
-def _is_low_value_metric(metric: SourceMetric) -> bool:
+def _is_low_value_metric(entry: EntryData, metric: SourceMetric) -> bool:
     """Drop fields that rarely help a reader decide anything."""
     label = metric.label.strip().casefold()
     value = metric.value.strip().casefold()
@@ -707,12 +730,20 @@ def _is_low_value_metric(metric: SourceMetric) -> bool:
         return True
     if label == "online" and value in {"available", "online", "yes"}:
         return True
-    return label == "domain" and value.endswith((".redd.it", ".twimg.com"))
+    if label == "stock" and value in {"in stock", "available"}:
+        return True
+    if label == "domain" and value.endswith((".redd.it", ".twimg.com")):
+        return True
+    if label in {"manufacturer", "code", "sku", "product code", "merchant", "category"}:
+        title = entry.title.strip().casefold()
+        return len(value) >= 4 and value in title
+    return False
 
 
 def _grouped_supporting_metrics(
     metrics: tuple[SourceMetric, ...],
     prior_index: int | None,
+    entry: EntryData,
 ) -> tuple[tuple[SourceMetric, ...], ...]:
     """Group supporting metrics into movement, history, and detail lines."""
     deduped: list[SourceMetric] = []
@@ -720,7 +751,7 @@ def _grouped_supporting_metrics(
     if prior_index is not None:
         seen.add((metrics[prior_index].label, metrics[prior_index].value))
     for index, metric in enumerate(metrics):
-        if index in (0, prior_index) or _is_low_value_metric(metric):
+        if index in (0, prior_index) or _is_low_value_metric(entry, metric):
             continue
         key = (metric.label, metric.value)
         if key in seen:
@@ -734,7 +765,9 @@ def _grouped_supporting_metrics(
     for metric in deduped:
         if metric.label in {"Change", "Discount"}:
             movement.append(metric)
-        elif metric.label.endswith((" low", " range")):
+        elif metric.label == "Last this cheap" or metric.label.endswith(
+            (" low", " range"),
+        ):
             history.append(metric)
         else:
             details.append(metric)
@@ -798,10 +831,22 @@ def _metric_parts(metric: SourceMetric) -> tuple[str, str]:
     label = _escape_metadata_text(
         _truncate_rendered_text(metric.label, MAX_METRIC_LABEL_CHARACTERS),
     )
-    value = _escape_metadata_text(
+    value = _escape_metric_value(
         _truncate_rendered_text(metric.value, MAX_METRIC_VALUE_CHARACTERS),
     )
     return label, value
+
+
+def _escape_metric_value(text: str) -> str:
+    """Escape metric text while preserving Discord relative timestamps."""
+    parts: list[str] = []
+    start = 0
+    for match in TIMESTAMP_TOKEN.finditer(text):
+        parts.append(_escape_metadata_text(text[start : match.start()]))
+        parts.append(match.group(0))
+        start = match.end()
+    parts.append(_escape_metadata_text(text[start:]))
+    return "".join(parts)
 
 
 def _build_footer(

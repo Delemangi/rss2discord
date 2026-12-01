@@ -61,8 +61,9 @@ Inline price and restock cards carry a range for each history window the
 product has actually covered: 30 days, 90 days, 6 months, 1 year, and all-time.
 The strongest low becomes the headline badge (`All-time low`, `6-month low`, and
 so on); older lows remain as supporting metrics. A normal move shows the 30-day
-range plus any older reference lows. Windows longer than the tracked history are
-omitted rather than mislabelled.
+range plus any older reference lows and the last time the price was matched or
+beaten. The all-time low metric includes when that record was set. Windows
+longer than the tracked history are omitted rather than mislabelled.
 
 History is append-only per product. Raw observations back the finite windows and
 are kept for at least two years; a per-product summary stores all-time highs and

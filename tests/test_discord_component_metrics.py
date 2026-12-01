@@ -471,6 +471,30 @@ def test_low_value_provider_fields_are_not_rendered() -> None:
     )
 
 
+def test_default_stock_and_title_duplicates_are_not_rendered() -> None:
+    # Given - a title already naming the manufacturer, plus routine availability
+    message = make_message(
+        entry=EntryData(
+            title="Kingston Fury Beast 32GB DDR5",
+            link="https://example.test/item",
+            description="",
+            author="",
+            timestamp=None,
+            source_metrics=(
+                SourceMetric("Price", "11.450 MKD"),
+                SourceMetric("Manufacturer", "Kingston"),
+                SourceMetric("Stock", "In stock"),
+            ),
+        ),
+    )
+
+    # When
+    metrics = get_metrics_content(message)
+
+    # Then - neither the repeated manufacturer nor the default stock is shown
+    assert metrics == "Price: **11.450 MKD**"
+
+
 def test_unavailable_online_state_is_still_rendered() -> None:
     # Given - an availability signal that matters
     message = _with_metrics(
@@ -507,7 +531,7 @@ def test_discount_badges_headline_for_discovery_cards() -> None:
 
     # Then - the discount is prominent in the headline and the old price is
     # struck through beside it instead of taking a supporting line
-    assert metrics == "Price: **80 MKD** ~~100 MKD~~ · **20% off**"
+    assert metrics == "Price: **80 MKD** ~~100 MKD~~ · **20% off list**"
     assert "Discount:" not in metrics
 
 
@@ -537,16 +561,16 @@ def test_discount_stays_supporting_for_price_change_cards() -> None:
     # are labeled so the two percentages cannot be confused
     assert "Price: **80 MKD** ~~90 MKD~~" in metrics
     assert "Change: -10.0%" in metrics
-    assert "Discount: 20% off" in metrics
+    assert "Discount: 20% off list" in metrics
 
 
 def test_discount_badge_formats_whole_and_fractional_percentages() -> None:
     # Given - a discovery card for each discount shape
     cases = [
-        ("20.0%", "20% off"),
-        ("24.6%", "24.6% off"),
-        ("5.00%", "5% off"),
-        ("35.0%", "35% off"),
+        ("20.0%", "20% off list"),
+        ("24.6%", "24.6% off list"),
+        ("5.00%", "5% off list"),
+        ("35.0%", "35% off list"),
     ]
 
     for discount, expected_badge in cases:
@@ -722,7 +746,7 @@ def test_discount_stays_supporting_when_period_low_badges_headline() -> None:
     # Then - the low owns the headline; discount and change share the next line
     assert "Price: **80 MKD** ~~90 MKD~~ · **30-day low**" in metrics
     assert "Change: -11.1%" in metrics
-    assert "Discount: 20% off" in metrics
+    assert "Discount: 20% off list" in metrics
     assert "30-day range" not in metrics
 
 
@@ -750,7 +774,7 @@ def test_discovery_card_ignores_history_fields() -> None:
     metrics = get_metrics_content(message)
 
     # Then - discovery cards keep the discount headline with the old price struck
-    assert metrics == "Price: **80 MKD** ~~100 MKD~~ · **20% off**"
+    assert metrics == "Price: **80 MKD** ~~100 MKD~~ · **20% off list**"
     assert "30-day low" not in metrics
     assert "30-day range" not in metrics
 
@@ -832,6 +856,43 @@ def test_period_low_suppressed_by_positive_percentage_without_direction() -> Non
     assert "**30-day low**" not in metrics
 
 
+def test_history_line_includes_record_low_date_and_last_cheap() -> None:
+    # Given - a normal price move with durable history timestamps
+    record_low_at = 1_700_000_000
+    last_cheap_at = 1_710_000_000
+    message = make_message(
+        entry=EntryData(
+            title="Item",
+            link="https://example.test/item",
+            description="",
+            author="",
+            timestamp=None,
+            source_metrics=(SourceMetric("Price", "90 MKD"),),
+            price_change_percentage="-10.0%",
+            price_direction=PriceDirection.DECREASE,
+            price_history=(
+                PriceHistoryWindow(30, "30-day", "100 MKD", "120 MKD", False),
+                PriceHistoryWindow(
+                    None,
+                    "all-time",
+                    "70 MKD",
+                    "120 MKD",
+                    False,
+                    low_observed_at=record_low_at,
+                ),
+            ),
+            price_last_cheap_at=last_cheap_at,
+        ),
+    )
+
+    # When
+    metrics = get_metrics_content(message)
+
+    # Then - the record-low date and last matching price are both available
+    assert f"All-time low: 70 MKD · <t:{record_low_at}:R>" in metrics
+    assert f"Last this cheap: <t:{last_cheap_at}:R>" in metrics
+
+
 def test_dense_producer_metrics_do_not_hide_the_oldest_low() -> None:
     # Given - a real dense price card plus history windows appended after it
     message = make_message(
@@ -868,7 +929,7 @@ def test_dense_producer_metrics_do_not_hide_the_oldest_low() -> None:
     assert "**30-day low**" in metrics
     assert "90-day low: 10.990 den" in metrics
     assert "All-time low: 10.500 den" in metrics
-    assert "Change: -8.0% · Discount: 18.2% off" in metrics
+    assert "Change: -8.0% · Discount: 18.2% off list" in metrics
     assert "Product code: KF560C36-32" in metrics
     assert len(metrics) <= MAX_METRICS_CHARACTERS
 

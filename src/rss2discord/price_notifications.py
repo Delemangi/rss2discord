@@ -75,6 +75,7 @@ def entry_to_json(entry: EntryData) -> str:
         "price_period_high": entry.price_period_high,
         "price_period_days": entry.price_period_days,
         "price_is_period_low": entry.price_is_period_low,
+        "price_last_cheap_at": entry.price_last_cheap_at,
         "price_history": [
             {
                 "days": window.days,
@@ -82,6 +83,7 @@ def entry_to_json(entry: EntryData) -> str:
                 "low": window.low,
                 "high": window.high,
                 "is_low": window.is_low,
+                "low_observed_at": window.low_observed_at,
             }
             for window in entry.price_history
         ],
@@ -149,6 +151,11 @@ def entry_from_json(value: str) -> EntryData:
             payload.get("price_period_days", PRICE_HISTORY_WINDOW_DAYS),
         ),
         price_is_period_low=bool(payload.get("price_is_period_low", False)),
+        price_last_cheap_at=(
+            None
+            if payload.get("price_last_cheap_at") is None
+            else int(payload["price_last_cheap_at"])
+        ),
         price_history=_price_history_from_json(payload.get("price_history")),
         restocked=bool(payload.get("restocked", False)),
     )
@@ -163,6 +170,7 @@ def _price_history_from_json(value: object) -> tuple[PriceHistoryWindow, ...]:
             continue
         try:
             days_value = item.get("days")
+            low_observed_value = item.get("low_observed_at")
             windows.append(
                 PriceHistoryWindow(
                     days=None if days_value is None else int(days_value),
@@ -170,6 +178,9 @@ def _price_history_from_json(value: object) -> tuple[PriceHistoryWindow, ...]:
                     low=str(item["low"]),
                     high=str(item["high"]),
                     is_low=bool(item.get("is_low", False)),
+                    low_observed_at=(
+                        None if low_observed_value is None else int(low_observed_value)
+                    ),
                 ),
             )
         except (KeyError, TypeError, ValueError):

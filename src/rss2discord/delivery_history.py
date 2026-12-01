@@ -33,6 +33,7 @@ class _Range:
     high: Decimal
     high_formatted: str
     is_low: bool
+    low_observed_at: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +41,7 @@ class _ExtremeRow:
     first_observed_at: int
     low_amount: Decimal
     low_formatted: str
+    low_observed_at: int
     high_amount: Decimal
     high_formatted: str
 
@@ -72,10 +74,9 @@ def _range_for(
     candidates = [*(in_window), *([baseline] if baseline is not None else [])]
     if not candidates:
         return None
-    low_amount, low_formatted = min(
-        ((row.amount, row.formatted) for row in candidates),
-        key=lambda candidate: candidate[0],
-    )
+    low_row = min(candidates, key=lambda row: row.amount)
+    low_amount, low_formatted = low_row.amount, low_row.formatted
+    low_observed_at: int | None = low_row.observed_at
     high_amount, high_formatted = max(
         ((row.amount, row.formatted) for row in candidates),
         key=lambda candidate: candidate[0],
@@ -85,6 +86,7 @@ def _range_for(
     # the formatted text whenever it supplies an extreme.
     if observation.amount <= low_amount:
         low_amount, low_formatted = observation.amount, observation.formatted
+        low_observed_at = None
     if observation.amount >= high_amount:
         high_amount, high_formatted = observation.amount, observation.formatted
     return _Range(
@@ -93,7 +95,26 @@ def _range_for(
         high=high_amount,
         high_formatted=high_formatted,
         is_low=observation.amount <= low_amount,
+        low_observed_at=low_observed_at,
     )
+
+
+def _last_cheap_at(
+    observation: PriceSnapshot,
+    rows: Sequence[_HistoryRow],
+    now: int,
+) -> int | None:
+    """Return the latest prior observation at or below the current price."""
+    candidates = [
+        row
+        for row in rows
+        if row.currency == observation.currency
+        and row.amount <= observation.amount
+        and not (row.amount == observation.amount and row.observed_at >= now - 60)
+    ]
+    if not candidates:
+        return None
+    return max(row.observed_at for row in candidates)
 
 
 def _window(
@@ -107,6 +128,7 @@ def _window(
         low=price_range.low_formatted,
         high=price_range.high_formatted,
         is_low=price_range.is_low,
+        low_observed_at=price_range.low_observed_at,
     )
 
 
@@ -114,17 +136,32 @@ def _all_time_window(
     observation: PriceSnapshot,
     rows: Sequence[_HistoryRow],
     extreme: _ExtremeRow | None,
+    now: int,
 ) -> PriceHistoryWindow | None:
     """Use the durable summary when present, otherwise the retained rows."""
     if extreme is None:
         price_range = _range_for(observation, rows, 0)
-        return None if price_range is None else _window(None, "all-time", price_range)
+        if price_range is None:
+            return None
+        window = _window(None, "all-time", price_range)
+        if price_range.is_low:
+            return PriceHistoryWindow(
+                days=None,
+                label="all-time",
+                low=window.low,
+                high=window.high,
+                is_low=True,
+                low_observed_at=now,
+            )
+        return window
     low_amount = extreme.low_amount
     low_formatted = extreme.low_formatted
+    low_observed_at = extreme.low_observed_at
     high_amount = extreme.high_amount
     high_formatted = extreme.high_formatted
     if observation.amount <= low_amount:
         low_amount, low_formatted = observation.amount, observation.formatted
+        low_observed_at = now
     if observation.amount >= high_amount:
         high_amount, high_formatted = observation.amount, observation.formatted
     return PriceHistoryWindow(
@@ -133,6 +170,7 @@ def _all_time_window(
         low=low_formatted,
         high=high_formatted,
         is_low=observation.amount <= extreme.low_amount,
+        low_observed_at=low_observed_at,
     )
 
 
@@ -198,7 +236,12 @@ class PriceHistoryRepository:
                     )
                     if window_range is not None:
                         windows.append(_window(days, label, window_range))
-                all_time = _all_time_window(observation, rows, extreme)
+                all_time = _all_time_window(
+                    observation,
+                    rows,
+                    extreme,
+                    effective_now,
+                )
                 if all_time is not None:
                     windows.append(all_time)
                 contexts[product_id] = PriceHistoryContext(
@@ -208,6 +251,11 @@ class PriceHistoryRepository:
                     high_formatted=price_range.high_formatted,
                     is_low=price_range.is_low,
                     windows=tuple(windows),
+                    last_cheap_at=_last_cheap_at(
+                        observation,
+                        currency_rows,
+                        effective_now,
+                    ),
                 )
         return contexts
 
@@ -219,7 +267,7 @@ class PriceHistoryRepository:
         placeholders = ", ".join("?" for _ in product_ids)
         rows = self._connection.execute(
             "SELECT product_id, currency, first_observed_at, low_amount, "  # noqa: S608
-            "low_formatted, high_amount, high_formatted "
+            "low_formatted, low_observed_at, high_amount, high_formatted "
             "FROM price_extremes WHERE feed_id = ? "
             f"AND product_id IN ({placeholders})",
             (feed_id, *product_ids),
@@ -231,6 +279,7 @@ class PriceHistoryRepository:
             first_observed_at,
             low_amount,
             low_formatted,
+            low_observed_at,
             high_amount,
             high_formatted,
         ) in rows:
@@ -239,6 +288,7 @@ class PriceHistoryRepository:
                     first_observed_at=int(str(first_observed_at)),
                     low_amount=Decimal(str(low_amount)),
                     low_formatted=str(low_formatted),
+                    low_observed_at=int(str(low_observed_at)),
                     high_amount=Decimal(str(high_amount)),
                     high_formatted=str(high_formatted),
                 )

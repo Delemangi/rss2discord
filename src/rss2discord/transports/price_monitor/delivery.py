@@ -417,6 +417,7 @@ def _with_price_history(
                 ),
                 price_is_period_low=first.is_low,
                 price_history=context.windows,
+                price_last_cheap_at=context.last_cheap_at,
             ),
         ),
     )

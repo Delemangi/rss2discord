@@ -40,6 +40,7 @@ class PriceHistoryWindow:
     low: str
     high: str
     is_low: bool
+    low_observed_at: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,6 +71,8 @@ class EntryData:
     # Multi-window history used by current renderers; the scalar fields above
     # remain for outbox compatibility and older pending rows.
     price_history: tuple[PriceHistoryWindow, ...] = ()
+    # Most recent prior observation at or below the current price.
+    price_last_cheap_at: int | None = None
     # Marks a stock alert instead of a price move, so renderers do not title
     # the card as a change and digests can count it separately.
     restocked: bool = False
@@ -85,6 +88,7 @@ class PriceHistoryContext:
     high_formatted: str
     is_low: bool
     windows: tuple[PriceHistoryWindow, ...] = ()
+    last_cheap_at: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
