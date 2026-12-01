@@ -159,9 +159,6 @@ class HackerNewsAdapter:
         link: str,
     ) -> tuple[SourceMetric, ...]:
         metrics: list[SourceMetric] = []
-        rank = self._rank_for(item.id)
-        if rank is not None:
-            metrics.append(SourceMetric(label="Rank", value=f"#{rank}"))
         if item.score is not None:
             metrics.append(SourceMetric(label="Points", value=str(item.score)))
         if item.descendants is not None:
@@ -173,6 +170,9 @@ class HackerNewsAdapter:
             metrics.append(SourceMetric(label="Domain", value=domain))
         if item.type != "story":
             metrics.append(SourceMetric(label="Type", value=item.type.title()))
+        rank = self._rank_for(item.id)
+        if rank is not None:
+            metrics.append(SourceMetric(label="Rank", value=f"#{rank}"))
         return tuple(metrics)
 
     def _rank_for(self, item_id: int) -> int | None:

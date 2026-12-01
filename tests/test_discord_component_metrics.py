@@ -450,6 +450,41 @@ def test_blank_headline_metric_leaves_no_leading_newline() -> None:
     assert metrics == "-# A: B"
 
 
+def test_low_value_provider_fields_are_not_rendered() -> None:
+    # Given - fields that add no decision value for a normal reader
+    message = _with_metrics(
+        SourceMetric(label="Price", value="80 MKD"),
+        SourceMetric(label="Views", value="1,234"),
+        SourceMetric(label="Expires", value="2026-12-10"),
+        SourceMetric(label="Online", value="Available"),
+        SourceMetric(label="Domain", value="i.redd.it"),
+        SourceMetric(label="Stock", value="7"),
+    )
+
+    # When
+    metrics = get_metrics_content(message)
+
+    # Then - only the useful stock detail remains
+    assert "Stock: 7" in metrics
+    assert all(
+        value not in metrics for value in ("Views:", "Expires:", "Online:", "i.redd.it")
+    )
+
+
+def test_unavailable_online_state_is_still_rendered() -> None:
+    # Given - an availability signal that matters
+    message = _with_metrics(
+        SourceMetric(label="Price", value="80 MKD"),
+        SourceMetric(label="Online", value="Unavailable"),
+    )
+
+    # When
+    metrics = get_metrics_content(message)
+
+    # Then
+    assert "Online: Unavailable" in metrics
+
+
 def test_discount_badges_headline_for_discovery_cards() -> None:
     # Given - a product card with an original price and a discount
     message = make_message(
