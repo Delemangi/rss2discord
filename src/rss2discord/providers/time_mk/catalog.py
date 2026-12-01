@@ -188,6 +188,11 @@ class TimeMkCatalogClient:
 
 def normalize_time_mk_url(url: str) -> tuple[str, ...]:
     """Map one Time.mk URL to the ordered categories it should fetch."""
+    return _time_mk_categories(_time_mk_path(url))
+
+
+def _time_mk_path(url: str) -> str:
+    """Validate the feed origin and return its normalized path."""
     try:
         parsed = urlsplit(url)
         port = parsed.port
@@ -203,7 +208,12 @@ def normalize_time_mk_url(url: str) -> tuple[str, ...]:
         or parsed.fragment
     ):
         raise FeedFetchError(TIME_MK_LABEL, "InvalidUrl")
-    path = parsed.path.rstrip("/") or "/"
+    return parsed.path
+
+
+def _time_mk_categories(path: str) -> tuple[str, ...]:
+    """Map a validated path to the ordered categories it selects."""
+    path = path.rstrip("/") or "/"
     if path == "/":
         return TIME_MK_DEFAULT_CATEGORIES
     if path == "/all":

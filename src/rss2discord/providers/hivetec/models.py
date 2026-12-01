@@ -3,7 +3,6 @@
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
-from html import unescape
 from typing import Annotated, ClassVar, Final, Literal, Self
 from urllib.parse import urlsplit
 
@@ -17,6 +16,7 @@ from pydantic import (
 )
 
 from rss2discord.price_amount import canonicalize_price_amount
+from rss2discord.providers.text_normalization import require_display_text
 
 MAX_HIVETEC_CATEGORIES_PER_PRODUCT: Final = 16
 MAX_HIVETEC_IMAGES_PER_PRODUCT: Final = 16
@@ -65,7 +65,7 @@ class HivetecCategory(BaseModel):
     @field_validator("name")
     @classmethod
     def normalize_name(cls, name: str) -> str:
-        return _require_normalized_text(name)
+        return require_display_text(name)
 
 
 class HivetecProduct(BaseModel):
@@ -110,7 +110,7 @@ class HivetecProduct(BaseModel):
     @field_validator("name")
     @classmethod
     def normalize_name(cls, name: str) -> str:
-        return _require_normalized_text(name)
+        return require_display_text(name)
 
     @model_validator(mode="after")
     def require_first_party_product_url(self) -> Self:
@@ -149,21 +149,6 @@ class HivetecProductDate(BaseModel):
 class HivetecDiscoveryProduct:
     product: HivetecProduct
     published_at: datetime
-
-
-def _normalize_text(value: str) -> str:
-    printable = "".join(
-        character if character.isprintable() else " " for character in unescape(value)
-    )
-    return " ".join(printable.split())
-
-
-def _require_normalized_text(value: str) -> str:
-    normalized = _normalize_text(value)
-    if not normalized:
-        msg = "display text must not be empty"
-        raise ValueError(msg)
-    return normalized
 
 
 def _is_first_party_url(url: str, path_prefix: str) -> bool:

@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from datetime import UTC, date, datetime, timedelta
 from typing import Final
-from urllib.parse import urljoin, urlsplit, urlunsplit
+from urllib.parse import SplitResult, urljoin, urlsplit, urlunsplit
 
 from bs4 import BeautifulSoup, Tag
 
@@ -102,9 +102,26 @@ def _listing_identity(
     row: Tag,
     request: Pazar3PageRequest,
 ) -> tuple[Tag, EntryId, str]:
+    raw_id = _listing_id(row)
+    links = row.select("a.Link_vis[href]")
+    if len(links) != 1:
+        raise FeedFetchError(PAZAR3_LABEL, "InvalidListingIdentity")
+    link = links[0]
+    href = _attribute(link, "href")
+    if href is None:
+        raise FeedFetchError(PAZAR3_LABEL, "InvalidListingIdentity")
+    parsed = _listing_url(href, request, raw_id)
+    return (
+        link,
+        EntryId(raw_id),
+        urlunsplit(("https", request.scope.host, parsed.path, "", "")),
+    )
+
+
+def _listing_id(row: Tag) -> str:
+    """Return a canonical decimal product ID or fail closed."""
     raw_id_value = row.get("data-product-id")
     raw_id = raw_id_value if isinstance(raw_id_value, str) else None
-    links = row.select("a.Link_vis[href]")
     if (
         raw_id is None
         or raw_id != raw_id.strip()
@@ -112,13 +129,17 @@ def _listing_identity(
         or not raw_id.isdecimal()
         or len(raw_id) > _MAX_ID_DIGITS
         or raw_id != str(int(raw_id))
-        or len(links) != 1
     ):
         raise FeedFetchError(PAZAR3_LABEL, "InvalidListingIdentity")
-    link = links[0]
-    href = _attribute(link, "href")
-    if href is None:
-        raise FeedFetchError(PAZAR3_LABEL, "InvalidListingIdentity")
+    return raw_id
+
+
+def _listing_url(
+    href: str,
+    request: Pazar3PageRequest,
+    raw_id: str,
+) -> SplitResult:
+    """Parse a listing link and require the configured same-origin path."""
     try:
         parsed = urlsplit(urljoin(f"https://{request.scope.host}/", href))
         port = 443 if parsed.port is None else parsed.port
@@ -137,11 +158,7 @@ def _listing_identity(
         or path_id != raw_id
     ):
         raise FeedFetchError(PAZAR3_LABEL, "InvalidListingIdentity")
-    return (
-        link,
-        EntryId(raw_id),
-        urlunsplit(("https", request.scope.host, parsed.path, "", "")),
-    )
+    return parsed
 
 
 def _parse_activity(value: str, local_now: datetime) -> datetime | None:
