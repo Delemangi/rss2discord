@@ -2,7 +2,8 @@
 
 from abc import ABC, abstractmethod
 from collections.abc import Iterable
-from typing import Any, cast
+from decimal import Decimal
+from typing import Any, Protocol, cast
 
 from rss2discord.configuration import FeedConfig
 from rss2discord.discord.message import WebhookMessage
@@ -99,3 +100,51 @@ class CatalogPriceMonitor[ProductT](ABC):
         current: PriceSnapshot,
     ) -> WebhookMessage:
         """Build one price-change card."""
+
+
+class MkdPricedProduct(Protocol):
+    """Fields shared by complete catalogs priced in Macedonian denars."""
+
+    @property
+    def product_id(self) -> str: ...
+
+    @property
+    def amount(self) -> Decimal: ...
+
+    @property
+    def currency(self) -> str: ...
+
+
+class MkdCatalogPriceMonitor[ProductT: MkdPricedProduct](
+    CatalogPriceMonitor[ProductT],
+    ABC,
+):
+    """Deduplicate and monitor a complete catalog of positive MKD products."""
+
+    def _observations(
+        self,
+        products: Iterable[ProductT],
+    ) -> tuple[PriceObservation[ProductT], ...]:
+        observations: list[PriceObservation[ProductT]] = []
+        for product in self._priced_products(tuple(products)):
+            snapshot = self._snapshot(product)
+            if snapshot is None:
+                continue
+            observations.append(PriceObservation(product, snapshot))
+        return tuple(observations)
+
+    @staticmethod
+    def _priced_products(
+        products: tuple[ProductT, ...],
+    ) -> tuple[ProductT, ...]:
+        """Keep the first observation per ID and only positive MKD prices."""
+        seen: set[str] = set()
+        priced: list[ProductT] = []
+        for product in products:
+            if product.product_id in seen:
+                continue
+            seen.add(product.product_id)
+            if product.currency != "MKD" or product.amount <= 0:
+                continue
+            priced.append(product)
+        return tuple(priced)
