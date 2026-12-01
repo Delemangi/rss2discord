@@ -92,6 +92,25 @@ def test_a_new_snapshot_appends_one_history_row(tmp_path: Path) -> None:
         assert abs(observed_at - int(time.time())) <= 5
 
 
+def test_price_changes_maintain_all_time_extremes(tmp_path: Path) -> None:
+    with DeliveryStore(tmp_path / "state.db") as store:
+        store.upsert_price_snapshot(snapshot("1", "100"))
+        store.upsert_price_snapshot(snapshot("1", "80"))
+        store.upsert_price_snapshot(snapshot("1", "120"))
+
+        row = store._connection.execute(
+            "SELECT first_observed_at, last_observed_at, low_amount, low_formatted, "
+            "high_amount, high_formatted FROM price_extremes "
+            "WHERE feed_id = 'feed' AND product_id = '1' AND currency = 'MKD'",
+        ).fetchone()
+
+    assert row is not None
+    first, last, low, low_formatted, high, high_formatted = row
+    assert first <= last
+    assert (low, low_formatted) == ("80", "80 MKD")
+    assert (high, high_formatted) == ("120", "120 MKD")
+
+
 def test_an_amount_change_appends_one_history_row(tmp_path: Path) -> None:
     with DeliveryStore(tmp_path / "state.db") as store:
         store.upsert_price_snapshot(snapshot("1", "100"))
@@ -343,6 +362,58 @@ def test_a_pre_window_row_equal_to_the_current_price_still_counts(
     assert context.low == Decimal(90)
     assert context.high == Decimal(90)
     assert context.is_low is True
+
+
+def test_all_time_window_uses_the_durable_summary(tmp_path: Path) -> None:
+    connection = sqlite3.connect(tmp_path / "state.db")
+    initialize_schema(connection)
+    insert_history(connection, "1", "120", NOW - 40 * DAY)
+    connection.execute(
+        "INSERT INTO price_extremes "
+        "(feed_id, product_id, currency, first_observed_at, last_observed_at, "
+        "low_amount, low_formatted, low_observed_at, "
+        "high_amount, high_formatted, high_observed_at) "
+        "VALUES ('feed', '1', 'MKD', ?, ?, '50', '50 MKD', ?, '120', '120 MKD', ?)",
+        (NOW - 800 * DAY, NOW - 40 * DAY, NOW - 800 * DAY, NOW - 40 * DAY),
+    )
+    connection.commit()
+
+    context = PriceHistoryRepository(connection).load_price_history_context(
+        "feed",
+        {"1": snapshot("1", "90")},
+        now=NOW,
+    )["1"]
+
+    all_time = context.windows[-1]
+    assert (all_time.label, all_time.low, all_time.high, all_time.is_low) == (
+        "all-time",
+        "50 MKD",
+        "120 MKD",
+        False,
+    )
+
+
+def test_all_time_window_still_falls_back_to_rows_without_a_summary(
+    tmp_path: Path,
+) -> None:
+    connection = sqlite3.connect(tmp_path / "state.db")
+    initialize_schema(connection)
+    insert_history(connection, "1", "40", NOW - 500 * DAY)
+    insert_history(connection, "1", "100", NOW - DAY)
+    connection.commit()
+
+    context = PriceHistoryRepository(connection).load_price_history_context(
+        "feed",
+        {"1": snapshot("1", "80")},
+        now=NOW,
+    )["1"]
+
+    all_time = context.windows[-1]
+    assert (all_time.low, all_time.high, all_time.is_low) == (
+        "40 MKD",
+        "100 MKD",
+        False,
+    )
 
 
 def test_many_product_ids_are_queried_in_chunks(tmp_path: Path) -> None:

@@ -31,10 +31,10 @@ max_post_age_days: 7
 
 # Prune delivered entries, sent or dead-lettered price notifications, and idle
 # products with their price snapshots and history at startup and once per day.
-# Price history for products still observed is retained so multi-window lows
-# remain available. Set to 0 to disable retention. If max_post_age_days is 0,
-# this must also be 0; otherwise it must be at least max_post_age_days.
-# Configuration validation enforces that pairing.
+# Raw price history is retained for at least two years; a per-product summary
+# keeps all-time highs and lows after older rows are pruned. Set to 0 to disable
+# retention. If max_post_age_days is 0, this must also be 0; otherwise it must
+# be at least max_post_age_days. Configuration validation enforces that pairing.
 state_retention_days: 90
 
 # Optional daily health summary. Leave health_webhook unset to disable.

@@ -64,9 +64,10 @@ so on); older lows remain as supporting metrics. A normal move shows the 30-day
 range plus any older reference lows. Windows longer than the tracked history are
 omitted rather than mislabelled.
 
-History is append-only per product and retained while the product is still
-observed, so all-time comparisons survive ordinary state retention. When a
-product's snapshot is pruned as idle, its history is removed with it.
+History is append-only per product. Raw observations back the finite windows and
+are kept for at least two years; a per-product summary stores all-time highs and
+lows permanently while the product is tracked. When a product's snapshot is
+pruned as idle, its raw history and summary are removed with it.
 
 ## Outbox semantics
 
