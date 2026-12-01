@@ -110,13 +110,14 @@ def _prune_state(store: DeliveryStore, retention_days: int) -> None:
         logger.info(
             "Pruned state older than %d days: delivered_entries=%d "
             "price_notifications=%d price_history=%d price_snapshots=%d "
-            "price_extremes=%d",
+            "price_extremes=%d availability_history=%d",
             retention_days,
             result.delivered_entries,
             result.price_notifications,
             result.price_history,
             result.price_snapshots,
             result.price_extremes,
+            result.availability_history,
         )
         store.vacuum()
     except sqlite3.Error as error:

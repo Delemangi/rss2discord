@@ -50,6 +50,7 @@ class RetentionResult:
     price_history: int = 0
     price_snapshots: int = 0
     price_extremes: int = 0
+    availability_history: int = 0
 
     @property
     def total(self) -> int:
@@ -59,6 +60,7 @@ class RetentionResult:
             + self.price_history
             + self.price_snapshots
             + self.price_extremes
+            + self.availability_history
         )
 
 
@@ -381,6 +383,22 @@ class DeliveryStore:
                 "AND snapshot.last_seen_at < ?)",
                 (cutoff,),
             ).rowcount
+            availability = self._connection.execute(
+                "DELETE FROM availability_history WHERE observed_at < ? AND EXISTS ("
+                "SELECT 1 FROM availability_history AS newer "
+                "WHERE newer.feed_id = availability_history.feed_id "
+                "AND newer.product_id = availability_history.product_id "
+                "AND newer.observed_at > availability_history.observed_at)",
+                (history_cutoff,),
+            ).rowcount
+            evicted_availability = self._connection.execute(
+                "DELETE FROM availability_history WHERE EXISTS ("
+                "SELECT 1 FROM price_snapshots AS snapshot "
+                "WHERE snapshot.feed_id = availability_history.feed_id "
+                "AND snapshot.product_id = availability_history.product_id "
+                "AND snapshot.last_seen_at < ?)",
+                (cutoff,),
+            ).rowcount
             extremes = self._connection.execute(
                 "DELETE FROM price_extremes WHERE EXISTS ("
                 "SELECT 1 FROM price_snapshots AS snapshot "
@@ -399,6 +417,7 @@ class DeliveryStore:
             price_history=max(0, history + evicted_history),
             price_snapshots=max(0, snapshots),
             price_extremes=max(0, extremes),
+            availability_history=max(0, availability + evicted_availability),
         )
 
     def vacuum(self) -> None:

@@ -45,9 +45,24 @@ class HetznerAuctionStrategy(ScraperStrategy):
             ram += " ECC"
         storage = _storage_summary(entry)
         description_lines = [f"Server ID: {entry.id}"]
-        next_cut = _next_cut(entry)
-        if next_cut is not None:
-            description_lines.append(f"Next price reduction: {next_cut}")
+        if entry.prices.fixed:
+            description_lines.append("Fixed price")
+        else:
+            next_cut = _next_cut(entry)
+            if next_cut is not None:
+                description_lines.append(f"Next price reduction: {next_cut}")
+        metrics = [
+            SourceMetric(label="CPU", value=hardware.cpu.name),
+            SourceMetric(label="RAM", value=ram),
+            SourceMetric(label="Storage", value=storage),
+            SourceMetric(
+                label="Location",
+                value=entry.details.datacenter.name,
+            ),
+            SourceMetric(label="Price", value=f"€{price_text}/month"),
+        ]
+        if entry.prices.fixed:
+            metrics.append(SourceMetric(label="Pricing", value="Fixed price"))
         return EntryData(
             title=(f"{hardware.cpu.name} · {ram} · €{price_text}/mo"),
             link=f"https://www.hetzner.com/sb/?freetext={entry.id}",
@@ -55,16 +70,7 @@ class HetznerAuctionStrategy(ScraperStrategy):
             author="Hetzner",
             timestamp=datetime.now(UTC).isoformat(),
             categories=("server-auction",),
-            source_metrics=(
-                SourceMetric(label="CPU", value=hardware.cpu.name),
-                SourceMetric(label="RAM", value=ram),
-                SourceMetric(label="Storage", value=storage),
-                SourceMetric(
-                    label="Location",
-                    value=entry.details.datacenter.name,
-                ),
-                SourceMetric(label="Price", value=f"€{price_text}/month"),
-            ),
+            source_metrics=tuple(metrics),
         )
 
 

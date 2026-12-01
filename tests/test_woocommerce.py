@@ -9,7 +9,10 @@ from rss2discord.providers.woocommerce.models import (
     MAX_WOOCOMMERCE_IMAGES_PER_PRODUCT,
     WooCommerceProduct,
 )
-from rss2discord.providers.woocommerce.strategy import WooCommerceStrategy
+from rss2discord.providers.woocommerce.strategy import (
+    WooCommerceStrategy,
+    woocommerce_product_metrics,
+)
 from rss2discord.transports import FeedFetchError
 from tests.woocommerce_helpers import (
     CATEGORY_URL,
@@ -21,6 +24,16 @@ from tests.woocommerce_helpers import (
     product_payload,
     products_payload,
 )
+
+
+def test_woocommerce_variable_product_reports_variable_pricing() -> None:
+    payload = product_payload(2)
+    payload["type"] = "variable"
+    product = WooCommerceProduct.model_validate(payload)
+
+    metrics = woocommerce_product_metrics(product)
+
+    assert SourceMetric("Pricing", "Variable") in metrics
 
 
 def test_woocommerce_strategy_fetches_latest_products_oldest_first(

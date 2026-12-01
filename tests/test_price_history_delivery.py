@@ -33,6 +33,15 @@ INSERT_HISTORY = (
     "(feed_id, product_id, amount, formatted, currency, observed_at) "
     "VALUES (?, ?, ?, ?, ?, ?)"
 )
+INSERT_AVAILABILITY = (
+    "INSERT INTO availability_history "
+    "(feed_id, product_id, available, observed_at) VALUES (?, ?, ?, ?)"
+)
+INSERT_SNAPSHOT = (
+    "INSERT INTO price_snapshots "
+    "(feed_id, product_id, amount, formatted, currency, available, updated_at) "
+    "VALUES (?, ?, ?, ?, ?, ?, ?)"
+)
 
 
 def feed(*, price_inline_limit: int = 10) -> FeedConfig:
@@ -45,8 +54,20 @@ def feed(*, price_inline_limit: int = 10) -> FeedConfig:
     )
 
 
-def snapshot(product_id: str, amount: str) -> PriceSnapshot:
-    return PriceSnapshot("feed", product_id, Decimal(amount), f"{amount} MKD", "MKD")
+def snapshot(
+    product_id: str,
+    amount: str,
+    *,
+    available: bool | None = None,
+) -> PriceSnapshot:
+    return PriceSnapshot(
+        "feed",
+        product_id,
+        Decimal(amount),
+        f"{amount} MKD",
+        "MKD",
+        available=available,
+    )
 
 
 def entry(*, percentage: str | None = "-10%") -> EntryData:
@@ -64,10 +85,17 @@ def change(
     product_id: str,
     amount: str,
     previous_amount: str = "100",
+    *,
+    available: bool | None = None,
+    previous_available: bool | None = None,
 ) -> SimpleNamespace:
     return SimpleNamespace(
-        previous=snapshot(product_id, previous_amount),
-        current=snapshot(product_id, amount),
+        previous=snapshot(
+            product_id,
+            previous_amount,
+            available=previous_available,
+        ),
+        current=snapshot(product_id, amount, available=available),
     )
 
 
@@ -93,6 +121,43 @@ def seed_history(
                     NOW - days_ago * DAY,
                 )
                 for amount, days_ago in rows
+            ),
+        )
+
+
+def seed_availability(
+    store: DeliveryStore,
+    product_id: str,
+    *rows: tuple[bool, int],
+) -> None:
+    with store._connection:
+        store._connection.executemany(
+            INSERT_AVAILABILITY,
+            (
+                ("feed", product_id, int(available), NOW - days_ago * DAY)
+                for available, days_ago in rows
+            ),
+        )
+
+
+def seed_snapshot(
+    store: DeliveryStore,
+    product_id: str,
+    amount: str,
+    *,
+    available: bool,
+) -> None:
+    with store._connection:
+        store._connection.execute(
+            INSERT_SNAPSHOT,
+            (
+                "feed",
+                product_id,
+                amount,
+                f"{amount} MKD",
+                "MKD",
+                int(available),
+                NOW,
             ),
         )
 
@@ -193,6 +258,46 @@ def test_pending_outbox_inline_card_receives_history_context(
         assert rendered.price_is_period_low is True
 
 
+def test_pending_outbox_restock_card_receives_stock_context(
+    tmp_path: Path,
+) -> None:
+    with DeliveryStore(tmp_path / "state.db") as store:
+        seed_snapshot(store, "1", "100", available=False)
+        seed_history(store, "1", ("250", 5), ("200", 10))
+        seed_availability(store, "1", (False, 10), (True, 8), (False, 2))
+        current = snapshot("1", "100", available=True)
+        store.record_price_scan(
+            feed_id="feed",
+            group_id="group",
+            observed_at=NOW,
+            baseline_updates=(current,),
+            notifications=(
+                PriceNotification(
+                    product_id="1",
+                    previous=snapshot("1", "100", available=False),
+                    current=current,
+                    entry=replace(entry(percentage=None), restocked=True),
+                    source_title="Shop",
+                ),
+            ),
+        )
+        sender = RecordingSender([DiscordDeliveryResult.DELIVERED])
+
+        result = deliver_price_notifications(
+            dependencies(store, sender),
+            feed(),
+            "feed",
+        )
+
+        assert result is PriceNotificationDeliveryResult.DRAINED
+        assert len(sender.messages) == 1
+        rendered = sender.messages[0].entry
+        assert rendered.restocked is True
+        assert rendered.restock_outage_seconds is not None
+        assert abs(rendered.restock_outage_seconds - 2 * DAY) <= 60
+        assert rendered.restock_count_90d == 1
+
+
 def test_direct_inline_alert_receives_last_cheap_context(tmp_path: Path) -> None:
     with DeliveryStore(tmp_path / "state.db") as store:
         seed_history(store, "1", ("100", 20), ("90", 10))
@@ -256,11 +361,20 @@ def test_entry_without_a_change_percentage_is_not_enriched(
 def test_equal_price_restock_receives_history_context(tmp_path: Path) -> None:
     with DeliveryStore(tmp_path / "state.db") as store:
         seed_history(store, "1", ("250", 5), ("200", 10))
+        seed_availability(store, "1", (False, 10), (True, 8), (False, 2))
         sender = RecordingSender([DiscordDeliveryResult.DELIVERED])
         restock_entry = replace(entry(percentage=None), restocked=True)
 
         deliver_price_changes(
-            [change("1", "100", previous_amount="100")],
+            [
+                change(
+                    "1",
+                    "100",
+                    previous_amount="100",
+                    available=True,
+                    previous_available=False,
+                ),
+            ],
             dependencies(store, sender),
             lambda _change: WebhookMessage(
                 feed=feed(),
@@ -278,6 +392,9 @@ def test_equal_price_restock_receives_history_context(tmp_path: Path) -> None:
         assert rendered.price_period_high == "250 MKD"
         assert rendered.price_period_days == 30
         assert rendered.price_is_period_low is True
+        assert rendered.restock_outage_seconds is not None
+        assert abs(rendered.restock_outage_seconds - 2 * DAY) <= 60
+        assert rendered.restock_count_90d == 1
 
 
 def test_non_restock_without_a_change_percentage_is_not_enriched(
@@ -325,6 +442,9 @@ def test_history_fields_round_trip_through_the_outbox_json() -> None:
             ),
         ),
         price_last_cheap_at=1_710_000_000,
+        restocked=True,
+        restock_outage_seconds=18 * DAY,
+        restock_count_90d=3,
     )
 
     assert entry_from_json(entry_to_json(original)) == original
