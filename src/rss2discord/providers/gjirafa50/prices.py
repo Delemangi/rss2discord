@@ -26,7 +26,9 @@ from rss2discord.transports.price_monitor import (
     run_price_scan,
 )
 
-MAX_GJIRAFA50_RETAINED_SNAPSHOTS: Final = MAX_GJIRAFA50_PRODUCTS
+# Retained baselines can include products that have left the current catalog,
+# so the snapshot allowance must exceed one complete catalog.
+MAX_GJIRAFA50_RETAINED_SNAPSHOTS: Final = MAX_GJIRAFA50_PRODUCTS * 2
 
 
 class Gjirafa50Catalog(Protocol):
