@@ -554,8 +554,10 @@ feeds:
 #   price_min_change_amount, and price_ignore_increases; a restock that also
 #   moved in price carries the price-change percentage. Restocks with no price
 #   change are counted separately in bulk digests. More than 25 restocks in one
-#   scan always use a digest. When false, availability is still stored so a
-#   later scan can detect the change, but no restock is ever posted.
+#   scan always use a digest. Restock cards also show the observed outage and
+#   the number of prior restocks in the last 90 days when that history exists.
+#   When false, availability is still stored so a later scan can detect the
+#   change, but no restock is ever posted.
 # - price_check_interval: Optional seconds between Ananas, Anhoch, CCCenter, DDStore, Gjirafa50, Hivetec, Neksio, Neptun, Pazar3, PROXNet, Reklama5, Setec, Technomarket, or WooCommerce
 #   price scans. Set to 3600 for hourly checks. Omit or set to null to
 #   disable; it is invalid for other feeds. The first scan runs immediately and

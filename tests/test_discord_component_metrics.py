@@ -1,5 +1,7 @@
 from dataclasses import replace
 
+import pytest
+
 from rss2discord.discord.client import WebhookMessage
 from rss2discord.discord.components import (
     MAX_METRICS_CHARACTERS,
@@ -1101,6 +1103,31 @@ def test_restock_hides_a_brief_stock_flicker() -> None:
 
     # Then - no outage line is worth the space
     assert "Out of stock" not in get_metrics_content(message)
+
+
+@pytest.mark.parametrize(
+    ("seconds", "expected"),
+    [
+        (18 * 86_400, "18 days"),
+        (100 * 86_400, "3 months"),
+        (800 * 86_400, "2 years"),
+    ],
+)
+def test_restock_outage_duration_formatting(seconds: int, expected: str) -> None:
+    message = make_message(
+        entry=EntryData(
+            title="Item",
+            link="https://example.test/item",
+            description="",
+            author="",
+            timestamp=None,
+            source_metrics=(SourceMetric("Price", "80 MKD"),),
+            restocked=True,
+            restock_outage_seconds=seconds,
+        ),
+    )
+
+    assert f"Out of stock: {expected}" in get_metrics_content(message)
 
 
 def test_restock_with_price_drop_keeps_previous_and_change() -> None:

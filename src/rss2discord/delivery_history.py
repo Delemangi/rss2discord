@@ -133,24 +133,41 @@ def _restock_context(
     if observation.available is not True or not rows:
         return None, None
     ordered = sorted(rows, key=lambda row: row.observed_at)
-    out_of_stock = [row for row in ordered if not row.available]
+    outage_seconds, recovery = _outage_context(ordered, now)
+    return outage_seconds, _prior_restock_count(ordered, recovery, now)
+
+
+def _outage_context(
+    rows: Sequence[_AvailabilityRow],
+    now: int,
+) -> tuple[int | None, _AvailabilityRow | None]:
+    """Return the most recent outage length and the row that ended it."""
+    out_of_stock = [row for row in rows if not row.available]
     if not out_of_stock:
         return None, None
     last_outage = out_of_stock[-1]
     recovery = next(
         (
             row
-            for row in ordered
+            for row in rows
             if row.observed_at > last_outage.observed_at and row.available
         ),
         None,
     )
     ended_at = now if recovery is None else recovery.observed_at
-    outage_seconds = max(0, ended_at - last_outage.observed_at)
+    return max(0, ended_at - last_outage.observed_at) or None, recovery
+
+
+def _prior_restock_count(
+    rows: Sequence[_AvailabilityRow],
+    recovery: _AvailabilityRow | None,
+    now: int,
+) -> int | None:
+    """Count restocks before the one this card reports, inside the window."""
     cutoff = now - RESTOCK_HISTORY_WINDOW_DAYS * _SECONDS_PER_DAY
-    prior_restocks = 0
+    count = 0
     previous: _AvailabilityRow | None = None
-    for row in ordered:
+    for row in rows:
         # The recovery that ends this outage is the transition this card is
         # reporting; it is not a prior restock even when the scan persisted it
         # before the message was built.
@@ -161,9 +178,9 @@ def _restock_context(
             and (recovery is None or row.observed_at != recovery.observed_at)
             and row.observed_at >= cutoff
         ):
-            prior_restocks += 1
+            count += 1
         previous = row
-    return outage_seconds or None, prior_restocks or None
+    return count or None
 
 
 def _window(
