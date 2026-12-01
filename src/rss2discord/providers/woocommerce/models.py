@@ -3,7 +3,6 @@
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
-from html import unescape
 from typing import Annotated, ClassVar, Final, Self
 from urllib.parse import urlsplit
 
@@ -17,6 +16,7 @@ from pydantic import (
 )
 
 from rss2discord.price_amount import canonicalize_price_amount
+from rss2discord.providers.text_normalization import require_display_text
 
 MAX_WOOCOMMERCE_CATEGORIES_PER_PRODUCT: Final = 16
 MAX_WOOCOMMERCE_IMAGES_PER_PRODUCT: Final = 24
@@ -69,7 +69,7 @@ class WooCommerceCategory(BaseModel):
     @field_validator("name")
     @classmethod
     def normalize_name(cls, name: str) -> str:
-        return _require_normalized_text(name)
+        return require_display_text(name)
 
 
 class WooCommerceProduct(BaseModel):
@@ -119,7 +119,7 @@ class WooCommerceProduct(BaseModel):
     @field_validator("name")
     @classmethod
     def normalize_name(cls, name: str) -> str:
-        return _require_normalized_text(name)
+        return require_display_text(name)
 
 
 @dataclass(frozen=True, slots=True)
@@ -157,21 +157,6 @@ def first_party_image_url(
             ):
                 return candidate
     return None
-
-
-def _normalize_text(value: str) -> str:
-    printable = "".join(
-        character if character.isprintable() else " " for character in unescape(value)
-    )
-    return " ".join(printable.split())
-
-
-def _require_normalized_text(value: str) -> str:
-    normalized = _normalize_text(value)
-    if not normalized:
-        msg = "display text must not be empty"
-        raise ValueError(msg)
-    return normalized
 
 
 def _is_first_party_url(url: str, hostname: str, path_prefix: str) -> bool:
