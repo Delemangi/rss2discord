@@ -106,10 +106,10 @@ def test_hackernews_adapter_adds_front_page_rank() -> None:
 
     # Then
     assert result.source_metrics == (
-        SourceMetric(label="Rank", value="#3"),
         SourceMetric(label="Points", value="111"),
         SourceMetric(label="Comments", value="71"),
         SourceMetric(label="Domain", value="example.test"),
+        SourceMetric(label="Rank", value="#3"),
     )
 
 
@@ -135,7 +135,8 @@ def test_hackernews_adapter_fetches_rank_on_fresh_clock(
     result = adapter.adapt({}, make_entry())
 
     # Then
-    assert result.source_metrics[0] == SourceMetric(label="Rank", value="#3")
+    assert result.source_metrics[0] == SourceMetric(label="Points", value="111")
+    assert result.source_metrics[-1] == SourceMetric(label="Rank", value="#3")
 
 
 def test_hackernews_adapter_uses_top_comment_for_link_post() -> None:

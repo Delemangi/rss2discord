@@ -53,6 +53,8 @@ MAX_METRICS_CHARACTERS: Final = 512
 MAX_FOOTER_LINE_CHARACTERS: Final = 512
 MAX_METRIC_LABEL_CHARACTERS: Final = 48
 MAX_METRIC_VALUE_CHARACTERS: Final = 64
+# Keep free-text bodies scannable; the linked source carries the full text.
+MAX_DESCRIPTION_CHARACTERS: Final = 600
 # A hard input bound protects the renderer. Grouping keeps the visible output
 # to a few lines, so this sits above the densest producer metrics while still
 # stopping hostile or malformed lists.
@@ -97,6 +99,7 @@ def build_components_v2_payload(
     source_title: str,
     *,
     attachment_filename: str | None = None,
+    include_source_identity: bool = True,
 ) -> dict[str, JSONValue]:
     """Render an entry as a Components V2 container.
 
@@ -128,9 +131,15 @@ def build_components_v2_payload(
     footer = (
         _build_pwn_watch_footer(entry, severity, link)
         if pwn_watch
-        else _build_footer(entry, feed, source_title, link)
+        else _build_footer(
+            entry,
+            feed,
+            source_title,
+            link,
+            include_source_identity=include_source_identity,
+        )
     )
-    description = _truncate_rendered_text(
+    description = _truncate_description(
         presentation.description if presentation is not None else entry.description,
         max(
             0,
@@ -161,14 +170,15 @@ def build_components_v2_payload(
     if gallery_component is not None:
         container_components.append(gallery_component)
 
-    container_components.append(
-        {
-            "divider": True,
-            "spacing": SEPARATOR_SPACING_COMPACT,
-            "type": SEPARATOR_COMPONENT,
-        },
-    )
-    container_components.append(_text_display(footer))
+    if footer:
+        container_components.append(
+            {
+                "divider": True,
+                "spacing": SEPARATOR_SPACING_COMPACT,
+                "type": SEPARATOR_COMPONENT,
+            },
+        )
+        container_components.append(_text_display(footer))
 
     payload: dict[str, JSONValue] = {
         "allowed_mentions": {"parse": []},
@@ -321,7 +331,10 @@ def _description_budget(heading: str, metrics: str | None, footer: str) -> int:
     used = len(heading) + len(footer)
     if metrics is not None:
         used += len(metrics)
-    return max(0, MAX_TEXT_DISPLAY_CHARACTERS - used)
+    return min(
+        MAX_DESCRIPTION_CHARACTERS,
+        max(0, MAX_TEXT_DISPLAY_CHARACTERS - used),
+    )
 
 
 def _build_heading(title: str, safe_link: str | None) -> str:
@@ -684,6 +697,19 @@ def _build_metrics(
     return "\n".join(lines)
 
 
+def _is_low_value_metric(metric: SourceMetric) -> bool:
+    """Drop fields that rarely help a reader decide anything."""
+    label = metric.label.strip().casefold()
+    value = metric.value.strip().casefold()
+    if label in {"views", "expires"}:
+        return True
+    if label == "type" and value in {"story", "link"}:
+        return True
+    if label == "online" and value in {"available", "online", "yes"}:
+        return True
+    return label == "domain" and value.endswith((".redd.it", ".twimg.com"))
+
+
 def _grouped_supporting_metrics(
     metrics: tuple[SourceMetric, ...],
     prior_index: int | None,
@@ -694,7 +720,7 @@ def _grouped_supporting_metrics(
     if prior_index is not None:
         seen.add((metrics[prior_index].label, metrics[prior_index].value))
     for index, metric in enumerate(metrics):
-        if index in (0, prior_index):
+        if index in (0, prior_index) or _is_low_value_metric(metric):
             continue
         key = (metric.label, metric.value)
         if key in seen:
@@ -783,6 +809,8 @@ def _build_footer(
     feed: FeedConfig,
     source_title: str,
     safe_primary_link: str | None,
+    *,
+    include_source_identity: bool = True,
 ) -> str:
     """Build the single provenance line, led by the source the entry came from.
 
@@ -793,7 +821,7 @@ def _build_footer(
     label = source_label(feed)
     identity, identity_key = _footer_identity(label, source_title)
     author_key = entry.author.strip().casefold()
-    parts: list[str] = [identity]
+    parts: list[str] = [identity] if include_source_identity else []
     if entry.author and not _duplicates_footer_identity(
         author_key,
         identity_key,
@@ -833,10 +861,14 @@ def _build_footer(
 
     line = _bounded_join(parts, line_budget)
     if line is None:
-        line = _truncate_rendered_text(label, max(0, line_budget))
+        line = (
+            _truncate_rendered_text(label, max(0, line_budget))
+            if include_source_identity
+            else ""
+        )
     if timestamp is not None:
         line = f"{line}{METADATA_SEPARATOR}{timestamp}" if line else timestamp
-    return f"{SUBTEXT_PREFIX}{line}"
+    return f"{SUBTEXT_PREFIX}{line}" if line else ""
 
 
 def _footer_identity(label: str, source_title: str) -> tuple[str, str]:
@@ -1002,6 +1034,19 @@ def _truncate_escaped_text(
         else:
             high = midpoint - 1
     return best
+
+
+def _truncate_description(text: str, max_length: int) -> str:
+    """Bound a description at a word boundary when one is available."""
+    if len(text) <= max_length:
+        return text
+    if max_length <= len(ELLIPSIS):
+        return ELLIPSIS[:max_length]
+    cut = text[: max_length - len(ELLIPSIS)].rstrip("\\")
+    boundary = cut.rfind(" ")
+    if boundary > max_length // 2:
+        cut = cut[:boundary].rstrip(" .,;:!?-")
+    return cut + ELLIPSIS
 
 
 def _truncate_rendered_text(text: str, max_length: int) -> str:

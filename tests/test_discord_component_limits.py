@@ -2,6 +2,7 @@ import json
 from dataclasses import replace
 
 from rss2discord.discord.components import (
+    MAX_DESCRIPTION_CHARACTERS,
     MAX_FOOTER_LINE_CHARACTERS,
     MAX_HEADING_CHARACTERS,
     MAX_HEADING_TITLE_CHARACTERS,
@@ -74,9 +75,10 @@ def test_components_v2_payload_preserves_markdown_when_description_is_truncated(
     # When
     contents = get_text_display_contents(message)
 
-    # Then - the description absorbs whatever the other blocks leave behind
+    # Then - the description is bounded but keeps its leading Markdown
     assert contents[1].startswith("**Release notes** ")
-    assert sum(map(len, contents)) == MAX_TEXT_DISPLAY_CHARACTERS
+    assert len(contents[1]) <= MAX_DESCRIPTION_CHARACTERS
+    assert sum(map(len, contents)) <= MAX_TEXT_DISPLAY_CHARACTERS
 
 
 def test_components_v2_payload_stays_within_combined_text_limit() -> None:
@@ -99,10 +101,11 @@ def test_components_v2_payload_stays_within_combined_text_limit() -> None:
     # When
     contents = get_text_display_contents(message)
 
-    # Then - each block stays inside its own ceiling and the total is exact
+    # Then - each block stays inside its own ceiling and the total is bounded
     assert contents
     assert all(contents)
-    assert sum(map(len, contents)) == MAX_TEXT_DISPLAY_CHARACTERS
+    assert sum(map(len, contents)) <= MAX_TEXT_DISPLAY_CHARACTERS
+    assert len(contents[1]) <= MAX_DESCRIPTION_CHARACTERS
     assert len(contents[0]) <= MAX_HEADING_CHARACTERS
     assert len(contents[-1]) <= MAX_FOOTER_LINE_CHARACTERS
     # Then - an unfittable link is dropped rather than truncated into a ruin

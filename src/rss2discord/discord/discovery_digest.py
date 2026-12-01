@@ -181,6 +181,7 @@ def _card_components(
             replace(entry, description=description, image_url=None, image_urls=()),
         ),
         source_title,
+        include_source_identity=False,
     )
     components = payload.get("components")
     return tuple(components) if isinstance(components, list) else ()
