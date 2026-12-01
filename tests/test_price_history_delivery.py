@@ -193,6 +193,22 @@ def test_pending_outbox_inline_card_receives_history_context(
         assert rendered.price_is_period_low is True
 
 
+def test_direct_inline_alert_receives_last_cheap_context(tmp_path: Path) -> None:
+    with DeliveryStore(tmp_path / "state.db") as store:
+        seed_history(store, "1", ("100", 20), ("90", 10))
+        sender = RecordingSender([DiscordDeliveryResult.DELIVERED])
+
+        deliver_price_changes(
+            [change("1", "95")],
+            dependencies(store, sender),
+            message_for,
+            plan=PriceDeliveryPlan(("1",)),
+        )
+
+        rendered = sender.messages[0].entry
+        assert rendered.price_last_cheap_at == NOW - 10 * DAY
+
+
 def test_bulk_digest_messages_are_not_enriched(tmp_path: Path) -> None:
     with DeliveryStore(tmp_path / "state.db") as store:
         for product_id in ("1", "2", "3"):
@@ -299,8 +315,16 @@ def test_history_fields_round_trip_through_the_outbox_json() -> None:
         price_history=(
             PriceHistoryWindow(30, "30-day", "90 MKD", "250 MKD", True),
             PriceHistoryWindow(180, "6-month", "80 MKD", "250 MKD", False),
-            PriceHistoryWindow(None, "all-time", "75 MKD", "250 MKD", False),
+            PriceHistoryWindow(
+                None,
+                "all-time",
+                "75 MKD",
+                "250 MKD",
+                False,
+                low_observed_at=1_700_000_000,
+            ),
         ),
+        price_last_cheap_at=1_710_000_000,
     )
 
     assert entry_from_json(entry_to_json(original)) == original
