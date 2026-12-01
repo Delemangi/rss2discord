@@ -907,38 +907,20 @@ def _build_footer(
     identity, identity_key = _footer_identity(label, source_title)
     author_key = entry.author.strip().casefold()
     parts: list[str] = [identity] if include_source_identity else []
-    if entry.author and not _duplicates_footer_identity(
-        author_key,
-        identity_key,
-        label.casefold(),
-    ):
-        parts.append(f"By {_escape_metadata_text(entry.author)}")
-    safe_discussion_url = (
-        _safe_markdown_url(entry.discussion_url) if entry.discussion_url else None
+    parts.extend(
+        _footer_attribution(
+            entry,
+            author_key=author_key,
+            identity_key=identity_key,
+            label_key=label.casefold(),
+            safe_primary_link=safe_primary_link,
+        ),
     )
-    if safe_discussion_url is not None and safe_discussion_url != safe_primary_link:
-        parts.append(f"[Discussion]({safe_discussion_url})")
-
     known = {identity_key, label.casefold(), author_key}
     known.update(metric.value.strip().casefold() for metric in entry.source_metrics)
-    include_categories = entry.price_change_percentage is None and not entry.restocked
-    if include_categories:
-        for category in entry.categories:
-            key = category.strip().casefold()
-            if not key or key in known:
-                continue
-            known.add(key)
-            parts.append(_escape_metadata_text(category))
+    parts.extend(_footer_categories(entry, known))
 
-    timestamp = (
-        _truncate_rendered_text(
-            _format_timestamp(entry.timestamp),
-            MAX_FOOTER_TIMESTAMP_CHARACTERS,
-        )
-        if entry.timestamp is not None and entry.price_direction is None
-        else None
-    )
-
+    timestamp = _footer_timestamp(entry)
     line_budget = MAX_FOOTER_LINE_CHARACTERS - len(SUBTEXT_PREFIX)
     if timestamp is not None:
         # Reserve the tail so a long category list cannot crowd the time out.
@@ -954,6 +936,54 @@ def _build_footer(
     if timestamp is not None:
         line = f"{line}{METADATA_SEPARATOR}{timestamp}" if line else timestamp
     return f"{SUBTEXT_PREFIX}{line}" if line else ""
+
+
+def _footer_attribution(
+    entry: EntryData,
+    *,
+    author_key: str,
+    identity_key: str,
+    label_key: str,
+    safe_primary_link: str | None,
+) -> list[str]:
+    """Return the author and distinct discussion parts of the footer."""
+    parts: list[str] = []
+    if entry.author and not _duplicates_footer_identity(
+        author_key,
+        identity_key,
+        label_key,
+    ):
+        parts.append(f"By {_escape_metadata_text(entry.author)}")
+    safe_discussion_url = (
+        _safe_markdown_url(entry.discussion_url) if entry.discussion_url else None
+    )
+    if safe_discussion_url is not None and safe_discussion_url != safe_primary_link:
+        parts.append(f"[Discussion]({safe_discussion_url})")
+    return parts
+
+
+def _footer_categories(entry: EntryData, known: set[str]) -> list[str]:
+    """Return categories not already present in the footer or card body."""
+    if entry.price_change_percentage is not None or entry.restocked:
+        return []
+    parts: list[str] = []
+    for category in entry.categories:
+        key = category.strip().casefold()
+        if not key or key in known:
+            continue
+        known.add(key)
+        parts.append(_escape_metadata_text(category))
+    return parts
+
+
+def _footer_timestamp(entry: EntryData) -> str | None:
+    """Return the display timestamp, omitted for price-direction cards."""
+    if entry.timestamp is None or entry.price_direction is not None:
+        return None
+    return _truncate_rendered_text(
+        _format_timestamp(entry.timestamp),
+        MAX_FOOTER_TIMESTAMP_CHARACTERS,
+    )
 
 
 def _footer_identity(label: str, source_title: str) -> tuple[str, str]:

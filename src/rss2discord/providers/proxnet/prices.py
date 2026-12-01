@@ -1,11 +1,11 @@
 """Opt-in PROXNet category price monitoring."""
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from typing import Protocol
 
 from rss2discord.discord.message import WebhookMessage
 from rss2discord.models import PriceSnapshot
-from rss2discord.providers.catalog_price_monitor import CatalogPriceMonitor
+from rss2discord.providers.catalog_price_monitor import MkdCatalogPriceMonitor
 from rss2discord.providers.proxnet.bounds import (
     MAX_PROXNET_RETAINED_SNAPSHOTS,
     PROXNET_LABEL,
@@ -13,10 +13,7 @@ from rss2discord.providers.proxnet.bounds import (
 from rss2discord.providers.proxnet.models import ProxnetProduct
 from rss2discord.providers.proxnet.strategy import ProxnetStrategy
 from rss2discord.retries import FetchRetryPolicy
-from rss2discord.transports.price_monitor import (
-    PriceObservation,
-    build_price_change_message,
-)
+from rss2discord.transports.price_monitor import build_price_change_message
 
 
 class ProxnetCatalog(Protocol):
@@ -29,7 +26,7 @@ class ProxnetCatalog(Protocol):
     ) -> tuple[ProxnetProduct, ...]: ...
 
 
-class ProxnetPriceMonitor(CatalogPriceMonitor[ProxnetProduct]):
+class ProxnetPriceMonitor(MkdCatalogPriceMonitor[ProxnetProduct]):
     """Compare one complete PROXNet category against persisted snapshots."""
 
     provider = "proxnet"
@@ -38,31 +35,6 @@ class ProxnetPriceMonitor(CatalogPriceMonitor[ProxnetProduct]):
     @property
     def snapshot_limit(self) -> int:
         return MAX_PROXNET_RETAINED_SNAPSHOTS
-
-    def _observations(
-        self,
-        products: Iterable[ProxnetProduct],
-    ) -> tuple[PriceObservation[ProxnetProduct], ...]:
-        return tuple(
-            PriceObservation(product, self._snapshot(product))
-            for product in self._priced_products(tuple(products))
-        )
-
-    @staticmethod
-    def _priced_products(
-        products: tuple[ProxnetProduct, ...],
-    ) -> tuple[ProxnetProduct, ...]:
-        """Keep the first observation per ID and only positive MKD prices."""
-        seen: set[str] = set()
-        priced: list[ProxnetProduct] = []
-        for product in products:
-            if product.product_id in seen:
-                continue
-            seen.add(product.product_id)
-            if product.currency != "MKD" or product.amount <= 0:
-                continue
-            priced.append(product)
-        return tuple(priced)
 
     def _snapshot(self, product: ProxnetProduct) -> PriceSnapshot:
         return PriceSnapshot(

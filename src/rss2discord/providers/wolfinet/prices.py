@@ -1,11 +1,11 @@
 """Opt-in Wolfinet shop price monitoring."""
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from typing import Protocol
 
 from rss2discord.discord.message import WebhookMessage
 from rss2discord.models import PriceSnapshot
-from rss2discord.providers.catalog_price_monitor import CatalogPriceMonitor
+from rss2discord.providers.catalog_price_monitor import MkdCatalogPriceMonitor
 from rss2discord.providers.wolfinet.bounds import (
     MAX_WOLFINET_RETAINED_SNAPSHOTS,
     WOLFINET_LABEL,
@@ -13,10 +13,7 @@ from rss2discord.providers.wolfinet.bounds import (
 from rss2discord.providers.wolfinet.models import WolfinetProduct
 from rss2discord.providers.wolfinet.strategy import WolfinetStrategy
 from rss2discord.retries import FetchRetryPolicy
-from rss2discord.transports.price_monitor import (
-    PriceObservation,
-    build_price_change_message,
-)
+from rss2discord.transports.price_monitor import build_price_change_message
 
 
 class WolfinetCatalog(Protocol):
@@ -29,7 +26,7 @@ class WolfinetCatalog(Protocol):
     ) -> tuple[WolfinetProduct, ...]: ...
 
 
-class WolfinetPriceMonitor(CatalogPriceMonitor[WolfinetProduct]):
+class WolfinetPriceMonitor(MkdCatalogPriceMonitor[WolfinetProduct]):
     """Compare the complete Wolfinet shop against persisted snapshots."""
 
     provider = "wolfinet"
@@ -38,31 +35,6 @@ class WolfinetPriceMonitor(CatalogPriceMonitor[WolfinetProduct]):
     @property
     def snapshot_limit(self) -> int:
         return MAX_WOLFINET_RETAINED_SNAPSHOTS
-
-    def _observations(
-        self,
-        products: Iterable[WolfinetProduct],
-    ) -> tuple[PriceObservation[WolfinetProduct], ...]:
-        return tuple(
-            PriceObservation(product, self._snapshot(product))
-            for product in self._priced_products(tuple(products))
-        )
-
-    @staticmethod
-    def _priced_products(
-        products: tuple[WolfinetProduct, ...],
-    ) -> tuple[WolfinetProduct, ...]:
-        """Keep the first observation per ID and only positive MKD prices."""
-        seen: set[str] = set()
-        priced: list[WolfinetProduct] = []
-        for product in products:
-            if product.product_id in seen:
-                continue
-            seen.add(product.product_id)
-            if product.currency != "MKD" or product.amount <= 0:
-                continue
-            priced.append(product)
-        return tuple(priced)
 
     def _snapshot(self, product: WolfinetProduct) -> PriceSnapshot:
         return PriceSnapshot(
