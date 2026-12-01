@@ -76,6 +76,60 @@ def _append_price_history(
         "VALUES (?, ?, ?, ?, ?, ?)",
         rows,
     )
+    _upsert_price_extremes(connection, rows)
+
+
+def _upsert_price_extremes(
+    connection: sqlite3.Connection,
+    rows: list[tuple[str, str, str, str, str, int]],
+) -> None:
+    """Keep durable all-time extremes even after raw history is pruned."""
+    if not rows:
+        return
+    connection.executemany(
+        "INSERT INTO price_extremes "
+        "(feed_id, product_id, currency, first_observed_at, last_observed_at, "
+        "low_amount, low_formatted, low_observed_at, "
+        "high_amount, high_formatted, high_observed_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+        "ON CONFLICT(feed_id, product_id, currency) DO UPDATE SET "
+        "first_observed_at = MIN(price_extremes.first_observed_at, excluded.first_observed_at), "
+        "last_observed_at = MAX(price_extremes.last_observed_at, excluded.last_observed_at), "
+        "low_amount = CASE WHEN CAST(excluded.low_amount AS NUMERIC) "
+        "< CAST(price_extremes.low_amount AS NUMERIC) "
+        "THEN excluded.low_amount ELSE price_extremes.low_amount END, "
+        "low_formatted = CASE WHEN CAST(excluded.low_amount AS NUMERIC) "
+        "< CAST(price_extremes.low_amount AS NUMERIC) "
+        "THEN excluded.low_formatted ELSE price_extremes.low_formatted END, "
+        "low_observed_at = CASE WHEN CAST(excluded.low_amount AS NUMERIC) "
+        "< CAST(price_extremes.low_amount AS NUMERIC) "
+        "THEN excluded.low_observed_at ELSE price_extremes.low_observed_at END, "
+        "high_amount = CASE WHEN CAST(excluded.high_amount AS NUMERIC) "
+        "> CAST(price_extremes.high_amount AS NUMERIC) "
+        "THEN excluded.high_amount ELSE price_extremes.high_amount END, "
+        "high_formatted = CASE WHEN CAST(excluded.high_amount AS NUMERIC) "
+        "> CAST(price_extremes.high_amount AS NUMERIC) "
+        "THEN excluded.high_formatted ELSE price_extremes.high_formatted END, "
+        "high_observed_at = CASE WHEN CAST(excluded.high_amount AS NUMERIC) "
+        "> CAST(price_extremes.high_amount AS NUMERIC) "
+        "THEN excluded.high_observed_at ELSE price_extremes.high_observed_at END",
+        (
+            (
+                feed_id,
+                product_id,
+                currency,
+                observed_at,
+                observed_at,
+                amount,
+                formatted,
+                observed_at,
+                amount,
+                formatted,
+                observed_at,
+            )
+            for feed_id, product_id, amount, formatted, currency, observed_at in rows
+        ),
+    )
 
 
 def touch_price_snapshots(

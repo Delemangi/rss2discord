@@ -20,6 +20,13 @@ INSERT_SNAPSHOT = (
     "(feed_id, product_id, amount, formatted, currency, last_seen_at) "
     "VALUES (?, ?, ?, ?, ?, ?)"
 )
+INSERT_EXTREME = (
+    "INSERT INTO price_extremes "
+    "(feed_id, product_id, currency, first_observed_at, last_observed_at, "
+    "low_amount, low_formatted, low_observed_at, "
+    "high_amount, high_formatted, high_observed_at) "
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+)
 
 
 def insert_history(
@@ -53,6 +60,41 @@ def history_rows(store: DeliveryStore) -> list[tuple[str, int]]:
         for product_id, observed_at in store._connection.execute(
             "SELECT product_id, observed_at FROM price_history "
             "ORDER BY product_id, observed_at",
+        )
+    ]
+
+
+def insert_extreme(
+    store: DeliveryStore,
+    product_id: str,
+    low: str,
+    high: str,
+) -> None:
+    with store._connection:
+        store._connection.execute(
+            INSERT_EXTREME,
+            (
+                "feed",
+                product_id,
+                "MKD",
+                NOW - 800 * DAY,
+                NOW - DAY,
+                low,
+                f"{low} MKD",
+                NOW - 800 * DAY,
+                high,
+                f"{high} MKD",
+                NOW - DAY,
+            ),
+        )
+
+
+def extreme_rows(store: DeliveryStore) -> list[tuple[str, str, str]]:
+    return [
+        (str(product_id), str(low), str(high))
+        for product_id, low, high in store._connection.execute(
+            "SELECT product_id, low_amount, high_amount FROM price_extremes "
+            "ORDER BY product_id",
         )
     ]
 
@@ -94,6 +136,38 @@ def test_history_for_idle_products_is_pruned_with_the_snapshot(
             ).fetchone()[0]
             == 0
         )
+
+
+def test_history_beyond_two_years_is_pruned_but_extremes_remain(
+    tmp_path: Path,
+) -> None:
+    with DeliveryStore(tmp_path / "state.db") as store:
+        insert_history(store, "1", "50", NOW - 800 * DAY)
+        insert_history(store, "1", "120", NOW - 40 * DAY)
+        insert_snapshot(store, "1", NOW)
+        insert_extreme(store, "1", "50", "120")
+
+        result = store.prune_old_records(retention_days=RETENTION_DAYS)
+
+        assert result.price_history == 1
+        assert history_rows(store) == [("1", NOW - 40 * DAY)]
+        assert extreme_rows(store) == [("1", "50", "120")]
+
+
+def test_extremes_for_idle_products_are_pruned_with_the_snapshot(
+    tmp_path: Path,
+) -> None:
+    with DeliveryStore(tmp_path / "state.db") as store:
+        insert_history(store, "2", "50", OLD - 200)
+        insert_snapshot(store, "2", OLD - 100)
+        insert_extreme(store, "2", "50", "90")
+
+        result = store.prune_old_records(retention_days=RETENTION_DAYS)
+
+        assert result.price_history == 1
+        assert result.price_extremes == 1
+        assert history_rows(store) == []
+        assert extreme_rows(store) == []
 
 
 def test_recent_history_is_untouched(tmp_path: Path) -> None:

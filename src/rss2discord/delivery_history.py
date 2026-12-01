@@ -35,6 +35,15 @@ class _Range:
     is_low: bool
 
 
+@dataclass(frozen=True, slots=True)
+class _ExtremeRow:
+    first_observed_at: int
+    low_amount: Decimal
+    low_formatted: str
+    high_amount: Decimal
+    high_formatted: str
+
+
 def _chunks(values: tuple[str, ...], size: int) -> Iterable[tuple[str, ...]]:
     for start in range(0, len(values), size):
         yield values[start : start + size]
@@ -101,6 +110,32 @@ def _window(
     )
 
 
+def _all_time_window(
+    observation: PriceSnapshot,
+    rows: Sequence[_HistoryRow],
+    extreme: _ExtremeRow | None,
+) -> PriceHistoryWindow | None:
+    """Use the durable summary when present, otherwise the retained rows."""
+    if extreme is None:
+        price_range = _range_for(observation, rows, 0)
+        return None if price_range is None else _window(None, "all-time", price_range)
+    low_amount = extreme.low_amount
+    low_formatted = extreme.low_formatted
+    high_amount = extreme.high_amount
+    high_formatted = extreme.high_formatted
+    if observation.amount <= low_amount:
+        low_amount, low_formatted = observation.amount, observation.formatted
+    if observation.amount >= high_amount:
+        high_amount, high_formatted = observation.amount, observation.formatted
+    return PriceHistoryWindow(
+        days=None,
+        label="all-time",
+        low=low_formatted,
+        high=high_formatted,
+        is_low=observation.amount <= extreme.low_amount,
+    )
+
+
 class PriceHistoryRepository:
     """Query append-only price history; every method is read-only."""
 
@@ -123,43 +158,49 @@ class PriceHistoryRepository:
         contexts: dict[str, PriceHistoryContext] = {}
         for chunk in _chunks(tuple(observations), _HISTORY_CHUNK_SIZE):
             rows_by_product = self._rows_by_product(feed_id, chunk, effective_now)
+            extremes = self._extremes_by_product(feed_id, chunk)
             for product_id in chunk:
+                observation = observations[product_id]
                 rows = rows_by_product.get(product_id, ())
+                extreme = extremes.get((product_id, observation.currency))
                 if not rows:
                     continue
                 price_range = _range_for(
-                    observations[product_id],
+                    observation,
                     rows,
                     window_start,
                 )
                 if price_range is None:
                     continue
                 currency_rows = [
-                    row
-                    for row in rows
-                    if row.currency == observations[product_id].currency
+                    row for row in rows if row.currency == observation.currency
                 ]
+                first_observed_at = min(row.observed_at for row in currency_rows)
+                if extreme is not None:
+                    first_observed_at = min(
+                        first_observed_at,
+                        extreme.first_observed_at,
+                    )
                 tracked_days = max(
                     0,
-                    (effective_now - min(row.observed_at for row in currency_rows))
-                    // _SECONDS_PER_DAY,
+                    (effective_now - first_observed_at) // _SECONDS_PER_DAY,
                 )
                 windows = [
                     _window(window_days, f"{window_days}-day", price_range),
                 ]
                 for days, label in PRICE_HISTORY_WINDOWS[1:]:
-                    if days is not None and tracked_days < days:
+                    if days is None or tracked_days < days:
                         continue
-                    start = (
-                        0 if days is None else effective_now - days * _SECONDS_PER_DAY
-                    )
                     window_range = _range_for(
-                        observations[product_id],
+                        observation,
                         rows,
-                        start,
+                        effective_now - days * _SECONDS_PER_DAY,
                     )
                     if window_range is not None:
                         windows.append(_window(days, label, window_range))
+                all_time = _all_time_window(observation, rows, extreme)
+                if all_time is not None:
+                    windows.append(all_time)
                 contexts[product_id] = PriceHistoryContext(
                     low=price_range.low,
                     low_formatted=price_range.low_formatted,
@@ -169,6 +210,42 @@ class PriceHistoryRepository:
                     windows=tuple(windows),
                 )
         return contexts
+
+    def _extremes_by_product(
+        self,
+        feed_id: str,
+        product_ids: tuple[str, ...],
+    ) -> dict[tuple[str, str], _ExtremeRow]:
+        placeholders = ", ".join("?" for _ in product_ids)
+        rows = self._connection.execute(
+            "SELECT product_id, currency, first_observed_at, low_amount, "  # noqa: S608
+            "low_formatted, high_amount, high_formatted "
+            "FROM price_extremes WHERE feed_id = ? "
+            f"AND product_id IN ({placeholders})",
+            (feed_id, *product_ids),
+        )
+        result: dict[tuple[str, str], _ExtremeRow] = {}
+        for (
+            product_id,
+            currency,
+            first_observed_at,
+            low_amount,
+            low_formatted,
+            high_amount,
+            high_formatted,
+        ) in rows:
+            try:
+                extreme = _ExtremeRow(
+                    first_observed_at=int(str(first_observed_at)),
+                    low_amount=Decimal(str(low_amount)),
+                    low_formatted=str(low_formatted),
+                    high_amount=Decimal(str(high_amount)),
+                    high_formatted=str(high_formatted),
+                )
+            except (InvalidOperation, TypeError, ValueError):
+                continue
+            result[(str(product_id), str(currency))] = extreme
+        return result
 
     def _rows_by_product(
         self,

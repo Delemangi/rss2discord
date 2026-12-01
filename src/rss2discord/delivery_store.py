@@ -10,7 +10,10 @@ from pathlib import Path
 from types import TracebackType
 from typing import Final, Self
 
-from rss2discord.defaults import PRICE_HISTORY_WINDOW_DAYS
+from rss2discord.defaults import (
+    PRICE_HISTORY_RETENTION_DAYS,
+    PRICE_HISTORY_WINDOW_DAYS,
+)
 from rss2discord.delivery_discovery import DiscoveryStateRepository
 from rss2discord.delivery_health import HealthRepository
 from rss2discord.delivery_history import PriceHistoryRepository
@@ -46,6 +49,7 @@ class RetentionResult:
     price_notifications: int = 0
     price_history: int = 0
     price_snapshots: int = 0
+    price_extremes: int = 0
 
     @property
     def total(self) -> int:
@@ -54,6 +58,7 @@ class RetentionResult:
             + self.price_notifications
             + self.price_history
             + self.price_snapshots
+            + self.price_extremes
         )
 
 
@@ -334,10 +339,19 @@ class DeliveryStore:
         return self._health.prune_unconfigured(feed_ids)
 
     def prune_old_records(self, *, retention_days: int) -> RetentionResult:
-        """Delete delivered entries, sent notifications, and idle products."""
+        """Delete delivered entries, notifications, and old raw price history."""
         if retention_days <= 0:
             return RetentionResult()
-        cutoff = int(time.time()) - retention_days * 86_400
+        now = int(time.time())
+        cutoff = now - retention_days * 86_400
+        history_cutoff = (
+            now
+            - max(
+                retention_days,
+                PRICE_HISTORY_RETENTION_DAYS,
+            )
+            * 86_400
+        )
         with self._connection:
             delivered = self._connection.execute(
                 "DELETE FROM delivered_entries WHERE delivered_at < ?",
@@ -349,13 +363,29 @@ class DeliveryStore:
                 "AND COALESCE(dead_lettered_at, sent_at, last_attempt_at, observed_at) < ?",
                 (cutoff,),
             ).rowcount
-            # Price history for a product that is still observed is kept even
-            # when it is old: multi-window lows need the full tracked range.
+            # Keep the newest raw row per product as a baseline, while the
+            # extremes table preserves all-time lows and highs without it.
+            history = self._connection.execute(
+                "DELETE FROM price_history WHERE observed_at < ? AND EXISTS ("
+                "SELECT 1 FROM price_history AS newer "
+                "WHERE newer.feed_id = price_history.feed_id "
+                "AND newer.product_id = price_history.product_id "
+                "AND newer.observed_at > price_history.observed_at)",
+                (history_cutoff,),
+            ).rowcount
             evicted_history = self._connection.execute(
                 "DELETE FROM price_history WHERE EXISTS ("
                 "SELECT 1 FROM price_snapshots AS snapshot "
                 "WHERE snapshot.feed_id = price_history.feed_id "
                 "AND snapshot.product_id = price_history.product_id "
+                "AND snapshot.last_seen_at < ?)",
+                (cutoff,),
+            ).rowcount
+            extremes = self._connection.execute(
+                "DELETE FROM price_extremes WHERE EXISTS ("
+                "SELECT 1 FROM price_snapshots AS snapshot "
+                "WHERE snapshot.feed_id = price_extremes.feed_id "
+                "AND snapshot.product_id = price_extremes.product_id "
                 "AND snapshot.last_seen_at < ?)",
                 (cutoff,),
             ).rowcount
@@ -366,8 +396,9 @@ class DeliveryStore:
         return RetentionResult(
             delivered_entries=max(0, delivered),
             price_notifications=max(0, notifications),
-            price_history=max(0, evicted_history),
+            price_history=max(0, history + evicted_history),
             price_snapshots=max(0, snapshots),
+            price_extremes=max(0, extremes),
         )
 
     def vacuum(self) -> None:

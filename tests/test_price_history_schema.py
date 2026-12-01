@@ -55,6 +55,37 @@ def _history_rows(
     ]
 
 
+def _extreme_rows(
+    connection: sqlite3.Connection,
+) -> list[tuple[str, str, str, str, str, str, str, int]]:
+    return [
+        (
+            str(feed_id),
+            str(product_id),
+            str(currency),
+            str(first_observed_at),
+            str(low_amount),
+            str(low_formatted),
+            str(high_amount),
+            int(high_observed_at),
+        )
+        for (
+            feed_id,
+            product_id,
+            currency,
+            first_observed_at,
+            low_amount,
+            low_formatted,
+            high_amount,
+            high_observed_at,
+        ) in connection.execute(
+            "SELECT feed_id, product_id, currency, first_observed_at, "
+            "low_amount, low_formatted, high_amount, high_observed_at "
+            "FROM price_extremes ORDER BY feed_id, product_id, currency",
+        )
+    ]
+
+
 def test_fresh_schema_creates_an_empty_price_history_table(tmp_path: Path) -> None:
     with sqlite3.connect(tmp_path / "state.db") as connection:
         initialize_schema(connection)
@@ -72,6 +103,40 @@ def test_fresh_schema_creates_an_empty_price_history_table(tmp_path: Path) -> No
             "SELECT sql FROM sqlite_master WHERE name = 'price_history'",
         ).fetchone()[0]
         assert "WITHOUT ROWID" in str(sql)
+
+
+def test_fresh_schema_creates_an_empty_price_extremes_table(tmp_path: Path) -> None:
+    with sqlite3.connect(tmp_path / "state.db") as connection:
+        initialize_schema(connection)
+
+        assert _table_exists(connection, "price_extremes")
+        assert _extreme_rows(connection) == []
+
+
+def test_price_extremes_are_backfilled_from_existing_history(
+    tmp_path: Path,
+) -> None:
+    database = tmp_path / "state.db"
+    with sqlite3.connect(database) as connection:
+        initialize_schema(connection)
+        connection.execute("DROP TABLE price_extremes")
+        connection.executemany(
+            INSERT_HISTORY,
+            (
+                ("feed", "1", "120", "120 MKD", "MKD", 50),
+                ("feed", "1", "80", "80 MKD", "MKD", 200),
+                ("feed", "1", "100", "100 MKD", "MKD", 100),
+            ),
+        )
+        connection.commit()
+
+    with sqlite3.connect(database) as connection:
+        initialize_schema(connection)
+        initialize_schema(connection)
+
+        assert _extreme_rows(connection) == [
+            ("feed", "1", "MKD", "50", "80", "80 MKD", "120", 50),
+        ]
 
 
 def test_first_initialization_backfills_one_baseline_per_snapshot(

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import sqlite3
+from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from typing import Final
 
 # Children before parents: SQLite enforces the legacy foreign keys during DROP.
@@ -31,6 +33,7 @@ def initialize_schema(connection: sqlite3.Connection) -> None:
         _create_price_notifications(connection)
         _migrate_legacy_anhoch_snapshots(connection)
         _create_price_history(connection)
+        _create_price_extremes(connection)
         _backfill_initialized_feeds(connection)
         _create_price_confirmation_cursors(connection)
         _migrate_legacy_price_cursors(connection)
@@ -184,6 +187,99 @@ def _create_price_history(connection: sqlite3.Connection) -> None:
         "(feed_id, product_id, amount, formatted, currency, observed_at) "
         "SELECT feed_id, product_id, amount, formatted, currency, updated_at "
         "FROM price_snapshots",
+    )
+
+
+@dataclass(slots=True)
+class _ExtremeSeed:
+    first_observed_at: int
+    last_observed_at: int
+    low_amount: Decimal
+    low_formatted: str
+    low_observed_at: int
+    high_amount: Decimal
+    high_formatted: str
+    high_observed_at: int
+
+
+def _create_price_extremes(connection: sqlite3.Connection) -> None:
+    extremes_exist = _table_exists(connection, "price_extremes")
+    connection.execute(
+        "CREATE TABLE IF NOT EXISTS price_extremes ("
+        "feed_id TEXT NOT NULL, product_id TEXT NOT NULL, currency TEXT NOT NULL, "
+        "first_observed_at INTEGER NOT NULL, last_observed_at INTEGER NOT NULL, "
+        "low_amount TEXT NOT NULL, low_formatted TEXT NOT NULL, "
+        "low_observed_at INTEGER NOT NULL, high_amount TEXT NOT NULL, "
+        "high_formatted TEXT NOT NULL, high_observed_at INTEGER NOT NULL, "
+        "PRIMARY KEY (feed_id, product_id, currency)) WITHOUT ROWID",
+    )
+    if (
+        extremes_exist
+        and connection.execute("SELECT 1 FROM price_extremes LIMIT 1").fetchone()
+        is not None
+    ):
+        return
+    _backfill_price_extremes(connection)
+
+
+def _backfill_price_extremes(connection: sqlite3.Connection) -> None:
+    seeds: dict[tuple[str, str, str], _ExtremeSeed] = {}
+    rows = connection.execute(
+        "SELECT feed_id, product_id, amount, formatted, currency, observed_at "
+        "FROM price_history",
+    )
+    for feed_id, product_id, amount, formatted, currency, observed_at in rows:
+        try:
+            parsed_amount = Decimal(str(amount))
+            parsed_observed_at = int(str(observed_at))
+        except (InvalidOperation, TypeError, ValueError):
+            continue
+        key = (str(feed_id), str(product_id), str(currency))
+        seed = seeds.get(key)
+        if seed is None:
+            seeds[key] = _ExtremeSeed(
+                first_observed_at=parsed_observed_at,
+                last_observed_at=parsed_observed_at,
+                low_amount=parsed_amount,
+                low_formatted=str(formatted),
+                low_observed_at=parsed_observed_at,
+                high_amount=parsed_amount,
+                high_formatted=str(formatted),
+                high_observed_at=parsed_observed_at,
+            )
+            continue
+        seed.first_observed_at = min(seed.first_observed_at, parsed_observed_at)
+        seed.last_observed_at = max(seed.last_observed_at, parsed_observed_at)
+        if parsed_amount < seed.low_amount:
+            seed.low_amount = parsed_amount
+            seed.low_formatted = str(formatted)
+            seed.low_observed_at = parsed_observed_at
+        if parsed_amount > seed.high_amount:
+            seed.high_amount = parsed_amount
+            seed.high_formatted = str(formatted)
+            seed.high_observed_at = parsed_observed_at
+    connection.executemany(
+        "INSERT OR IGNORE INTO price_extremes "
+        "(feed_id, product_id, currency, first_observed_at, last_observed_at, "
+        "low_amount, low_formatted, low_observed_at, "
+        "high_amount, high_formatted, high_observed_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            (
+                feed_id,
+                product_id,
+                currency,
+                seed.first_observed_at,
+                seed.last_observed_at,
+                str(seed.low_amount),
+                seed.low_formatted,
+                seed.low_observed_at,
+                str(seed.high_amount),
+                seed.high_formatted,
+                seed.high_observed_at,
+            )
+            for (feed_id, product_id, currency), seed in seeds.items()
+        ),
     )
 
 

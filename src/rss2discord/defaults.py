@@ -4,6 +4,9 @@ from typing import Final
 
 DEFAULT_PRICE_INLINE_LIMIT: Final = 100
 PRICE_HISTORY_WINDOW_DAYS: Final = 30
+# Raw observations back the finite windows; older rows are pruned while the
+# per-product extremes table keeps all-time comparisons available.
+PRICE_HISTORY_RETENTION_DAYS: Final = 730
 # Ordered from shortest to longest; ``None`` means the product's full history.
 PRICE_HISTORY_WINDOWS: Final = (
     (30, "30-day"),
