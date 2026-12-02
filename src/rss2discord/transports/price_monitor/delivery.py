@@ -353,6 +353,7 @@ def _deliver_digest(
             feed,
             records,
             additional_pending=additional_pending,
+            history_loader=_digest_history_loader(dependencies),
         ),
     ):
         if dependencies.delivery.is_shutdown_requested():
@@ -368,6 +369,34 @@ def _deliver_digest(
         return PriceNotificationDeliveryResult.FAILED
     _mark_sent(dependencies, (record.notification_id for record in records))
     return PriceNotificationDeliveryResult.DRAINED
+
+
+def _digest_history_loader(
+    dependencies: PriceChangeDeliveryDependencies,
+) -> Callable[
+    [Sequence[PriceNotificationRecord]],
+    Mapping[tuple[str, str], PriceHistoryContext],
+]:
+    """Load history only for the digest's top drops."""
+
+    def load(
+        records: Sequence[PriceNotificationRecord],
+    ) -> Mapping[tuple[str, str], PriceHistoryContext]:
+        return _load_price_history_contexts(
+            dependencies,
+            (
+                PriceSnapshot(
+                    feed_id=record.feed_id,
+                    product_id=record.product_id,
+                    amount=record.current_amount,
+                    formatted=record.current_price,
+                    currency=record.currency,
+                )
+                for record in records
+            ),
+        )
+
+    return load
 
 
 def _load_price_history_contexts(

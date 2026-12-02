@@ -5,7 +5,7 @@ from __future__ import annotations
 import csv
 import io
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -24,7 +24,7 @@ from rss2discord.discord.report import (
     html_shell,
     write_bounded_rows,
 )
-from rss2discord.models import EntryData
+from rss2discord.models import EntryData, PriceHistoryContext
 from rss2discord.price_notifications import PriceNotificationRecord
 
 MAX_TOP_DROPS: Final = 5
@@ -35,6 +35,11 @@ MAX_BRIEF_CHARACTERS: Final = 3_900
 
 type _Section = tuple[str, int, list[str]]
 type _Movement = tuple[PriceNotificationRecord, Decimal, Decimal, Decimal]
+type _HistoryContexts = Mapping[tuple[str, str], PriceHistoryContext]
+type _HistoryLoader = Callable[
+    [Sequence[PriceNotificationRecord]],
+    _HistoryContexts,
+]
 PLAUSIBLE_RATIO_MIN: Final = Decimal("0.1")
 PLAUSIBLE_RATIO_MAX: Final = Decimal(10)
 ATTACHMENT_NOTE: Final = "The complete searchable list is attached (HTML and CSV)."
@@ -63,6 +68,7 @@ def build_digest_messages(
     records: Sequence[PriceNotificationRecord],
     *,
     additional_pending: int = 0,
+    history_loader: _HistoryLoader | None = None,
 ) -> tuple[WebhookMessage, ...]:
     """Build a single brief digest message plus the complete reports."""
     if not records:
@@ -121,8 +127,17 @@ def build_digest_messages(
 
     sections: list[_Section] = []
     if drop_items:
+        drop_contexts: _HistoryContexts = {}
+        if history_loader is not None:
+            drop_contexts = history_loader(
+                tuple(item[0] for item in drop_items),
+            )
         sections.append(
-            ("Largest drops", drops, [_move_line(item) for item in drop_items]),
+            (
+                "Largest drops",
+                drops,
+                [_move_line(item, drop_contexts) for item in drop_items],
+            ),
         )
     if rise_items:
         sections.append(
@@ -256,6 +271,7 @@ def _category_line(records: Sequence[PriceNotificationRecord]) -> str | None:
 
 def _move_line(
     item: tuple[PriceNotificationRecord, Decimal, Decimal, Decimal],
+    contexts: _HistoryContexts | None = None,
 ) -> str:
     record, _previous, _current, ratio = item
     percent = (ratio - 1) * 100
@@ -268,9 +284,31 @@ def _move_line(
         .replace("\n", "")
         .replace("\r", "")
     )
-    return (
+    line = (
         f"{previous_price} → {record.current_price} ({percent:+.1f}%) [{title}]({link})"
     )
+    marker = _low_marker(_context_for(record, contexts))
+    return f"{line} · {marker}" if marker else line
+
+
+def _context_for(
+    record: PriceNotificationRecord,
+    contexts: _HistoryContexts | None,
+) -> PriceHistoryContext | None:
+    if contexts is None:
+        return None
+    return contexts.get((record.feed_id, record.product_id))
+
+
+def _low_marker(context: PriceHistoryContext | None) -> str | None:
+    """Return the strongest price-low marker for a top-drop line."""
+    if context is None:
+        return None
+    low = next(
+        (window for window in reversed(context.windows) if window.is_low),
+        None,
+    )
+    return None if low is None else f"new {low.label} low"
 
 
 def _split_changes(
