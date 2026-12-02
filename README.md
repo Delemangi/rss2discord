@@ -70,7 +70,7 @@ RSS/Atom responses are bounded to 1 MiB by default. A 4 MiB allowance applies on
 Each price scan compares the validated catalog with the stored baseline.
 
 - Up to `price_inline_limit` changed products (100 by default) in one scan send one price-change card per product.
-- A larger scan sends one compact brief: direction totals, up to five largest drops and five largest rises with links and percentages, and the complete searchable/sortable HTML report plus CSV attached.
+- A larger scan sends one compact brief: direction totals, up to five largest drops and five largest rises with links and percentages, and the complete searchable/sortable HTML report plus CSV attached. A top drop that sets a new tracked low is marked with that window, such as `new 90-day low` or `new all-time low`.
 - The same limit applies when pending notifications are drained, so a retried group at or below the limit sends cards instead of the brief. CCCenter confirms at most 100 changes per scan, so `price_inline_limit` values above 100 do not increase its card count.
 - The baseline and the pending notification rows are written in one transaction before delivery. A failed or interrupted Discord send leaves the notification pending and retries on a later scan; changes are not lost.
 - Restock cards report how long the product was unavailable and how often it restocked in the last 90 days; outages under a day are omitted as noise.

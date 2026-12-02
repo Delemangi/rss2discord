@@ -12,6 +12,8 @@ from rss2discord.discord.message import WebhookMessage
 from rss2discord.models import (
     EntryData,
     PriceChangeRecord,
+    PriceHistoryContext,
+    PriceHistoryWindow,
     PriceSnapshot,
 )
 from rss2discord.price_notifications import PriceNotificationRecord
@@ -503,3 +505,54 @@ def test_digest_keeps_a_restock_with_a_real_move_in_the_drop_list() -> None:
     assert "1 restocked" in description
     assert "Largest drops" in description
     assert "100 MKD → 80 MKD" in description
+
+
+def test_digest_marks_a_top_drop_at_a_new_low() -> None:
+    context = PriceHistoryContext(
+        low=Decimal(80),
+        low_formatted="80 MKD",
+        high=Decimal(100),
+        high_formatted="100 MKD",
+        is_low=True,
+        windows=(
+            PriceHistoryWindow(
+                days=90,
+                label="90-day",
+                low="80 MKD",
+                high="100 MKD",
+                is_low=True,
+            ),
+        ),
+    )
+
+    messages = build_digest_messages(
+        feed(),
+        (_record("drop", previous=100, current=80),),
+        history_loader=lambda _records: {("feed", "drop"): context},
+    )
+
+    assert "new 90-day low" in messages[0].entry.description
+
+
+def test_digest_prefers_the_strongest_low_marker() -> None:
+    context = PriceHistoryContext(
+        low=Decimal(80),
+        low_formatted="80 MKD",
+        high=Decimal(100),
+        high_formatted="100 MKD",
+        is_low=True,
+        windows=(
+            PriceHistoryWindow(90, "90-day", "80 MKD", "100 MKD", True),
+            PriceHistoryWindow(None, "all-time", "80 MKD", "100 MKD", True),
+        ),
+    )
+
+    messages = build_digest_messages(
+        feed(),
+        (_record("drop", previous=100, current=80),),
+        history_loader=lambda _records: {("feed", "drop"): context},
+    )
+
+    description = messages[0].entry.description
+    assert "new all-time low" in description
+    assert "new 90-day low" not in description

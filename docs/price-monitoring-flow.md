@@ -46,7 +46,9 @@ quarantine, batch lifecycle, snapshot limits, diffing, or delivery loop.
    card per product. A larger group, or one with more than 25 restocks, sends
    one compact brief: header direction totals, up to five largest drops and five
    largest rises with links and percentages, and a category summary when
-   categories exist. Extreme moves count toward the
+   categories exist. A top drop that also sets a new tracked low is marked with
+   that window, for example `new 90-day low` or `new all-time low`. Extreme moves
+   count toward the
    direction totals but are left out of the top lists and detailed in the
    report. The complete HTML and CSV reports attach to that brief. The HTML
    report is self-contained and searchable/sortable. Rows are marked sent only
