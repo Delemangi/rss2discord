@@ -6,10 +6,10 @@ from datetime import UTC, datetime
 
 from rss2discord.models import EntryData, EntryId, SourceMetric
 from rss2discord.providers.anhoch.catalog import (
-    ANHOCH_LABEL,
     ANHOCH_PRODUCT_BASE_URL,
     AnhochCatalogClient,
 )
+from rss2discord.providers.anhoch.catalog_bounds import ANHOCH_LABEL
 from rss2discord.providers.anhoch.models import (
     AnhochImage,
     AnhochInstallments,

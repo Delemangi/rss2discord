@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from rss2discord.configuration import FeedConfig
-from rss2discord.discord.client import WebhookMessage
+from rss2discord.discord.message import WebhookMessage
 from rss2discord.models import EntryData, PriceSnapshot, SourceMetric
 from rss2discord.price_amount import discount_percentage
 from rss2discord.providers.setec.catalog_bounds import SETEC_LABEL

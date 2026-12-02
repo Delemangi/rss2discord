@@ -9,7 +9,7 @@ from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import replace
 from html import escape
-from typing import Final, cast
+from typing import Final
 
 from rss2discord.configuration import FeedConfig
 from rss2discord.discord.attachments import ReportFile
@@ -176,10 +176,7 @@ def _card_components(
     payload = build_components_v2_payload(
         feed,
         # dataclasses.replace preserves the concrete dataclass type.
-        cast(
-            EntryData,
-            replace(entry, description=description, image_url=None, image_urls=()),
-        ),
+        replace(entry, description=description, image_url=None, image_urls=()),
         source_title,
         include_source_identity=False,
     )

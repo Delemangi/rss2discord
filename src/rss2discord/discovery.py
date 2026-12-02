@@ -8,16 +8,18 @@ from typing import Any, Final, Literal, Protocol
 from .adapters import AdapterError, SourceAdapter
 from .configuration import AppConfig, FeedConfig
 from .delivery_store import DeliveryStore
-from .discord.client import DiscordDeliveryResult, DiscordSender, WebhookMessage
+from .discord.client import DiscordDeliveryResult, DiscordSender
 from .discord.discovery_digest import build_discovery_digest
+from .discord.message import WebhookMessage
 from .discovery_entries import DiscoveryEntryTracker
+from .fetch_errors import safe_error_cause
 from .models import EntryData, EntryId, HealthUpdate
 from .retries import (
     FetchRetryPolicy,
     SQLiteRetryInterruptedError,
     SQLiteRetryPolicy,
 )
-from .runtime.health import record_runtime_health, safe_error_cause
+from .runtime.health import record_runtime_health
 from .transports import FeedFetchError, ScraperStrategy
 
 logger = logging.getLogger("rss2discord.app")
