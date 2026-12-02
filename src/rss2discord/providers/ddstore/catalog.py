@@ -4,9 +4,12 @@ from collections.abc import Callable
 from time import monotonic
 
 from rss2discord.providers.catalog_dedupe import append_unique_products
-from rss2discord.providers.ddstore.budget import DDStoreScanBudget, DDStoreScanLimits
-from rss2discord.providers.ddstore.client import (
+from rss2discord.providers.ddstore.budget import (
     DDSTORE_LABEL,
+    DDStoreScanBudget,
+    DDStoreScanLimits,
+)
+from rss2discord.providers.ddstore.client import (
     DDSTORE_PAGE_SIZE,
     CatalogPageRequest,
     DDStoreHttpClient,

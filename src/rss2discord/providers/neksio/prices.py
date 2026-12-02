@@ -7,7 +7,7 @@ from dataclasses import replace
 from decimal import Decimal
 from typing import Final, Protocol
 
-from rss2discord.discord.client import WebhookMessage
+from rss2discord.discord.message import WebhookMessage
 from rss2discord.models import PriceSnapshot, SourceMetric
 from rss2discord.providers.catalog_price_monitor import CatalogPriceMonitor
 from rss2discord.providers.neksio.client import NEKSIO_LABEL

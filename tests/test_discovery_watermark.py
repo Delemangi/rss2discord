@@ -7,6 +7,7 @@ import pytest
 
 from rss2discord.delivery_store import DeliveryStore
 from tests.app_helpers import (
+    FakeEntry,
     FakeSender,
     FakeStrategy,
     make_app,
@@ -17,7 +18,7 @@ from tests.app_helpers import (
 APP_LOGGER = "rss2discord.app"
 
 
-def _monotonic_strategy(entries: list) -> FakeStrategy:
+def _monotonic_strategy(entries: list[FakeEntry]) -> FakeStrategy:
     strategy = FakeStrategy(entries)
     strategy.uses_monotonic_entry_ids = True
     return strategy

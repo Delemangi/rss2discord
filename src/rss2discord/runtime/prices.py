@@ -14,13 +14,13 @@ from urllib.parse import urlsplit
 from rss2discord.configuration import AppConfig, FeedConfig
 from rss2discord.delivery_store import DeliveryStore
 from rss2discord.discord.client import DiscordSender, SleepCallback
-from rss2discord.fetch_errors import FeedFetchError
-from rss2discord.providers.pazar3.pacing import Pazar3RequestPacer
-from rss2discord.providers.registry import (
+from rss2discord.fetch_errors import FeedFetchError, safe_error_cause
+from rss2discord.providers.background import (
     PriceMonitor,
     SharedPriceMonitorDependencies,
-    build_provider_price_monitor,
 )
+from rss2discord.providers.pazar3.pacing import Pazar3RequestPacer
+from rss2discord.providers.registry import build_provider_price_monitor
 from rss2discord.retries import (
     FeedFetchInterruptedError,
     FetchRetryPolicy,
@@ -36,7 +36,6 @@ from .health import (
     cooldown_peer_ids,
     feed_is_blocked,
     record_fetch_failure,
-    safe_error_cause,
 )
 from .scheduler import ScheduledJob
 

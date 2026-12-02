@@ -8,7 +8,7 @@ from rss2discord.discord.message import WebhookMessage
 from rss2discord.fetch_errors import FeedFetchError
 from rss2discord.models import EntryData, PriceSnapshot, SourceMetric
 from rss2discord.price_amount import discount_percentage
-from rss2discord.providers.ddstore.client import DDSTORE_LABEL
+from rss2discord.providers.ddstore.budget import DDSTORE_LABEL
 from rss2discord.providers.ddstore.models import DDStoreProduct
 from rss2discord.providers.ddstore.strategy import (
     format_ddstore_mkd,

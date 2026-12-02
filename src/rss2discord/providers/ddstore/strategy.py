@@ -6,8 +6,8 @@ from typing import Final, assert_never, final, override
 
 from rss2discord.models import EntryData, EntryId, SourceMetric
 from rss2discord.price_amount import discount_percentage, format_mkd
+from rss2discord.providers.ddstore.budget import DDSTORE_LABEL
 from rss2discord.providers.ddstore.catalog import DDStoreCatalogClient
-from rss2discord.providers.ddstore.client import DDSTORE_LABEL
 from rss2discord.providers.ddstore.models import DDStoreProduct, DDStoreStockStatus
 from rss2discord.transports.base import ScraperStrategy
 

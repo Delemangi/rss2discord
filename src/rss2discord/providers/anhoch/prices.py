@@ -5,9 +5,10 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Protocol
 
-from rss2discord.discord.client import WebhookMessage
+from rss2discord.discord.message import WebhookMessage
 from rss2discord.models import EntryData, PriceSnapshot, SourceMetric
-from rss2discord.providers.anhoch.catalog import ANHOCH_LABEL, ANHOCH_PRODUCT_BASE_URL
+from rss2discord.providers.anhoch.catalog import ANHOCH_PRODUCT_BASE_URL
+from rss2discord.providers.anhoch.catalog_bounds import ANHOCH_LABEL
 from rss2discord.providers.anhoch.models import AnhochProduct
 from rss2discord.providers.catalog_price_monitor import CatalogPriceMonitor
 from rss2discord.retries import FetchRetryPolicy
