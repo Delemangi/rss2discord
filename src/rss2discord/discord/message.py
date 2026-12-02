@@ -1,5 +1,6 @@
 import logging
 from dataclasses import dataclass, replace
+from typing import cast
 
 from rss2discord.configuration import FeedConfig
 from rss2discord.discord.attachments import ReportFile
@@ -61,7 +62,7 @@ def prepare_delivery(
     if image is not None:
         fallback_payload = _render_payload(
             # dataclasses.replace preserves the concrete dataclass type.
-            replace(message, components=None),
+            cast(WebhookMessage, replace(message, components=None)),
             rendered_entry,
             None,
         )
