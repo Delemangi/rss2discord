@@ -6,7 +6,10 @@ from typing import Any
 import pytest
 
 from rss2discord.fetch_errors import FeedFetchError
-from rss2discord.providers.arctic_shift.bounds import ARCTIC_SHIFT_USER_AGENT
+from rss2discord.providers.arctic_shift.bounds import (
+    ARCTIC_SHIFT_RATE_LIMIT_BACKOFF_SECONDS,
+    ARCTIC_SHIFT_USER_AGENT,
+)
 from rss2discord.providers.arctic_shift.client import ArcticShiftClient
 from rss2discord.providers.reddit.scope import RedditScope
 from rss2discord.retries import FeedFetchInterruptedError
@@ -175,7 +178,7 @@ def test_fetch_listing_treats_422_as_retryable() -> None:
         client.fetch_listing(SCOPE)
     assert info.value.status_code == 422
     assert info.value.retryable is True
-    assert info.value.retry_after == 30.0
+    assert info.value.retry_after == ARCTIC_SHIFT_RATE_LIMIT_BACKOFF_SECONDS
 
 
 def test_fetch_listing_rejects_invalid_json() -> None:
