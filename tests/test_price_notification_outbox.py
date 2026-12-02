@@ -301,6 +301,7 @@ def test_setec_bulk_scan_sends_stats_digest_with_reports(tmp_path: Path) -> None
         assert message.files[0].filename.endswith(".html")
         assert message.files[1].filename.endswith(".csv")
         assert "Largest drops" in message.entry.description
+        assert "new all-time low" in message.entry.description
         csv_text = message.files[1].content.decode()
         assert len(list(csv.reader(io.StringIO(csv_text)))) == 102
         assert all(pid in csv_text for pid in ids)
