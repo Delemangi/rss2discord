@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, MutableMapping
 from dataclasses import dataclass
 from typing import Final
 
@@ -76,6 +76,8 @@ def fetch_pazar3_page(
     pacer: Pazar3RequestPacer,
     sleep: SleepCallback,
     is_shutdown_requested: Callable[[], bool],
+    *,
+    cookie_jar: MutableMapping[str, str] | None = None,
 ) -> bytes:
     """Fetch one trusted search page within a caller-owned attempt budget."""
     return fetch_listing_page(
@@ -88,4 +90,5 @@ def fetch_pazar3_page(
             is_shutdown_requested,
             budget.expires_at,
         ),
+        cookie_jar=cookie_jar if cookie_jar is not None else pacer.cookies,
     )

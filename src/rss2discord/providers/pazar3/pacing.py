@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from collections.abc import Callable, MutableMapping
 from typing import Final
 
 from rss2discord.discord.client import SleepCallback
@@ -10,9 +10,14 @@ PAZAR3_REQUEST_INTERVAL_SECONDS: Final = 20.0
 
 
 class Pazar3RequestPacer:
-    def __init__(self, monotonic: Callable[[], float]) -> None:
+    def __init__(
+        self,
+        monotonic: Callable[[], float],
+        cookies: MutableMapping[str, str] | None = None,
+    ) -> None:
         self._monotonic = monotonic
         self._next_request_at: float | None = None
+        self.cookies: MutableMapping[str, str] = cookies if cookies is not None else {}
 
     def wait(
         self,

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, MutableMapping
 from dataclasses import dataclass
 from typing import Final, Protocol
 from urllib.parse import urljoin
@@ -100,6 +100,7 @@ def fetch_listing_page(
     config: ListingHttpConfig,
     accepts_redirect: Callable[[str], bool],
     before_request: Callable[[], None] | None = None,
+    cookie_jar: MutableMapping[str, str] | None = None,
 ) -> bytes:
     """Fetch one trusted listing page within a caller-owned attempt budget."""
     session = create_listing_session()
@@ -108,7 +109,13 @@ def fetch_listing_page(
         while True:
             if before_request is not None:
                 before_request()
-            response, content = _get_response(session, current_url, budget, config)
+            response, content = _get_response(
+                session,
+                current_url,
+                budget,
+                config,
+                cookie_jar,
+            )
             if is_cf_challenge(response):
                 raise FeedFetchError(
                     config.label,
@@ -151,6 +158,7 @@ def _get_response(
     url: str,
     budget: ListingBudget,
     config: ListingHttpConfig,
+    cookie_jar: MutableMapping[str, str] | None,
 ) -> tuple[ListingHttpResponse, bytes]:
     content = BoundedListingContent(budget, config)
     try:
@@ -159,6 +167,10 @@ def _get_response(
             "User-Agent": config.user_agent,
             **dict(config.extra_headers),
         }
+        if cookie_jar:
+            headers["Cookie"] = "; ".join(
+                f"{name}={value}" for name, value in cookie_jar.items()
+            )
         response = session.get(
             url,
             headers=headers,
@@ -166,6 +178,7 @@ def _get_response(
             content_callback=content.write,
             timeout_ms=max(1, math.ceil(budget.request_timeout() * 1000)),
         )
+        _store_response_cookies(response, cookie_jar)
         if content.abort_error is not None:
             raise content.abort_error
         budget.consume_bytes(0)
@@ -184,6 +197,27 @@ def _get_response(
         if time.monotonic() >= budget.expires_at:
             raise FeedFetchError(config.label, "ScanTimeLimitExceeded") from None
         raise transport_error(config.label, error) from None
+
+
+def _store_response_cookies(
+    response: ResponseHeaders,
+    cookie_jar: MutableMapping[str, str] | None,
+) -> None:
+    """Persist cookies supplied by a listing response for the next request."""
+    if cookie_jar is None:
+        return
+    set_cookie = header_value(response.headers, "set-cookie")
+    if not set_cookie:
+        return
+    for cookie in set_cookie.split(","):
+        pair = cookie.split(";", 1)[0].strip()
+        if "=" not in pair:
+            continue
+        name, value = pair.split("=", 1)
+        name = name.strip()
+        value = value.strip()
+        if name and value:
+            cookie_jar[name] = value
 
 
 def transport_error(label: str, error: requests.RequestsError) -> FeedFetchError:

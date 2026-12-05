@@ -113,6 +113,60 @@ def test_pazar3_http_preserves_retryable_server_error_metadata(
     assert fetch_error.value.retry_after == 2.5
 
 
+def test_pazar3_http_reuses_visitor_cookie_after_a_503(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    get = RecordingGet(
+        [
+            StubResponse(
+                b"busy",
+                status_code=503,
+                headers={
+                    "Retry-After": "30",
+                    "Set-Cookie": "VisitorCookie=abc123; Path=/; Secure; HttpOnly",
+                },
+            ),
+            StubResponse(b"<html>page</html>"),
+        ],
+    )
+    now = [100.0]
+    pacer = Pazar3RequestPacer(lambda: now[0])
+    waits: list[float] = []
+
+    def record_sleep(seconds: float) -> bool:
+        waits.append(seconds)
+        now[0] += seconds
+        return True
+
+    monkeypatch.setattr(listing_http, "create_listing_session", lambda: get)
+    request = page_request()
+
+    with pytest.raises(FeedFetchError) as fetch_error:
+        pazar3_http.fetch_pazar3_page(
+            request,
+            scan_budget(),
+            pacer,
+            record_sleep,
+            lambda: False,
+        )
+
+    assert fetch_error.value.retry_after == 30.0
+    assert pacer.cookies == {"VisitorCookie": "abc123"}
+    assert "Cookie" not in get.headers[0]
+
+    content = pazar3_http.fetch_pazar3_page(
+        request,
+        scan_budget(),
+        pacer,
+        record_sleep,
+        lambda: False,
+    )
+
+    assert content == b"<html>page</html>"
+    assert get.headers[1]["Cookie"] == "VisitorCookie=abc123"
+    assert waits == [20.0]
+
+
 def test_pazar3_http_rejects_response_over_byte_limit(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
