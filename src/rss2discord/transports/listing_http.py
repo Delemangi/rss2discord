@@ -6,6 +6,7 @@ import math
 import time
 from collections.abc import Callable, Mapping, MutableMapping
 from dataclasses import dataclass
+from http.cookies import CookieError, SimpleCookie
 from typing import Final, Protocol
 from urllib.parse import urljoin
 
@@ -209,15 +210,14 @@ def _store_response_cookies(
     set_cookie = header_value(response.headers, "set-cookie")
     if not set_cookie:
         return
-    for cookie in set_cookie.split(","):
-        pair = cookie.split(";", 1)[0].strip()
-        if "=" not in pair:
-            continue
-        name, value = pair.split("=", 1)
-        name = name.strip()
-        value = value.strip()
-        if name and value:
-            cookie_jar[name] = value
+    cookies = SimpleCookie()
+    try:
+        cookies.load(set_cookie)
+    except CookieError:
+        return
+    for name, morsel in cookies.items():
+        if morsel.value:
+            cookie_jar[name] = morsel.value
 
 
 def transport_error(label: str, error: requests.RequestsError) -> FeedFetchError:

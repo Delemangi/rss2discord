@@ -123,7 +123,11 @@ def test_pazar3_http_reuses_visitor_cookie_after_a_503(
                 status_code=503,
                 headers={
                     "Retry-After": "30",
-                    "Set-Cookie": "VisitorCookie=abc123; Path=/; Secure; HttpOnly",
+                    "Set-Cookie": (
+                        "VisitorCookie=abc123|||; domain=www.pazar3.mk; "
+                        "expires=Wed, 05-Dec-2085 22:48:46 GMT; "
+                        "path=/; secure; HttpOnly"
+                    ),
                 },
             ),
             StubResponse(b"<html>page</html>"),
@@ -151,7 +155,7 @@ def test_pazar3_http_reuses_visitor_cookie_after_a_503(
         )
 
     assert fetch_error.value.retry_after == 30.0
-    assert pacer.cookies == {"VisitorCookie": "abc123"}
+    assert pacer.cookies == {"VisitorCookie": "abc123|||"}
     assert "Cookie" not in get.headers[0]
 
     content = pazar3_http.fetch_pazar3_page(
@@ -163,7 +167,7 @@ def test_pazar3_http_reuses_visitor_cookie_after_a_503(
     )
 
     assert content == b"<html>page</html>"
-    assert get.headers[1]["Cookie"] == "VisitorCookie=abc123"
+    assert get.headers[1]["Cookie"] == "VisitorCookie=abc123|||"
     assert waits == [20.0]
 
 

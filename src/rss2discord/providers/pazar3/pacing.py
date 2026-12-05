@@ -10,6 +10,8 @@ PAZAR3_REQUEST_INTERVAL_SECONDS: Final = 20.0
 
 
 class Pazar3RequestPacer:
+    """Coordinate Pazar3 pacing and its host-wide visitor cookies."""
+
     def __init__(
         self,
         monotonic: Callable[[], float],
