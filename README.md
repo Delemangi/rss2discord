@@ -90,14 +90,18 @@ Upgrading from a database that still contains the retired approval, hold, or rec
 
 ## Inspecting state
 
-The admin CLI uses `data/state.db` by default, or `STATE_DB_PATH`; put `--database` before the command. All commands are read-only:
+The admin CLI uses `data/state.db` by default, or `STATE_DB_PATH`, and `config/config.yaml`, or `CONFIG_PATH`; put global options before the command. State-inspection commands are read-only. The `scrape` command fetches one configured feed through its real strategy without delivering or writing state, which is useful for verifying a new or failing source:
 
 ```sh
 python -m rss2discord.admin --database data/state.db health list
 python -m rss2discord.admin --database data/state.db notifications list --status pending --limit 50
 python -m rss2discord.admin --database data/state.db summary
 python -m rss2discord.admin --database data/state.db summary --json
+python -m rss2discord.admin --config config/config.yaml scrape --feed maximum-products
+python -m rss2discord.admin --config config/config.yaml scrape --feed maximum-products --json
 ```
+
+`scrape` prints the parsed entry IDs, titles, links, timestamps, categories, source metrics, database delivery status when available, and any outer fetch retries. It shows raw strategy output: feed adapters, age filters, scoring, and watermark decisions are not applied, so a card can differ from what the bot would deliver. Use `--limit` to cap the displayed entries.
 
 Before any offline database operation, stop every writer and back up the database safely, including WAL/SHM sidecars; do not delete a WAL or the retained `.writer.lock` file.
 
