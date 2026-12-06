@@ -368,6 +368,26 @@ def has_discovery_strategy(strategy: str) -> bool:
     return spec is not None and spec.discovery is not None
 
 
+def build_discovery_strategy(
+    name: str,
+    *,
+    is_shutdown_requested: Callable[[], bool],
+    sleep: SleepCallback,
+    pazar3_pacer: Pazar3RequestPacer,
+) -> ScraperStrategy | None:
+    """Build only one provider's discovery strategy, when it exists."""
+    spec = STRATEGY_SPECS.get(name)
+    if spec is None or spec.discovery is None:
+        return None
+    return spec.discovery(
+        DiscoveryDependencies(
+            is_shutdown_requested=is_shutdown_requested,
+            sleep=sleep,
+            pazar3_pacer=pazar3_pacer,
+        ),
+    )
+
+
 def build_discovery_strategies(
     *,
     is_shutdown_requested: Callable[[], bool],

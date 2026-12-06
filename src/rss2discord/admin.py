@@ -18,7 +18,7 @@ from rss2discord.delivery_store import DeliveryStore
 from rss2discord.fetch_errors import FeedFetchError, safe_error_cause
 from rss2discord.health_report import build_health_summary, format_health_summary
 from rss2discord.providers.pazar3.pacing import Pazar3RequestPacer
-from rss2discord.providers.registry import build_discovery_strategies
+from rss2discord.providers.registry import build_discovery_strategy
 from rss2discord.retries import FetchRetryPolicy
 from rss2discord.transports.base import ScraperStrategy
 
@@ -62,7 +62,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     scrape = commands.add_parser(
         "scrape",
-        help="fetch one feed and print parsed entries without delivering them",
+        help="fetch one feed and print raw strategy entries without delivering them",
     )
     scrape.add_argument("--feed", required=True, help="configured feed ID")
     scrape.add_argument("--limit", type=int, default=20)
@@ -119,15 +119,15 @@ def _scrape(args: argparse.Namespace) -> int:
         return _error(f"Feed not found: {args.feed}")
 
     try:
-        strategies = build_discovery_strategies(
+        strategy = build_discovery_strategy(
+            feed.strategy,
             is_shutdown_requested=lambda: False,
             sleep=_blocking_sleep,
             pazar3_pacer=Pazar3RequestPacer(time.monotonic),
         )
     except Exception as error:  # noqa: RUF100  # noqa: BROAD_EXCEPT_OK
-        return _error(f"Unable to build discovery strategies ({type(error).__name__})")
+        return _error(f"Unable to build discovery strategy ({type(error).__name__})")
 
-    strategy = strategies.get(feed.strategy)
     if strategy is None:
         return _error(
             f"Feed {feed.id} uses {feed.strategy!r}, which has no discovery scraper",
@@ -218,8 +218,22 @@ def _entry_report(
     entry: object,
     store: DeliveryStore | None,
 ) -> dict[str, object]:
-    entry_id = strategy.get_entry_id(entry)
-    data = strategy.get_entry_data(entry)
+    entry_id: object = None
+    try:
+        entry_id = strategy.get_entry_id(entry)
+        data = strategy.get_entry_data(entry)
+    except Exception as error:  # noqa: RUF100  # noqa: BROAD_EXCEPT_OK
+        return {
+            "id": None if entry_id is None else str(entry_id),
+            "delivered": None,
+            "error": safe_error_cause(error),
+            "title": None,
+            "link": None,
+            "timestamp": None,
+            "categories": [],
+            "image_url": None,
+            "source_metrics": [],
+        }
     return {
         "id": None if entry_id is None else str(entry_id),
         "delivered": (
@@ -257,6 +271,10 @@ def _print_scrape_report(report: dict[str, object]) -> None:
         return
     for index, entry in enumerate(entries, start=1):
         if not isinstance(entry, dict):
+            continue
+        error = entry.get("error")
+        if error:
+            print(f"{index}. {entry.get('id') or '<unknown>'} error={error}")
             continue
         delivered = entry.get("delivered")
         delivered_text = "unknown" if delivered is None else str(delivered).lower()

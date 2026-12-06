@@ -53,6 +53,7 @@ from rss2discord.providers.registry import (
     BackgroundPriceMonitor,
     SharedPriceMonitorDependencies,
     build_discovery_strategies,
+    build_discovery_strategy,
     build_provider_price_monitor,
 )
 from rss2discord.providers.reklama5.strategy import Reklama5Strategy
@@ -212,6 +213,39 @@ def test_build_discovery_strategies_covers_every_strategy() -> None:
     pazar3 = strategies["pazar3"]
     assert isinstance(pazar3, Pazar3Strategy)
     assert pazar3._pacer is pacer
+
+
+def test_build_discovery_strategy_builds_only_the_requested_provider() -> None:
+    clock = FakeClock(maximum_sleeps=1)
+    pacer = Pazar3RequestPacer(clock.monotonic)
+
+    strategy = build_discovery_strategy(
+        "pazar3",
+        is_shutdown_requested=lambda: False,
+        sleep=clock.sleep,
+        pazar3_pacer=pacer,
+    )
+
+    assert isinstance(strategy, Pazar3Strategy)
+    assert strategy._pacer is pacer
+    assert (
+        build_discovery_strategy(
+            "openrouter_prices",
+            is_shutdown_requested=lambda: False,
+            sleep=clock.sleep,
+            pazar3_pacer=pacer,
+        )
+        is None
+    )
+    assert (
+        build_discovery_strategy(
+            "not-a-strategy",
+            is_shutdown_requested=lambda: False,
+            sleep=clock.sleep,
+            pazar3_pacer=pacer,
+        )
+        is None
+    )
 
 
 @pytest.mark.parametrize("strategy", get_args(FeedStrategyName))

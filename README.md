@@ -101,7 +101,7 @@ python -m rss2discord.admin --config config/config.yaml scrape --feed maximum-pr
 python -m rss2discord.admin --config config/config.yaml scrape --feed maximum-products --json
 ```
 
-`scrape` prints the parsed entry IDs, titles, links, timestamps, categories, source metrics, database delivery status when available, and any outer fetch retries. Use `--limit` to cap the displayed entries.
+`scrape` prints the parsed entry IDs, titles, links, timestamps, categories, source metrics, database delivery status when available, and any outer fetch retries. It shows raw strategy output: feed adapters, age filters, scoring, and watermark decisions are not applied, so a card can differ from what the bot would deliver. Use `--limit` to cap the displayed entries.
 
 Before any offline database operation, stop every writer and back up the database safely, including WAL/SHM sidecars; do not delete a WAL or the retained `.writer.lock` file.
 
