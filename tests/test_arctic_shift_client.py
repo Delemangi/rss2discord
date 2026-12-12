@@ -8,7 +8,6 @@ import pytest
 from rss2discord.fetch_errors import FeedFetchError
 from rss2discord.providers.arctic_shift.bounds import (
     ARCTIC_SHIFT_PAGE_RETRY_DELAYS_SECONDS,
-    ARCTIC_SHIFT_RATE_LIMIT_BACKOFF_SECONDS,
     ARCTIC_SHIFT_USER_AGENT,
 )
 from rss2discord.providers.arctic_shift.client import ArcticShiftClient
@@ -210,7 +209,7 @@ def test_fetch_listing_retries_a_rejected_page_before_succeeding() -> None:
     ] * 3
 
 
-def test_fetch_listing_treats_422_as_retryable_after_page_retries() -> None:
+def test_fetch_listing_leaves_a_persistent_422_to_the_next_scan() -> None:
     # Given
     attempts = len(ARCTIC_SHIFT_PAGE_RETRY_DELAYS_SECONDS) + 1
     session = FakeSession([FakeResponse(422)] * attempts)
@@ -221,8 +220,8 @@ def test_fetch_listing_treats_422_as_retryable_after_page_retries() -> None:
     with pytest.raises(FeedFetchError) as info:
         client.fetch_listing(SCOPE)
     assert info.value.status_code == 422
-    assert info.value.retryable is True
-    assert info.value.retry_after == ARCTIC_SHIFT_RATE_LIMIT_BACKOFF_SECONDS
+    assert info.value.retryable is False
+    assert info.value.retry_after is None
     assert len(session.calls) == attempts
     assert sleep.calls == list(ARCTIC_SHIFT_PAGE_RETRY_DELAYS_SECONDS)
 
