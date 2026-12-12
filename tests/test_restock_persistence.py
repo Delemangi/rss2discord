@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from contextlib import closing
 from decimal import Decimal
 from pathlib import Path
 
@@ -30,7 +31,7 @@ def snapshot(available: bool | None) -> PriceSnapshot:
 
 
 def test_fresh_schema_has_an_optional_available_column(tmp_path: Path) -> None:
-    with sqlite3.connect(tmp_path / "state.db") as connection:
+    with closing(sqlite3.connect(tmp_path / "state.db")) as connection, connection:
         initialize_schema(connection)
         columns = {
             str(row[1]): row
@@ -43,7 +44,7 @@ def test_fresh_schema_has_an_optional_available_column(tmp_path: Path) -> None:
 
 def test_legacy_price_snapshots_gain_the_available_column(tmp_path: Path) -> None:
     database = tmp_path / "state.db"
-    with sqlite3.connect(database) as connection:
+    with closing(sqlite3.connect(database)) as connection, connection:
         connection.execute(LEGACY_SNAPSHOTS)
         connection.execute(
             "INSERT INTO price_snapshots "
@@ -51,7 +52,7 @@ def test_legacy_price_snapshots_gain_the_available_column(tmp_path: Path) -> Non
             "VALUES ('feed', '1', '100', '100 MKD', 'MKD')",
         )
 
-    with sqlite3.connect(database) as connection:
+    with closing(sqlite3.connect(database)) as connection, connection:
         initialize_schema(connection)
         initialize_schema(connection)
         row = connection.execute(

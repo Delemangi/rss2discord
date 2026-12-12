@@ -39,70 +39,70 @@ def baseline_snapshot(product_id: str, amount: int, formatted: str) -> PriceSnap
 def test_shutdown_before_catalog_fetch_stops_before_snapshot_loading() -> None:
     # Given
     catalog = CatalogStub([(make_product("prod-1"),)])
-    snapshots = SnapshotStoreSpy()
-    monitor = make_monitor(
-        make_feed(),
-        catalog,
-        snapshots,
-        RecordingSender([]),
-        is_shutdown_requested=lambda: True,
-    )
+    with SnapshotStoreSpy() as snapshots:
+        monitor = make_monitor(
+            make_feed(),
+            catalog,
+            snapshots,
+            RecordingSender([]),
+            is_shutdown_requested=lambda: True,
+        )
 
-    # When / Then
-    with pytest.raises(FeedFetchInterruptedError):
-        monitor.scan()
+        # When / Then
+        with pytest.raises(FeedFetchInterruptedError):
+            monitor.scan()
 
-    assert catalog.urls == []
-    assert snapshots.load_calls == 0
-    assert snapshots.persisted_batches == []
+        assert catalog.urls == []
+        assert snapshots.load_calls == 0
+        assert snapshots.persisted_batches == []
 
 
 def test_shutdown_after_price_index_fetch_stops_before_snapshot_loading() -> None:
     # Given
     catalog = CatalogStub([(make_product("prod-1", calculated_amount=100),)])
-    snapshots = SnapshotStoreSpy()
+    with SnapshotStoreSpy() as snapshots:
 
-    def price_index_was_fetched() -> bool:
-        return bool(catalog.urls)
+        def price_index_was_fetched() -> bool:
+            return bool(catalog.urls)
 
-    monitor = make_monitor(
-        make_feed(),
-        catalog,
-        snapshots,
-        RecordingSender([]),
-        is_shutdown_requested=price_index_was_fetched,
-    )
+        monitor = make_monitor(
+            make_feed(),
+            catalog,
+            snapshots,
+            RecordingSender([]),
+            is_shutdown_requested=price_index_was_fetched,
+        )
 
-    # When / Then
-    with pytest.raises(FeedFetchInterruptedError):
-        monitor.scan()
+        # When / Then
+        with pytest.raises(FeedFetchInterruptedError):
+            monitor.scan()
 
-    assert catalog.urls != []
-    assert snapshots.load_calls == 0
-    assert snapshots.persisted_batches == []
+        assert catalog.urls != []
+        assert snapshots.load_calls == 0
+        assert snapshots.persisted_batches == []
 
 
 def test_shutdown_after_classification_skips_silent_snapshot_persistence() -> None:
     # Given
-    snapshots = SnapshotStoreSpy()
+    with SnapshotStoreSpy() as snapshots:
 
-    def snapshots_were_loaded() -> bool:
-        return snapshots.load_calls > 0
+        def snapshots_were_loaded() -> bool:
+            return snapshots.load_calls > 0
 
-    monitor = make_monitor(
-        make_feed(),
-        CatalogStub([(make_product("prod-1", calculated_amount=100),)]),
-        snapshots,
-        RecordingSender([]),
-        is_shutdown_requested=snapshots_were_loaded,
-    )
+        monitor = make_monitor(
+            make_feed(),
+            CatalogStub([(make_product("prod-1", calculated_amount=100),)]),
+            snapshots,
+            RecordingSender([]),
+            is_shutdown_requested=snapshots_were_loaded,
+        )
 
-    # When / Then
-    with pytest.raises(FeedFetchInterruptedError):
-        monitor.scan()
+        # When / Then
+        with pytest.raises(FeedFetchInterruptedError):
+            monitor.scan()
 
-    assert snapshots.load_calls == 1
-    assert snapshots.persisted_batches == []
+        assert snapshots.load_calls == 1
+        assert snapshots.persisted_batches == []
 
 
 def test_shutdown_between_phases_skips_display_fetch_and_alerts(

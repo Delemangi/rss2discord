@@ -5,6 +5,7 @@ import io
 import json
 import sqlite3
 from collections.abc import Sequence
+from contextlib import closing
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
@@ -170,7 +171,7 @@ def test_record_price_scan_rolls_back_baseline_with_notifications(
 ) -> None:
     path = tmp_path / "state.db"
     with DeliveryStore(path) as store:
-        with sqlite3.connect(path) as connection:
+        with closing(sqlite3.connect(path)) as connection, connection:
             connection.execute(
                 "CREATE TRIGGER fail_notification BEFORE INSERT ON price_notifications "
                 "BEGIN SELECT RAISE(ABORT, 'fixture insert failure'); END",

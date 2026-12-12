@@ -1,4 +1,5 @@
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -129,7 +130,7 @@ def test_existing_health_schema_gets_timestamp_columns_additively(
     tmp_path: Path,
 ) -> None:
     database = tmp_path / "state.db"
-    with sqlite3.connect(database) as connection:
+    with closing(sqlite3.connect(database)) as connection, connection:
         connection.execute(
             "CREATE TABLE health_state (feed_id TEXT NOT NULL, job_kind TEXT NOT NULL, "
             "state TEXT NOT NULL, cause TEXT, attempted_at INTEGER, success INTEGER NOT NULL, "

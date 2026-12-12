@@ -1,6 +1,7 @@
 """Phase 3 schema migration and state-cleanup evidence."""
 
 import sqlite3
+from contextlib import closing
 from decimal import Decimal
 from pathlib import Path
 
@@ -14,7 +15,7 @@ from rss2discord.transports.price_monitor.digest import build_digest_messages
 
 
 def _create_legacy_schema(path: Path) -> None:
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         connection.execute(
             "CREATE TABLE delivered_entries (feed_id TEXT NOT NULL, entry_id TEXT NOT NULL, "
             "delivered_at INTEGER NOT NULL DEFAULT (unixepoch()), PRIMARY KEY(feed_id, entry_id)) WITHOUT ROWID",
@@ -263,7 +264,7 @@ def test_migration_is_idempotent(tmp_path: Path) -> None:
     for _ in range(3):
         with DeliveryStore(path):
             pass
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         names = {
             str(row[0])
             for row in connection.execute(
@@ -363,7 +364,7 @@ def test_pending_notification_without_amount_columns_loads_after_upgrade(
         author="",
         timestamp=None,
     )
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         connection.execute(
             "CREATE TABLE price_notifications ("
             "notification_id INTEGER PRIMARY KEY AUTOINCREMENT, "
@@ -406,7 +407,7 @@ def test_pending_notification_without_amount_columns_loads_after_upgrade(
 
 def test_legacy_anhoch_snapshot_table_migrates(tmp_path: Path) -> None:
     path = tmp_path / "state.db"
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         connection.execute(
             "CREATE TABLE anhoch_price_snapshots (feed_id TEXT NOT NULL, "
             "product_id INTEGER NOT NULL, amount TEXT NOT NULL, formatted TEXT NOT NULL, "
