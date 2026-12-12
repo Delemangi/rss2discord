@@ -5,8 +5,8 @@ from threading import Event
 
 from rss2discord.delivery_store import DeliveryStore
 from rss2discord.health_report import (
-    MAX_SUMMARY_CHARACTERS,
     FAILED_ALERT_THRESHOLD,
+    MAX_SUMMARY_CHARACTERS,
     HealthSummary,
     HealthSummaryReporter,
     build_health_summary,
