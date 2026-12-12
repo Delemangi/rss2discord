@@ -115,7 +115,7 @@ Fetch jobs retry up to three times and honor `Retry-After` up to 300 seconds. Tr
 
 Container paths can be overridden with `CONFIG_PATH` (default `/app/config/config.yaml`) and `STATE_DB_PATH` (default `/app/data/state.db`). Delivery is at-least-once: an ambiguous Discord timeout or crash can cause a duplicate. There is no rollback command; do not delete database history or snapshots to undo a send.
 
-Python 3.12 and [uv](https://docs.astral.sh/uv/) are required for local development:
+Python 3.14 and [uv](https://docs.astral.sh/uv/) are required for local development:
 
 ```sh
 uv sync --frozen --dev

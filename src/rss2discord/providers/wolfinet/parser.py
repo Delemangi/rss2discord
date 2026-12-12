@@ -61,7 +61,7 @@ def parse_wolfinet_price(value: str) -> Decimal | None:
     try:
         amount = Decimal(normalized)
         canonicalize_price_amount(amount)
-    except (InvalidOperation, PriceAmountValidationError):
+    except InvalidOperation, PriceAmountValidationError:
         return None
     return amount if amount > 0 else None
 

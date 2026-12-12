@@ -154,7 +154,7 @@ def _process_feed_safely(
     started_at = time.monotonic()
     try:
         return process_feed(feed)
-    except (FeedFetchInterruptedError, SQLiteRetryInterruptedError):
+    except FeedFetchInterruptedError, SQLiteRetryInterruptedError:
         return JobOutcome.ATTEMPTED
     except Exception as error:
         record_fetch_failure(

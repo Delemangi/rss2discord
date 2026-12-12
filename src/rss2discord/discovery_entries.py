@@ -24,7 +24,7 @@ class DiscoveryCounters(Protocol):
 def _numeric_entry_id(entry_id: EntryId) -> int | None:
     try:
         return int(entry_id)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 

@@ -183,7 +183,7 @@ def _timestamp(created_utc: float | None) -> str | None:
         return None
     try:
         return datetime.fromtimestamp(created_utc, tz=UTC).isoformat()
-    except (OSError, OverflowError, ValueError):
+    except OSError, OverflowError, ValueError:
         return None
 
 

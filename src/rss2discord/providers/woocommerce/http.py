@@ -130,7 +130,7 @@ class WooCommerceHttpClient:
                     tuple[WooCommerceCategory, ...],
                 ).validate_json(content)
                 total_pages = int(headers.get("x-wp-totalpages", "1"))
-            except (ValueError, ValidationError):
+            except ValueError, ValidationError:
                 raise FeedFetchError(WOOCOMMERCE_LABEL, "InvalidResponse") from None
             for category in page_categories:
                 if category.id in seen:
@@ -166,7 +166,7 @@ class WooCommerceHttpClient:
             )
             total = int(headers["x-wp-total"])
             total_pages = int(headers["x-wp-totalpages"])
-        except (KeyError, ValueError, ValidationError):
+        except KeyError, ValueError, ValidationError:
             raise FeedFetchError(WOOCOMMERCE_LABEL, "InvalidResponse") from None
         if total < 0 or total_pages < 0:
             raise FeedFetchError(WOOCOMMERCE_LABEL, "InvalidResponse")

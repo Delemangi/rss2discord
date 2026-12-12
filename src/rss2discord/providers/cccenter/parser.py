@@ -62,7 +62,7 @@ def parse_mkd_price(value: str) -> Decimal | None:
     try:
         amount = Decimal(normalized)
         canonicalize_price_amount(amount)
-    except (InvalidOperation, PriceAmountValidationError):
+    except InvalidOperation, PriceAmountValidationError:
         return None
     return amount
 
@@ -410,6 +410,6 @@ def _minor_amount(raw: Any) -> Decimal:  # noqa: ANN401
         whole = raw[:-2] or "0"
         amount = Decimal(f"{whole}.{raw[-2:].zfill(2)}")
         canonicalize_price_amount(amount)
-    except (InvalidOperation, PriceAmountValidationError):
+    except InvalidOperation, PriceAmountValidationError:
         raise FeedFetchError(CCCENTER_LABEL, "MalformedPrice") from None
     return amount

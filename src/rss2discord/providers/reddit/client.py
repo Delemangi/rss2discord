@@ -282,7 +282,7 @@ def parse_reddit_listing(content: bytes) -> RedditPage:
     """Parse a listing envelope, skipping malformed or non-post children."""
     try:
         payload = json.loads(content)
-    except (json.JSONDecodeError, UnicodeDecodeError):
+    except json.JSONDecodeError, UnicodeDecodeError:
         raise FeedFetchError(REDDIT_LABEL, "InvalidResponse") from None
     try:
         listing = RedditListing.model_validate(payload)
@@ -306,7 +306,7 @@ def parse_reddit_listing(content: bytes) -> RedditPage:
 def _parse_token(content: bytes) -> RedditToken:
     try:
         payload = json.loads(content)
-    except (json.JSONDecodeError, UnicodeDecodeError):
+    except json.JSONDecodeError, UnicodeDecodeError:
         raise FeedFetchError(REDDIT_LABEL, "InvalidResponse") from None
     try:
         token = RedditToken.model_validate(payload)

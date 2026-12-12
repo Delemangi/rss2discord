@@ -187,7 +187,7 @@ class DDStoreHttpClient:
                 break
             else:
                 raise _too_many_redirects()
-        except (FeedFetchError, FeedFetchInterruptedError):
+        except FeedFetchError, FeedFetchInterruptedError:
             raise
         except ValueError:
             raise FeedFetchError(DDSTORE_LABEL, "InvalidUrl") from None

@@ -49,7 +49,7 @@ class FakeResponse:
         if self._content:
             yield self._content
 
-    def __enter__(self) -> "FakeResponse":
+    def __enter__(self) -> FakeResponse:
         return self
 
     def __exit__(self, *args: object) -> None:

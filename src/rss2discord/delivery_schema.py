@@ -245,7 +245,7 @@ def _backfill_price_extremes(connection: sqlite3.Connection) -> None:
         try:
             parsed_amount = Decimal(str(amount))
             parsed_observed_at = int(str(observed_at))
-        except (InvalidOperation, TypeError, ValueError):
+        except InvalidOperation, TypeError, ValueError:
             continue
         key = (str(feed_id), str(product_id), str(currency))
         seed = seeds.get(key)

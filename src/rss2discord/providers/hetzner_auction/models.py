@@ -111,7 +111,7 @@ class HetznerAuctionFilters:
     include_fixed: bool = False
 
     @classmethod
-    def from_url(cls, url: str) -> "HetznerAuctionFilters":
+    def from_url(cls, url: str) -> HetznerAuctionFilters:
         """Validate a feed URL and decode its optional filter query."""
         try:
             parsed = urlsplit(url)

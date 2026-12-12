@@ -90,7 +90,7 @@ class HivetecHttpClient:
             products = TypeAdapter(tuple[HivetecProduct, ...]).validate_json(content)
             total = int(headers["x-wp-total"])
             total_pages = int(headers["x-wp-totalpages"])
-        except (KeyError, ValueError, ValidationError):
+        except KeyError, ValueError, ValidationError:
             raise FeedFetchError(HIVETEC_LABEL, "InvalidResponse") from None
         if total < 0 or total_pages < 0:
             raise FeedFetchError(HIVETEC_LABEL, "InvalidResponse")

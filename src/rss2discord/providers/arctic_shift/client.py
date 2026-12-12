@@ -143,7 +143,7 @@ class ArcticShiftClient:
     def _parse_listing(self, content: bytes) -> RedditPage:
         try:
             payload = json.loads(content)
-        except (UnicodeDecodeError, json.JSONDecodeError):
+        except UnicodeDecodeError, json.JSONDecodeError:
             raise FeedFetchError(ARCTIC_SHIFT_LABEL, "InvalidJson") from None
         if not isinstance(payload, dict):
             raise FeedFetchError(ARCTIC_SHIFT_LABEL, "InvalidJson")

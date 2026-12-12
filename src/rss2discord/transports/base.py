@@ -116,7 +116,7 @@ class ScraperStrategy(ABC):
             case int() | float() as epoch:
                 try:
                     return datetime.fromtimestamp(epoch, tz=UTC).isoformat()
-                except (OSError, OverflowError, ValueError):
+                except OSError, OverflowError, ValueError:
                     return None
             case _:
                 return None

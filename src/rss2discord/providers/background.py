@@ -139,7 +139,7 @@ class BackgroundPriceMonitor:
                         max(0, int((time.monotonic() - started_at) * 1000)),
                         0,
                     )
-            except (FeedFetchInterruptedError, SQLiteRetryInterruptedError):
+            except FeedFetchInterruptedError, SQLiteRetryInterruptedError:
                 return
             except Exception as error:  # noqa: RUF100  # noqa: BROAD_EXCEPT_OK
                 self._record_failure(error, attempted_at, started_at)

@@ -103,7 +103,7 @@ def _parse_reading(content: bytes) -> AirQualityReading:
     try:
         payload = json.loads(content)
         response = AirQualityResponse.model_validate(payload)
-    except (json.JSONDecodeError, UnicodeDecodeError, ValidationError):
+    except json.JSONDecodeError, UnicodeDecodeError, ValidationError:
         raise FeedFetchError(AIR_QUALITY_LABEL, "InvalidResponse") from None
     current = response.current
     if not current.time.strip():

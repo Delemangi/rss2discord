@@ -32,7 +32,7 @@ def _numeric_entry_id(entry_id: EntryId) -> int | None:
     """Return a provider entry ID as an integer when it is numeric."""
     try:
         return int(entry_id)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 

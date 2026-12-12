@@ -397,7 +397,7 @@ class _StreamResponse:
         if status_code in {301, 302}:
             self.headers = {"Location": "https://evil.example/"}
 
-    def __enter__(self) -> "_StreamResponse":
+    def __enter__(self) -> _StreamResponse:
         return self
 
     def __exit__(self, *args: object) -> None:

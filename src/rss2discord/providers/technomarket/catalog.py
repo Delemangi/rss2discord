@@ -285,7 +285,7 @@ class TechnomarketCatalogClient:
                 stream=False,
                 content_callback=state.write,
             )
-        except (FeedFetchError, FeedFetchInterruptedError):
+        except FeedFetchError, FeedFetchInterruptedError:
             raise
         except (curl_requests.exceptions.RequestException, ValueError) as error:
             if state.abort_error is not None:
