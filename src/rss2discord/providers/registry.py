@@ -267,6 +267,7 @@ _STRATEGY_SPECS: Final[dict[str, StrategySpec]] = {
         discovery=lambda dependencies: RedditStrategy(
             client=ArcticShiftClient(
                 is_shutdown_requested=dependencies.is_shutdown_requested,
+                sleep=dependencies.sleep,
             ),
             show_engagement=False,
             filter_removed=True,
@@ -276,6 +277,7 @@ _STRATEGY_SPECS: Final[dict[str, StrategySpec]] = {
         discovery=lambda dependencies: RedditStrategy(
             client=ArcticShiftClient(
                 is_shutdown_requested=dependencies.is_shutdown_requested,
+                sleep=dependencies.sleep,
             ),
             show_engagement=False,
             filter_removed=True,
