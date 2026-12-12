@@ -6,6 +6,7 @@ import pytest
 
 from rss2discord.admin import main
 from rss2discord.delivery_store import DeliveryStore
+from rss2discord.health_report import FAILED_ALERT_THRESHOLD
 from rss2discord.models import HealthUpdate
 
 NOW = int(time.time())
@@ -17,18 +18,20 @@ def _health(
     state: str,
     cause: str | None = None,
 ) -> None:
-    store.record_health(
-        HealthUpdate(
-            feed_id=feed_id,
-            job_kind="ordinary",
-            state=state,
-            cause=cause,
-            attempted_at=NOW,
-            success=state == "healthy",
-            nonempty=state == "healthy",
-            item_count=1 if state == "healthy" else 0,
-        ),
-    )
+    # A failure becomes a reported problem only once it repeats.
+    for _ in range(FAILED_ALERT_THRESHOLD if state == "failed" else 1):
+        store.record_health(
+            HealthUpdate(
+                feed_id=feed_id,
+                job_kind="ordinary",
+                state=state,
+                cause=cause,
+                attempted_at=NOW,
+                success=state == "healthy",
+                nonempty=state == "healthy",
+                item_count=1 if state == "healthy" else 0,
+            ),
+        )
 
 
 def test_admin_summary_prints_counts_and_problems(

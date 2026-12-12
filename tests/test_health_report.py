@@ -5,6 +5,8 @@ from threading import Event
 
 from rss2discord.delivery_store import DeliveryStore
 from rss2discord.health_report import (
+    FAILED_ALERT_AFTER_SECONDS,
+    FAILED_ALERT_THRESHOLD,
     MAX_SUMMARY_CHARACTERS,
     HealthSummary,
     HealthSummaryReporter,
@@ -15,6 +17,7 @@ from rss2discord.models import EntryData, HealthUpdate, PriceSnapshot
 from rss2discord.price_notifications import PriceNotification
 
 NOW = int(time.time())
+DAY = 86_400
 
 
 def _health(
@@ -24,19 +27,25 @@ def _health(
     *,
     cause: str | None = None,
     job_kind: str = "ordinary",
+    times: int | None = None,
+    attempted_at: int = NOW,
 ) -> None:
-    store.record_health(
-        HealthUpdate(
-            feed_id=feed_id,
-            job_kind=job_kind,
-            state=state,
-            cause=cause,
-            attempted_at=NOW,
-            success=state == "healthy",
-            nonempty=state == "healthy",
-            item_count=1 if state == "healthy" else 0,
-        ),
-    )
+    # A failure becomes a reported problem only once it repeats.
+    if times is None:
+        times = FAILED_ALERT_THRESHOLD if state == "failed" else 1
+    for _ in range(times):
+        store.record_health(
+            HealthUpdate(
+                feed_id=feed_id,
+                job_kind=job_kind,
+                state=state,
+                cause=cause,
+                attempted_at=attempted_at,
+                success=state == "healthy",
+                nonempty=state == "healthy",
+                item_count=1 if state == "healthy" else 0,
+            ),
+        )
 
 
 def _seed_pending_notification(store: DeliveryStore) -> None:
@@ -182,6 +191,7 @@ def test_format_health_summary_reports_database_and_wal_separately() -> None:
         stale=0,
         failed=0,
         blocked=0,
+        retrying=0,
         other=0,
         pending_price_notifications=0,
         dead_lettered_price_notifications=0,
@@ -242,3 +252,68 @@ def test_health_summary_reporter_sends_on_start_and_stops(tmp_path: Path) -> Non
     assert "**rss2discord health**" in messages[0]
     assert reporter._thread is not None
     assert not reporter._thread.is_alive()
+
+
+def test_failure_is_retrying_until_it_repeats(tmp_path: Path) -> None:
+    database = tmp_path / "state.db"
+    with DeliveryStore(database) as store:
+        _health(store, "flaky-feed", "healthy")
+        _health(
+            store,
+            "flaky-feed",
+            "failed",
+            cause="HTTPError HTTP 422",
+            times=FAILED_ALERT_THRESHOLD - 1,
+        )
+        retrying = build_health_summary(store, database)
+        _health(store, "flaky-feed", "failed", cause="HTTPError HTTP 422", times=1)
+        failed = build_health_summary(store, database)
+
+    assert retrying.retrying == 1
+    assert retrying.failed == 0
+    assert retrying.healthy == 0
+    assert retrying.problems == ()
+    assert "1 feeds: 0 healthy, 0 empty, 0 stale, 0 failed, 0 blocked, 1 retrying" in (
+        format_health_summary(retrying)
+    )
+    assert failed.retrying == 0
+    assert failed.failed == 1
+    assert [record.feed_id for record in failed.problems] == ["flaky-feed"]
+
+
+def test_success_resets_a_retrying_failure(tmp_path: Path) -> None:
+    database = tmp_path / "state.db"
+    with DeliveryStore(database) as store:
+        _health(store, "flaky-feed", "failed", times=FAILED_ALERT_THRESHOLD - 1)
+        _health(store, "flaky-feed", "healthy")
+        _health(store, "flaky-feed", "failed", times=FAILED_ALERT_THRESHOLD - 1)
+
+        summary = build_health_summary(store, database)
+
+    assert summary.retrying == 1
+    assert summary.failed == 0
+
+
+def test_persistent_failure_is_reported_before_the_failure_threshold(
+    tmp_path: Path,
+) -> None:
+    # Given - a long-interval job failing on two scans hours apart
+    database = tmp_path / "state.db"
+    with DeliveryStore(database) as store:
+        _health(store, "daily-feed", "healthy", attempted_at=NOW - 2 * DAY)
+        _health(
+            store,
+            "daily-feed",
+            "failed",
+            cause="HTTPError",
+            times=1,
+            attempted_at=NOW - FAILED_ALERT_AFTER_SECONDS,
+        )
+        _health(store, "daily-feed", "failed", cause="HTTPError", times=1)
+
+        summary = build_health_summary(store, database)
+
+    # Then
+    assert summary.failed == 1
+    assert summary.retrying == 0
+    assert [record.feed_id for record in summary.problems] == ["daily-feed"]
