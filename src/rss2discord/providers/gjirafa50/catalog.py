@@ -162,6 +162,11 @@ class _CatalogScan:
         self.phase = "initial"
         self.page_number = 1
         self.price_range: Gjirafa50PriceRange | None = None
+        # Live-index drift is expected while a scan runs; count it per attempt
+        # and report the totals once instead of warning on every page.
+        self.count_drift = 0
+        self.cardinality_drift = 0
+        self.leaf_drift = 0
 
     def fetch(
         self,
@@ -376,12 +381,16 @@ class Gjirafa50CatalogClient:
             )
             logger.info(
                 "Gjirafa50 best-effort catalog coverage: root_total=%d "
-                "priced_total=%d unique_ids=%d skipped=%d coverage=%.4f",
+                "priced_total=%d unique_ids=%d skipped=%d coverage=%.4f "
+                "count_drift=%d cardinality_drift=%d leaf_drift=%d",
                 root_total,
                 priced_total,
                 len(products),
                 skipped,
                 coverage,
+                scan.count_drift,
+                scan.cardinality_drift,
+                scan.leaf_drift,
             )
             return tuple(products.values())
         except FeedFetchInterruptedError:
@@ -560,6 +569,7 @@ class Gjirafa50CatalogClient:
                 )
                 continue
             skipped += self._process_shard_page(
+                scan,
                 page,
                 page_number,
                 price_range,
@@ -601,6 +611,7 @@ class Gjirafa50CatalogClient:
                     )
                     continue
                 skipped += self._process_shard_page(
+                    scan,
                     page,
                     page_number,
                     price_range,
@@ -616,6 +627,7 @@ class Gjirafa50CatalogClient:
 
     def _process_shard_page(
         self,
+        scan: _CatalogScan,
         page: Gjirafa50CatalogPage,
         page_number: int,
         price_range: Gjirafa50PriceRange,
@@ -630,7 +642,8 @@ class Gjirafa50CatalogClient:
             total - (page_number - 1) * GJIRAFA50_PAGE_SIZE,
         )
         if page.total_hits != total or page.total_pages != pages:
-            logger.warning(
+            scan.count_drift += 1
+            logger.debug(
                 "Gjirafa50 shard count changed: phase=enumeration page=%d "
                 "price_range=%s expected_hits=%d actual_hits=%d "
                 "expected_pages=%d actual_pages=%d; continuing best-effort scan",
@@ -643,7 +656,8 @@ class Gjirafa50CatalogClient:
             )
         observed = len(page.products) + page.skipped_products
         if observed != expected:
-            logger.warning(
+            scan.cardinality_drift += 1
+            logger.debug(
                 "Gjirafa50 shard page cardinality changed: page=%d "
                 "price_range=%s expected=%d observed=%d skipped=%d; "
                 "continuing best-effort scan",
@@ -799,7 +813,8 @@ def _verify_recounts(
             phase="leaf_recount",
         ).total_hits
         if post_count != shard_total:
-            logger.warning(
+            scan.leaf_drift += 1
+            logger.debug(
                 "Gjirafa50 leaf count changed: phase=leaf_recount page=1 "
                 "price_range=%s expected=%d actual=%d; continuing "
                 "best-effort scan",

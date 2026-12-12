@@ -1,6 +1,7 @@
 """Native pagination boundaries through the real public catalog traversal."""
 
 import json
+import logging
 from dataclasses import replace
 from datetime import datetime
 
@@ -106,6 +107,7 @@ def test_overfull_leaf_page_extra_identical_card_is_deduped(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    caplog.set_level(logging.DEBUG, logger="rss2discord.providers.gjirafa50.catalog")
     source = OverlappingStore()
     source.install(monkeypatch)
     original_fetch = source.fetch
@@ -228,6 +230,7 @@ def test_zero_reset_is_logged_and_coverage_decides(
     *,
     expected_success: bool,
 ) -> None:
+    caplog.set_level(logging.DEBUG, logger="rss2discord.providers.gjirafa50.catalog")
     source = OverlappingStore()
     source.install(monkeypatch)
     original_fetch = source.fetch

@@ -1,5 +1,6 @@
 """Public catalog contract with inclusive index filters, not displayed prices."""
 
+import logging
 from collections import Counter
 from dataclasses import replace
 from datetime import datetime
@@ -282,6 +283,7 @@ def test_short_page_recovered_by_overlapping_shard_completes_catalog(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    caplog.set_level(logging.DEBUG, logger="rss2discord.providers.gjirafa50.catalog")
     store = OverlappingStore(defect="short_page")
     store.install(monkeypatch)
 
