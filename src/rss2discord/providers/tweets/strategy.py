@@ -2,7 +2,10 @@
 
 import logging
 import re
+import time
+from collections.abc import Callable
 from dataclasses import replace
+from threading import Lock
 from typing import Any, Final, cast, final, override
 from urllib.parse import unquote, urlsplit, urlunsplit
 
@@ -49,6 +52,10 @@ ATTACHED_MEDIA_PATH_HINTS: Final = (
     "/pic/ext_tw_video_thumb",
     "/pic/tweet_video_thumb",
 )
+# Skip an instance that just failed for this long, or for its Retry-After up
+# to the cap, so later scans start with an instance that is likely to answer.
+NITTER_INSTANCE_COOLDOWN_SECONDS: Final = 900.0
+MAX_NITTER_INSTANCE_COOLDOWN_SECONDS: Final = 3_600.0
 _LOGGED_FAILOVERS: set[tuple[str, str]] = set()
 
 
@@ -72,6 +79,65 @@ def _candidate_urls(url: str) -> tuple[str, ...]:
             netloc = f"{fallback_host}:{port}"
         candidates.append(urlunsplit(parsed._replace(netloc=netloc)))
     return tuple(candidates)
+
+
+def _candidate_host(candidate: str) -> str | None:
+    try:
+        host = urlsplit(candidate).hostname
+    except ValueError:
+        return None
+    return None if host is None else host.casefold()
+
+
+class NitterInstancePreference:
+    """Prefer the instance that last answered and skip recently failed ones."""
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self._clock = clock
+        self._lock = Lock()
+        self._preferred_host: str | None = None
+        self._cooldown_until: dict[str, float] = {}
+
+    def order(self, candidates: tuple[str, ...]) -> tuple[str, ...]:
+        """Put the preferred instance first and cooling instances last."""
+        now = self._clock()
+        with self._lock:
+            preferred = self._preferred_host
+            cooling = {
+                host for host, until in self._cooldown_until.items() if until > now
+            }
+
+        def rank(item: tuple[int, str]) -> tuple[int, int, int]:
+            index, candidate = item
+            host = _candidate_host(candidate)
+            return (
+                1 if host in cooling else 0,
+                0 if host is not None and host == preferred else 1,
+                index,
+            )
+
+        return tuple(
+            candidate for _, candidate in sorted(enumerate(candidates), key=rank)
+        )
+
+    def record_failure(self, candidate: str, error: FeedFetchError) -> None:
+        host = _candidate_host(candidate)
+        if host is None:
+            return
+        delay = error.retry_after or NITTER_INSTANCE_COOLDOWN_SECONDS
+        delay = min(max(delay, 0.0), MAX_NITTER_INSTANCE_COOLDOWN_SECONDS)
+        with self._lock:
+            self._cooldown_until[host] = self._clock() + delay
+            if self._preferred_host == host:
+                self._preferred_host = None
+
+    def record_success(self, candidate: str) -> None:
+        host = _candidate_host(candidate)
+        if host is None:
+            return
+        with self._lock:
+            self._preferred_host = host
+            self._cooldown_until.pop(host, None)
 
 
 def _log_failover(url: str, candidate: str) -> None:
@@ -287,8 +353,10 @@ class TweetsStrategy(ScraperStrategy):
         include_retweets: bool = False,
         include_replies: bool = False,
         include_pinned: bool = False,
+        instances: NitterInstancePreference | None = None,
     ) -> None:
         self._rss = RSSStrategy()
+        self._instances = instances or NitterInstancePreference()
         self._include_retweets = include_retweets
         self._include_replies = include_replies
         self._include_pinned = include_pinned
@@ -296,7 +364,7 @@ class TweetsStrategy(ScraperStrategy):
     @override
     def fetch_entries(self, url: str) -> tuple[list[Any], str]:
         last_error: FeedFetchError | None = None
-        for candidate in _candidate_urls(url):
+        for candidate in self._instances.order(_candidate_urls(url)):
             try:
                 entries, source_title = self._rss.fetch_entries(candidate)
             except FeedFetchInterruptedError:
@@ -307,8 +375,10 @@ class TweetsStrategy(ScraperStrategy):
                     and error.status_code not in NITTER_FAILOVER_STATUS_CODES
                 ):
                     raise
+                self._instances.record_failure(candidate, error)
                 last_error = error
                 continue
+            self._instances.record_success(candidate)
             if candidate != url:
                 _log_failover(url, candidate)
             filtered = [entry for entry in entries if not self._is_excluded(entry)]

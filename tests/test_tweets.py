@@ -7,9 +7,12 @@ import pytest
 
 from rss2discord.fetch_errors import FeedFetchError
 from rss2discord.providers.tweets.strategy import (
+    MAX_NITTER_INSTANCE_COOLDOWN_SECONDS,
+    NITTER_INSTANCE_COOLDOWN_SECONDS,
     TWEET_TITLE_LIMIT,
     TWEETS_FALLBACK_LABEL,
     TWEETS_MEDIA_TITLE,
+    NitterInstancePreference,
     TweetsStrategy,
     _candidate_urls,
 )
@@ -820,3 +823,93 @@ def test_tweets_propagates_shutdown_without_failing_over(
     with pytest.raises(FeedFetchInterruptedError):
         strategy.fetch_entries("https://nitter.kareem.one/opencode/rss")
     assert len(calls) == 1
+
+
+class _StepClock:
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def test_tweets_starts_with_the_instance_that_last_answered(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Given - the configured instance rate-limits, a fallback answers
+    entries = feedparser.parse(FEED).entries
+    strategy = TweetsStrategy()
+    calls: list[str] = []
+
+    def fetch(url: str) -> tuple[list[object], str]:
+        calls.append(url)
+        if urlsplit(url).hostname != "ruf.st":
+            raise FeedFetchError("RSS", "HTTPError", status_code=429, retryable=True)
+        return entries, "OpenCode / @opencode"
+
+    monkeypatch.setattr(strategy._rss, "fetch_entries", fetch)
+    strategy.fetch_entries("https://nitter.mie.foundation/opencode/rss")
+    calls.clear()
+
+    # When - another profile on the same configured instance is scanned
+    strategy.fetch_entries("https://nitter.mie.foundation/sst_dev/rss")
+
+    # Then - the working instance is tried first
+    assert calls == ["https://ruf.st/sst_dev/rss"]
+
+
+def test_tweets_tries_cooling_instances_last_until_cooldown_expires(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Given
+    entries = feedparser.parse(FEED).entries
+    clock = _StepClock()
+    strategy = TweetsStrategy(instances=NitterInstancePreference(clock))
+    failing = {"nitter.kareem.one"}
+    calls: list[str] = []
+
+    def fetch(url: str) -> tuple[list[object], str]:
+        calls.append(url)
+        if urlsplit(url).hostname in failing:
+            raise FeedFetchError("RSS", "HTTPError", status_code=429, retryable=True)
+        return entries, "OpenCode / @opencode"
+
+    monkeypatch.setattr(strategy._rss, "fetch_entries", fetch)
+    strategy.fetch_entries("https://nitter.kareem.one/opencode/rss")
+    working = calls[-1]
+    failing.add(urlsplit(working).hostname or "")
+    calls.clear()
+
+    # When - the preferred instance fails too, then the cooldown expires
+    strategy.fetch_entries("https://nitter.kareem.one/opencode/rss")
+    during_cooldown = list(calls)
+    calls.clear()
+    failing.clear()
+    clock.now += NITTER_INSTANCE_COOLDOWN_SECONDS + 1
+    strategy.fetch_entries("https://nitter.kareem.one/opencode/rss")
+
+    # Then - failed instances move behind healthy ones, then become eligible
+    assert during_cooldown[0] == working
+    assert urlsplit(during_cooldown[-1]).hostname not in {
+        "nitter.kareem.one",
+        urlsplit(working).hostname,
+    }
+    assert "https://nitter.kareem.one/opencode/rss" not in during_cooldown
+    assert calls == [during_cooldown[-1]]
+
+
+def test_instance_preference_caps_retry_after_cooldown() -> None:
+    # Given
+    clock = _StepClock()
+    preference = NitterInstancePreference(clock)
+    candidates = ("https://a.test/x/rss", "https://b.test/x/rss")
+
+    # When
+    preference.record_failure(
+        candidates[0],
+        FeedFetchError("RSS", "HTTPError", status_code=429, retry_after=86_400.0),
+    )
+    clock.now = MAX_NITTER_INSTANCE_COOLDOWN_SECONDS + 1
+
+    # Then
+    assert preference.order(candidates) == candidates
