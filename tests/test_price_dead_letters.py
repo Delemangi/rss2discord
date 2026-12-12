@@ -1,5 +1,6 @@
 import sqlite3
 import time
+from contextlib import closing
 from decimal import Decimal
 from pathlib import Path
 
@@ -161,7 +162,7 @@ def test_health_summary_surfaces_dead_letters(tmp_path: Path) -> None:
 
 def test_schema_migration_adds_the_dead_letter_column(tmp_path: Path) -> None:
     database = tmp_path / "state.db"
-    with sqlite3.connect(database) as connection:
+    with closing(sqlite3.connect(database)) as connection, connection:
         connection.execute(
             "CREATE TABLE price_notifications ("
             "notification_id INTEGER PRIMARY KEY AUTOINCREMENT, "

@@ -120,3 +120,8 @@ ignore = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Python 3.13+ warns about unclosed SQLite connections; keep tests leak-free.
+filterwarnings = [
+    "error::ResourceWarning",
+    "error::pytest.PytestUnraisableExceptionWarning",
+]

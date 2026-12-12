@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime
 from decimal import Decimal
 from math import ceil
@@ -118,6 +119,7 @@ def test_root_over_unique_capacity_fails_before_enumeration(
 def test_overfull_shard_page_is_logged_and_merged(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    caplog.set_level(logging.DEBUG, logger="rss2discord.providers.gjirafa50.catalog")
     get = RecordingGet(
         [
             StubResponse(

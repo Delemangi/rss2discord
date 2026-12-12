@@ -1,3 +1,4 @@
+import logging
 import threading
 import time
 from datetime import datetime
@@ -288,6 +289,7 @@ def test_catalog_logs_leaf_count_change_and_completes_scan(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    caplog.set_level(logging.DEBUG, logger="rss2discord.providers.gjirafa50.catalog")
     monkeypatch.setattr(gjirafa50_catalog, "MAX_GJIRAFA50_SHARD_PRODUCTS", 3)
     monkeypatch.setattr(
         gjirafa50_catalog,
@@ -327,6 +329,13 @@ def test_catalog_logs_leaf_count_change_and_completes_scan(
         caplog.text
     )
     assert "continuing best-effort scan" in caplog.text
+    # Per-leaf drift stays at debug level; the scan reports one total.
+    assert "leaf_drift=1" in caplog.text
+    assert not [
+        record
+        for record in caplog.records
+        if record.levelno >= logging.WARNING and "leaf count changed" in record.message
+    ]
 
 
 def test_catalog_accepts_priced_total_below_root_total(
@@ -633,6 +642,7 @@ def test_root_recount_change_logs_numeric_catalog_diagnostic_and_attempt_summary
 def test_enumeration_hits_or_pages_change_logs_numeric_diagnostic(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    caplog.set_level(logging.DEBUG, logger="rss2discord.providers.gjirafa50.catalog")
     get = RecordingGet(
         [
             StubResponse(catalog_payload(1, [(1, 100)])),

@@ -1,6 +1,7 @@
 import logging
 import sqlite3
 import time
+from contextlib import closing
 from decimal import Decimal
 from pathlib import Path
 
@@ -114,7 +115,7 @@ def test_prune_removes_idle_snapshots_only(tmp_path: Path) -> None:
 
 def test_snapshot_migration_backfills_last_seen_at(tmp_path: Path) -> None:
     database = tmp_path / "state.db"
-    with sqlite3.connect(database) as connection:
+    with closing(sqlite3.connect(database)) as connection, connection:
         connection.execute(
             "CREATE TABLE price_snapshots ("
             "feed_id TEXT NOT NULL, product_id TEXT NOT NULL, "

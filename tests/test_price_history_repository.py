@@ -2,8 +2,12 @@
 
 import sqlite3
 import time
+from collections.abc import Iterator
+from contextlib import closing
 from decimal import Decimal
 from pathlib import Path
+
+import pytest
 
 from rss2discord.delivery_history import PriceHistoryRepository
 from rss2discord.delivery_schema import initialize_schema
@@ -13,6 +17,13 @@ from rss2discord.price_notifications import PriceNotification
 
 NOW = 2_000_000_000
 DAY = 86_400
+
+
+@pytest.fixture
+def connection(tmp_path: Path) -> Iterator[sqlite3.Connection]:
+    with closing(sqlite3.connect(tmp_path / "state.db")) as opened:
+        yield opened
+
 
 INSERT_HISTORY = (
     "INSERT INTO price_history "
@@ -196,9 +207,8 @@ def test_record_price_scan_appends_history_for_changed_baselines(
 
 
 def test_window_includes_the_pre_window_baseline_and_the_current_price(
-    tmp_path: Path,
+    connection: sqlite3.Connection,
 ) -> None:
-    connection = sqlite3.connect(tmp_path / "state.db")
     initialize_schema(connection)
     insert_history(connection, "1", "50", NOW - 60 * DAY)
     insert_history(connection, "1", "120", NOW - 40 * DAY)
@@ -221,9 +231,8 @@ def test_window_includes_the_pre_window_baseline_and_the_current_price(
 
 
 def test_rows_older_than_the_pre_window_baseline_are_ignored(
-    tmp_path: Path,
+    connection: sqlite3.Connection,
 ) -> None:
-    connection = sqlite3.connect(tmp_path / "state.db")
     initialize_schema(connection)
     insert_history(connection, "1", "10", NOW - 90 * DAY)
     insert_history(connection, "1", "120", NOW - 40 * DAY)
@@ -242,9 +251,8 @@ def test_rows_older_than_the_pre_window_baseline_are_ignored(
 
 
 def test_history_extreme_text_comes_from_the_row_that_supplied_it(
-    tmp_path: Path,
+    connection: sqlite3.Connection,
 ) -> None:
-    connection = sqlite3.connect(tmp_path / "state.db")
     initialize_schema(connection)
     insert_history(connection, "1", "100", NOW - 2 * DAY, formatted="100,00 MKD")
     insert_history(connection, "1", "160", NOW - DAY, formatted="160,00 MKD")
@@ -263,8 +271,9 @@ def test_history_extreme_text_comes_from_the_row_that_supplied_it(
     assert context.is_low is False
 
 
-def test_rows_in_another_currency_do_not_participate(tmp_path: Path) -> None:
-    connection = sqlite3.connect(tmp_path / "state.db")
+def test_rows_in_another_currency_do_not_participate(
+    connection: sqlite3.Connection,
+) -> None:
     initialize_schema(connection)
     insert_history(connection, "1", "40", NOW - DAY, currency="EUR")
     insert_history(connection, "1", "200", NOW - 2 * DAY)
@@ -281,8 +290,9 @@ def test_rows_in_another_currency_do_not_participate(tmp_path: Path) -> None:
     assert context.is_low is True
 
 
-def test_the_current_observation_participates_in_the_range(tmp_path: Path) -> None:
-    connection = sqlite3.connect(tmp_path / "state.db")
+def test_the_current_observation_participates_in_the_range(
+    connection: sqlite3.Connection,
+) -> None:
     initialize_schema(connection)
     insert_history(connection, "1", "100", NOW - DAY)
     connection.commit()
@@ -298,8 +308,9 @@ def test_the_current_observation_participates_in_the_range(tmp_path: Path) -> No
     assert context.is_low is True
 
 
-def test_decimal_ordering_is_numeric_not_lexicographic(tmp_path: Path) -> None:
-    connection = sqlite3.connect(tmp_path / "state.db")
+def test_decimal_ordering_is_numeric_not_lexicographic(
+    connection: sqlite3.Connection,
+) -> None:
     initialize_schema(connection)
     insert_history(connection, "1", "10.00", NOW - DAY)
     connection.commit()
@@ -314,8 +325,9 @@ def test_decimal_ordering_is_numeric_not_lexicographic(tmp_path: Path) -> None:
     assert context.high == Decimal("10.00")
 
 
-def test_a_product_without_history_returns_no_context(tmp_path: Path) -> None:
-    connection = sqlite3.connect(tmp_path / "state.db")
+def test_a_product_without_history_returns_no_context(
+    connection: sqlite3.Connection,
+) -> None:
     initialize_schema(connection)
     connection.commit()
 
@@ -329,9 +341,8 @@ def test_a_product_without_history_returns_no_context(tmp_path: Path) -> None:
 
 
 def test_a_row_matching_the_current_observation_only_is_not_history(
-    tmp_path: Path,
+    connection: sqlite3.Connection,
 ) -> None:
-    connection = sqlite3.connect(tmp_path / "state.db")
     initialize_schema(connection)
     insert_history(connection, "1", "90", NOW - 20)
     connection.commit()
@@ -346,9 +357,8 @@ def test_a_row_matching_the_current_observation_only_is_not_history(
 
 
 def test_a_pre_window_row_equal_to_the_current_price_still_counts(
-    tmp_path: Path,
+    connection: sqlite3.Connection,
 ) -> None:
-    connection = sqlite3.connect(tmp_path / "state.db")
     initialize_schema(connection)
     insert_history(connection, "1", "90", NOW - 40 * DAY)
     connection.commit()
@@ -364,8 +374,9 @@ def test_a_pre_window_row_equal_to_the_current_price_still_counts(
     assert context.is_low is True
 
 
-def test_all_time_window_uses_the_durable_summary(tmp_path: Path) -> None:
-    connection = sqlite3.connect(tmp_path / "state.db")
+def test_all_time_window_uses_the_durable_summary(
+    connection: sqlite3.Connection,
+) -> None:
     initialize_schema(connection)
     insert_history(connection, "1", "120", NOW - 40 * DAY)
     connection.execute(
@@ -395,9 +406,8 @@ def test_all_time_window_uses_the_durable_summary(tmp_path: Path) -> None:
 
 
 def test_context_reports_last_time_the_price_was_matched_or_beaten(
-    tmp_path: Path,
+    connection: sqlite3.Connection,
 ) -> None:
-    connection = sqlite3.connect(tmp_path / "state.db")
     initialize_schema(connection)
     insert_history(connection, "1", "100", NOW - 40 * DAY)
     insert_history(connection, "1", "70", NOW - 30 * DAY)
@@ -422,9 +432,8 @@ def test_context_reports_last_time_the_price_was_matched_or_beaten(
 
 
 def test_all_time_window_still_falls_back_to_rows_without_a_summary(
-    tmp_path: Path,
+    connection: sqlite3.Connection,
 ) -> None:
-    connection = sqlite3.connect(tmp_path / "state.db")
     initialize_schema(connection)
     insert_history(connection, "1", "40", NOW - 500 * DAY)
     insert_history(connection, "1", "100", NOW - DAY)
@@ -444,8 +453,7 @@ def test_all_time_window_still_falls_back_to_rows_without_a_summary(
     )
 
 
-def test_many_product_ids_are_queried_in_chunks(tmp_path: Path) -> None:
-    connection = sqlite3.connect(tmp_path / "state.db")
+def test_many_product_ids_are_queried_in_chunks(connection: sqlite3.Connection) -> None:
     initialize_schema(connection)
     product_ids = tuple(str(index) for index in range(850))
     connection.executemany(
@@ -469,9 +477,8 @@ def test_many_product_ids_are_queried_in_chunks(tmp_path: Path) -> None:
 
 
 def test_context_includes_each_covered_history_window_shortest_first(
-    tmp_path: Path,
+    connection: sqlite3.Connection,
 ) -> None:
-    connection = sqlite3.connect(tmp_path / "state.db")
     initialize_schema(connection)
     insert_history(connection, "1", "50", NOW - 400 * DAY)
     insert_history(connection, "1", "60", NOW - 200 * DAY)
@@ -508,9 +515,8 @@ def test_context_includes_each_covered_history_window_shortest_first(
 
 
 def test_windows_longer_than_the_tracked_history_are_omitted(
-    tmp_path: Path,
+    connection: sqlite3.Connection,
 ) -> None:
-    connection = sqlite3.connect(tmp_path / "state.db")
     initialize_schema(connection)
     insert_history(connection, "1", "120", NOW - 120 * DAY)
     insert_history(connection, "1", "100", NOW - 40 * DAY)
@@ -532,9 +538,8 @@ def test_windows_longer_than_the_tracked_history_are_omitted(
 
 
 def test_all_time_window_uses_history_older_than_every_finite_window(
-    tmp_path: Path,
+    connection: sqlite3.Connection,
 ) -> None:
-    connection = sqlite3.connect(tmp_path / "state.db")
     initialize_schema(connection)
     insert_history(connection, "1", "40", NOW - 500 * DAY)
     insert_history(connection, "1", "100", NOW - DAY)

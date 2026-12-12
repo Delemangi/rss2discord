@@ -222,35 +222,35 @@ def test_cccenter_price_monitor_skips_variable_products(
 
 def test_cccenter_shutdown_after_fetch_skips_snapshot_reads_and_writes() -> None:
     catalog = ShutdownAfterFetchCatalog([(product("56000"),)])
-    snapshots = SnapshotStoreSpy()
-    feed = FeedConfig(
-        id="cccenter",
-        url="https://cccenter.mk/shop/?orderby=date",
-        webhook="https://discord.example.test/webhooks/id/token",
-        strategy="cccenter",
-    )
-    dependencies = CCCenterPriceMonitorDependencies(
-        catalog=catalog,
-        snapshots=snapshots,
-        sender=RecordingSender([]),
-        fetch_retry_policy=FetchRetryPolicy(
-            sleep=lambda _: True,
-            on_retry=lambda *_: None,
-        ),
-        sqlite_retry_policy=SQLiteRetryPolicy(
-            sleep=lambda _: True,
-            on_retry=lambda *_: None,
-        ),
-        delivery=PriceAlertDelivery(
-            sleep=lambda _: True,
-            delay_between_posts=0,
-            is_shutdown_requested=lambda: catalog.shutdown,
-        ),
-    )
-    monitor = CCCenterPriceMonitor(feed, dependencies)
+    with SnapshotStoreSpy() as snapshots:
+        feed = FeedConfig(
+            id="cccenter",
+            url="https://cccenter.mk/shop/?orderby=date",
+            webhook="https://discord.example.test/webhooks/id/token",
+            strategy="cccenter",
+        )
+        dependencies = CCCenterPriceMonitorDependencies(
+            catalog=catalog,
+            snapshots=snapshots,
+            sender=RecordingSender([]),
+            fetch_retry_policy=FetchRetryPolicy(
+                sleep=lambda _: True,
+                on_retry=lambda *_: None,
+            ),
+            sqlite_retry_policy=SQLiteRetryPolicy(
+                sleep=lambda _: True,
+                on_retry=lambda *_: None,
+            ),
+            delivery=PriceAlertDelivery(
+                sleep=lambda _: True,
+                delay_between_posts=0,
+                is_shutdown_requested=lambda: catalog.shutdown,
+            ),
+        )
+        monitor = CCCenterPriceMonitor(feed, dependencies)
 
-    with pytest.raises(FeedFetchInterruptedError):
-        monitor.scan()
+        with pytest.raises(FeedFetchInterruptedError):
+            monitor.scan()
 
-    assert snapshots.load_calls == 0
-    assert snapshots.persisted_batches == []
+        assert snapshots.load_calls == 0
+        assert snapshots.persisted_batches == []

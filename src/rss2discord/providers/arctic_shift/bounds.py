@@ -9,9 +9,13 @@ ARCTIC_SHIFT_PAGE_SIZE: Final = 100
 ARCTIC_SHIFT_REQUEST_SECONDS: Final = 30.0
 MAX_ARCTIC_SHIFT_RESPONSE_BYTES: Final = 8 * 1024 * 1024
 ARCTIC_SHIFT_STREAM_CHUNK_BYTES: Final = 64 * 1024
-# Arctic Shift returns 422 for server-side timeouts/load. Back off long enough
-# for the archive to recover instead of immediately repeating the query.
-ARCTIC_SHIFT_RATE_LIMIT_BACKOFF_SECONDS: Final = 60.0
+# Arctic Shift answers a share of requests with a fast 422 ("Timeout. Maybe
+# slow down a bit") regardless of query shape, and a retry seconds later
+# usually succeeds. Retry the same page with these delays so one rejected page
+# does not restart the whole listing scan. A page still rejected after them
+# fails the scan without outer retries, so an archive outage does not hold up
+# the sequential scheduler; the next scheduled scan tries again.
+ARCTIC_SHIFT_PAGE_RETRY_DELAYS_SECONDS: Final = (5.0, 10.0, 20.0)
 ARCTIC_SHIFT_USER_AGENT: Final = (
     "rss2discord/0.1 (+https://github.com/Delemangi/rss2discord)"
 )
