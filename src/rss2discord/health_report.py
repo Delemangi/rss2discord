@@ -21,7 +21,17 @@ logger = logging.getLogger(__name__)
 MAX_SUMMARY_CHARACTERS: Final = 1_900
 MAX_PROBLEM_LINES: Final = 12
 KNOWN_STATES: Final = frozenset({"healthy", "empty", "stale", "failed", "blocked"})
-STATE_ORDER: Final = {"failed": 0, "blocked": 1, "empty": 2, "stale": 3, "healthy": 4}
+STATE_ORDER: Final = {
+    "failed": 0,
+    "blocked": 1,
+    "empty": 2,
+    "stale": 3,
+    "retrying": 4,
+    "healthy": 5,
+}
+# Public sources fail intermittently. A failed job is reported as a problem
+# only after this many consecutive failures; until then it counts as retrying.
+FAILED_ALERT_THRESHOLD: Final = 3
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,6 +44,7 @@ class HealthSummary:
     stale: int
     failed: int
     blocked: int
+    retrying: int
     other: int
     pending_price_notifications: int
     dead_lettered_price_notifications: int
@@ -60,7 +71,11 @@ def build_health_summary(store: DeliveryStore, database_path: Path) -> HealthSum
     counts = Counter(_summary_state(record) for record in worst_records)
     problems = tuple(
         sorted(
-            (record for record in worst_records if _summary_state(record) != "healthy"),
+            (
+                record
+                for record in worst_records
+                if _summary_state(record) not in {"healthy", "retrying"}
+            ),
             key=lambda record: (
                 _summary_severity(record),
                 record.feed_id,
@@ -75,8 +90,11 @@ def build_health_summary(store: DeliveryStore, database_path: Path) -> HealthSum
         stale=counts.get("stale", 0),
         failed=counts.get("failed", 0),
         blocked=counts.get("blocked", 0),
+        retrying=counts.get("retrying", 0),
         other=sum(
-            count for state, count in counts.items() if state not in KNOWN_STATES
+            count
+            for state, count in counts.items()
+            if state not in KNOWN_STATES and state != "retrying"
         ),
         pending_price_notifications=store.count_pending_price_notifications_total(),
         dead_lettered_price_notifications=(
@@ -103,14 +121,24 @@ def _is_routine_empty(record: HealthRecord) -> bool:
     )
 
 
+def _is_transient_failure(record: HealthRecord) -> bool:
+    """Treat a failure as retrying until it repeats on consecutive scans."""
+    return (
+        record.state == "failed"
+        and record.consecutive_failures < FAILED_ALERT_THRESHOLD
+    )
+
+
 def _summary_state(record: HealthRecord) -> str:
-    return "healthy" if _is_routine_empty(record) else record.state
+    if _is_routine_empty(record):
+        return "healthy"
+    if _is_transient_failure(record):
+        return "retrying"
+    return record.state
 
 
 def _summary_severity(record: HealthRecord) -> int:
-    if _is_routine_empty(record):
-        return STATE_ORDER["healthy"]
-    return STATE_ORDER.get(record.state, 3)
+    return STATE_ORDER.get(_summary_state(record), 3)
 
 
 def format_health_summary(summary: HealthSummary) -> str:
@@ -119,6 +147,8 @@ def format_health_summary(summary: HealthSummary) -> str:
         f"{summary.empty} empty, {summary.stale} stale, "
         f"{summary.failed} failed, {summary.blocked} blocked"
     )
+    if summary.retrying:
+        state_line += f", {summary.retrying} retrying"
     if summary.other:
         state_line += f", {summary.other} other"
     database_line = f"Database: {_format_bytes(summary.database_file_bytes)}"
