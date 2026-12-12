@@ -89,7 +89,7 @@ def _parse_servers(
 ) -> tuple[HetznerAuctionServer, ...]:
     try:
         payload = json.loads(content)
-    except (json.JSONDecodeError, UnicodeDecodeError):
+    except json.JSONDecodeError, UnicodeDecodeError:
         raise FeedFetchError(HETZNER_AUCTION_LABEL, "InvalidResponse") from None
     if not isinstance(payload, Mapping):
         raise FeedFetchError(HETZNER_AUCTION_LABEL, "InvalidResponse")

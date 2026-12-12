@@ -324,7 +324,7 @@ def _published_at(entry: dict[str, object]) -> datetime | None:
             second,
             tzinfo=UTC,
         )
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 

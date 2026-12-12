@@ -37,7 +37,7 @@ class HivetecScanBudget:
         cls,
         limits: HivetecScanLimits,
         is_shutdown_requested: Callable[[], bool],
-    ) -> "HivetecScanBudget":
+    ) -> HivetecScanBudget:
         return cls(limits, monotonic, is_shutdown_requested)
 
     def transfer_timeout_ms(self) -> int:

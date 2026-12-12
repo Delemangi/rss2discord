@@ -202,7 +202,7 @@ def _format_modality(modality: str) -> str:
 def _format_date(epoch: int) -> str | None:
     try:
         moment = datetime.fromtimestamp(epoch, UTC)
-    except (OSError, OverflowError, ValueError):
+    except OSError, OverflowError, ValueError:
         return None
     return moment.strftime("%Y-%m-%d")
 

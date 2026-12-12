@@ -328,7 +328,7 @@ class CCCenterCatalogClient:
                 int(response.headers["X-WP-Total"]),
                 int(response.headers["X-WP-TotalPages"]),
             )
-        except (ValueError, KeyError, TypeError):
+        except ValueError, KeyError, TypeError:
             raise FeedFetchError(CCCENTER_LABEL, "InvalidResponse") from None
         if not isinstance(items, list) or total <= 0 or pages <= 0:
             raise FeedFetchError(CCCENTER_LABEL, "InvalidResponse")
@@ -359,7 +359,7 @@ class CCCenterCatalogClient:
             items = json.loads(content)
             total = int(response.headers["X-WP-Total"])
             pages = int(response.headers["X-WP-TotalPages"])
-        except (ValueError, KeyError, TypeError):
+        except ValueError, KeyError, TypeError:
             raise FeedFetchError(CCCENTER_LABEL, "InvalidDetail") from None
         if total != 1 or pages != 1:
             raise FeedFetchError(CCCENTER_LABEL, "InvalidDetail")

@@ -150,7 +150,7 @@ class HackerNewsAdapter:
             return fallback
         try:
             return datetime.fromtimestamp(item.time, tz=UTC).isoformat()
-        except (OSError, OverflowError, ValueError):
+        except OSError, OverflowError, ValueError:
             return fallback
 
     def _source_metrics(

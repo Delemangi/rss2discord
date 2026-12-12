@@ -126,7 +126,7 @@ def _parse_models(content: bytes) -> tuple[OpenRouterModel, ...]:
     try:
         payload = json.loads(content)
         response = OpenRouterModelsResponse.model_validate(payload)
-    except (json.JSONDecodeError, UnicodeDecodeError, ValidationError):
+    except json.JSONDecodeError, UnicodeDecodeError, ValidationError:
         raise FeedFetchError(OPENROUTER_LABEL, "InvalidResponse") from None
     if not response.data:
         raise FeedFetchError(OPENROUTER_LABEL, "InvalidResponse")

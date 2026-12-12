@@ -711,7 +711,7 @@ def _parse_page(payload: Any, expected_page: int) -> tuple[list[Any], int, int]:
 def _decode_json(content: bytearray) -> Any:  # noqa: ANN401
     try:
         return json.loads(bytes(content).decode("utf-8", errors="strict"))
-    except (UnicodeDecodeError, json.JSONDecodeError):
+    except UnicodeDecodeError, json.JSONDecodeError:
         raise FeedFetchError(ANANAS_LABEL, "InvalidResponse") from None
 
 

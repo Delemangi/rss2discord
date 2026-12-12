@@ -74,7 +74,7 @@ def _parse_events(
 ) -> tuple[EarthquakeEvent, ...]:
     try:
         payload = json.loads(content)
-    except (json.JSONDecodeError, UnicodeDecodeError):
+    except json.JSONDecodeError, UnicodeDecodeError:
         raise FeedFetchError(EMSC_LABEL, "InvalidResponse") from None
     if not isinstance(payload, Mapping):
         raise FeedFetchError(EMSC_LABEL, "InvalidResponse")
@@ -154,14 +154,14 @@ def _event_identity(
 def _magnitude(properties: Mapping[Any, Any]) -> float | None:
     try:
         return float(properties["mag"])
-    except (KeyError, TypeError, ValueError):
+    except KeyError, TypeError, ValueError:
         return None
 
 
 def _depth_km(properties: Mapping[Any, Any]) -> float:
     try:
         return float(properties.get("depth") or 0.0)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return 0.0
 
 
@@ -171,7 +171,7 @@ def _coordinates(
 ) -> tuple[float, float]:
     try:
         return float(properties["lat"]), float(properties["lon"])
-    except (KeyError, TypeError, ValueError):
+    except KeyError, TypeError, ValueError:
         pass
     geometry = feature.get("geometry")
     if isinstance(geometry, Mapping):
@@ -179,6 +179,6 @@ def _coordinates(
         if isinstance(coordinates, list) and len(coordinates) >= 2:
             try:
                 return float(coordinates[1]), float(coordinates[0])
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 pass
     return 0.0, 0.0

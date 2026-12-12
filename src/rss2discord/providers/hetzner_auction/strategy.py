@@ -99,6 +99,6 @@ def _next_cut(entry: HetznerAuctionServer) -> str | None:
         return None
     try:
         moment = datetime.fromtimestamp(timestamp, UTC)
-    except (OSError, OverflowError, ValueError):
+    except OSError, OverflowError, ValueError:
         return None
     return moment.strftime("%Y-%m-%d %H:%M UTC")

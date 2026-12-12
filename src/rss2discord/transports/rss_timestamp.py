@@ -21,7 +21,7 @@ def get_rss_timestamp(
                 parsed_time.tm_sec,
                 tzinfo=UTC,
             )
-        except (AttributeError, ValueError):
+        except AttributeError, ValueError:
             continue
         return parsed_datetime.isoformat()
     for field in ("published", "updated"):

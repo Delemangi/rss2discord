@@ -224,7 +224,7 @@ class WolfinetCatalogClient:
             except UnicodeDecodeError:
                 try:
                     return content.decode(response.encoding or "utf-8")
-                except (LookupError, UnicodeDecodeError):
+                except LookupError, UnicodeDecodeError:
                     raise FeedFetchError(WOLFINET_LABEL, "InvalidResponse") from None
         finally:
             response.close()

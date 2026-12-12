@@ -111,5 +111,5 @@ def format_ananas_timestamp(first_published_ms: int | None) -> str | None:
             datetime.fromtimestamp(seconds, tz=UTC)
             + timedelta(milliseconds=milliseconds)
         ).isoformat()
-    except (OSError, OverflowError, ValueError):
+    except OSError, OverflowError, ValueError:
         return None

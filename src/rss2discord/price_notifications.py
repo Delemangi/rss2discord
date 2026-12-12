@@ -190,6 +190,6 @@ def _price_history_from_json(value: object) -> tuple[PriceHistoryWindow, ...]:
                     ),
                 ),
             )
-        except (KeyError, TypeError, ValueError):
+        except KeyError, TypeError, ValueError:
             continue
     return tuple(windows)

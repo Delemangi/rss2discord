@@ -218,7 +218,7 @@ def _routing_cookie_expiry(routing_cookie: Morsel[str]) -> _RoutingCookieDirecti
     elif expires := routing_cookie["expires"]:
         try:
             expires_at = parsedate_to_datetime(expires)
-        except (OverflowError, TypeError, ValueError):
+        except OverflowError, TypeError, ValueError:
             return None
         if expires_at.tzinfo is None:
             expires_at = expires_at.replace(tzinfo=UTC)

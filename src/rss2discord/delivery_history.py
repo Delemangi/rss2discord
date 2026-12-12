@@ -364,7 +364,7 @@ class PriceHistoryRepository:
                     available=bool(int(str(available))),
                     observed_at=int(str(observed_at)),
                 )
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 continue
             grouped.setdefault(str(product_id), []).append(row)
         return {
@@ -405,7 +405,7 @@ class PriceHistoryRepository:
                     high_amount=Decimal(str(high_amount)),
                     high_formatted=str(high_formatted),
                 )
-            except (InvalidOperation, TypeError, ValueError):
+            except InvalidOperation, TypeError, ValueError:
                 continue
             result[(str(product_id), str(currency))] = extreme
         return result
@@ -444,7 +444,7 @@ def _parse_row(
     try:
         parsed_amount = Decimal(str(amount))
         parsed_observed_at = int(str(observed_at))
-    except (InvalidOperation, TypeError, ValueError):
+    except InvalidOperation, TypeError, ValueError:
         return None
     return _HistoryRow(
         amount=parsed_amount,

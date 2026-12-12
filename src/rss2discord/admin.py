@@ -112,7 +112,7 @@ def _scrape(args: argparse.Namespace) -> int:
         config = load_config(args.config)
     except FileNotFoundError:
         return _error(f"Configuration file not found: {args.config}")
-    except (yaml.YAMLError, ValidationError, ValueError, OSError):
+    except yaml.YAMLError, ValidationError, ValueError, OSError:
         return _error("Invalid configuration")
     feed = next((item for item in config.feeds if item.id == args.feed), None)
     if feed is None:

@@ -192,7 +192,7 @@ def _parse_server_types(content: bytes) -> tuple[HetznerCloudServerType, ...]:
     try:
         payload = json.loads(content)
         response = HetznerCloudServerTypesResponse.model_validate(payload)
-    except (json.JSONDecodeError, UnicodeDecodeError, ValidationError):
+    except json.JSONDecodeError, UnicodeDecodeError, ValidationError:
         raise FeedFetchError(HETZNER_CLOUD_LABEL, "InvalidResponse") from None
     if not response.server_types:
         raise FeedFetchError(HETZNER_CLOUD_LABEL, "InvalidResponse")

@@ -152,7 +152,7 @@ def _price(value: str | None) -> Decimal:
         amount = Decimal(value.replace(".", "").replace(",", "."))
         canonicalize_price_amount(amount)
         quantized = amount.quantize(Decimal("0.01"))
-    except (InvalidOperation, ValueError):
+    except InvalidOperation, ValueError:
         raise FeedFetchError(GJIRAFA50_LABEL, "InvalidProduct") from None
     if amount != quantized:
         raise FeedFetchError(GJIRAFA50_LABEL, "InvalidProduct")
