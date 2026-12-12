@@ -3,7 +3,7 @@
 import json
 import sqlite3
 from collections.abc import Iterator, Mapping
-from contextlib import AbstractContextManager, nullcontext
+from contextlib import AbstractContextManager, closing, nullcontext
 from pathlib import Path
 
 import pytest
@@ -658,12 +658,12 @@ def test_unstable_or_absent_root_recheck_does_not_write_price_state(
             store,
             sender,
         ).scan()
-        with sqlite3.connect(database_path) as connection:
+        with closing(sqlite3.connect(database_path)) as connection, connection:
             before = tuple(connection.iterdump())
         monitor = make_monitor(make_feed(), SetecCatalogClient(), store, sender)
         with pytest.raises(FeedFetchError):
             monitor.scan()
-        with sqlite3.connect(database_path) as connection:
+        with closing(sqlite3.connect(database_path)) as connection, connection:
             assert tuple(connection.iterdump()) == before
     assert sender.messages == []
 

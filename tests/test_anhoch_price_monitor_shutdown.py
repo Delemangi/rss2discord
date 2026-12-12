@@ -31,45 +31,45 @@ def test_shutdown_during_catalog_scan_skips_snapshot_loading_and_baseline_persis
         ],
     )
     monkeypatch.setattr(requests, "get", get)
-    snapshots = SnapshotStoreSpy()
-    monitor = make_monitor(
-        make_feed(),
-        AnhochCatalogClient(),
-        snapshots,
-        RecordingSender([]),
-        is_shutdown_requested=lambda: len(get.urls) == 1,
-    )
+    with SnapshotStoreSpy() as snapshots:
+        monitor = make_monitor(
+            make_feed(),
+            AnhochCatalogClient(),
+            snapshots,
+            RecordingSender([]),
+            is_shutdown_requested=lambda: len(get.urls) == 1,
+        )
 
-    # When / Then
-    with pytest.raises(FeedFetchInterruptedError):
-        monitor.scan()
+        # When / Then
+        with pytest.raises(FeedFetchInterruptedError):
+            monitor.scan()
 
-    assert requested_page_numbers(get.urls) == ["1"]
-    assert snapshots.load_calls == 0
-    assert snapshots.persisted_batches == []
+        assert requested_page_numbers(get.urls) == ["1"]
+        assert snapshots.load_calls == 0
+        assert snapshots.persisted_batches == []
 
 
 def test_shutdown_after_classification_skips_silent_snapshot_persistence() -> None:
     # Given
     shutdown_checks = 0
-    snapshots = SnapshotStoreSpy()
+    with SnapshotStoreSpy() as snapshots:
 
-    def is_shutdown_requested() -> bool:
-        nonlocal shutdown_checks
-        shutdown_checks += 1
-        return shutdown_checks == 3
+        def is_shutdown_requested() -> bool:
+            nonlocal shutdown_checks
+            shutdown_checks += 1
+            return shutdown_checks == 3
 
-    monitor = make_monitor(
-        make_feed(),
-        CatalogStub([(make_product(1, amount="100", formatted="100 ден."),)]),
-        snapshots,
-        RecordingSender([]),
-        is_shutdown_requested=is_shutdown_requested,
-    )
+        monitor = make_monitor(
+            make_feed(),
+            CatalogStub([(make_product(1, amount="100", formatted="100 ден."),)]),
+            snapshots,
+            RecordingSender([]),
+            is_shutdown_requested=is_shutdown_requested,
+        )
 
-    # When / Then
-    with pytest.raises(FeedFetchInterruptedError):
-        monitor.scan()
+        # When / Then
+        with pytest.raises(FeedFetchInterruptedError):
+            monitor.scan()
 
-    assert snapshots.load_calls == 1
-    assert snapshots.persisted_batches == []
+        assert snapshots.load_calls == 1
+        assert snapshots.persisted_batches == []

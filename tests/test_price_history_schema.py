@@ -1,6 +1,7 @@
 """Price-history schema creation, first-creation backfill, and idempotence."""
 
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 from rss2discord.delivery_schema import initialize_schema
@@ -87,7 +88,7 @@ def _extreme_rows(
 
 
 def test_fresh_schema_creates_an_empty_price_history_table(tmp_path: Path) -> None:
-    with sqlite3.connect(tmp_path / "state.db") as connection:
+    with closing(sqlite3.connect(tmp_path / "state.db")) as connection, connection:
         initialize_schema(connection)
 
         assert _table_exists(connection, "price_history")
@@ -106,7 +107,7 @@ def test_fresh_schema_creates_an_empty_price_history_table(tmp_path: Path) -> No
 
 
 def test_fresh_schema_creates_an_empty_price_extremes_table(tmp_path: Path) -> None:
-    with sqlite3.connect(tmp_path / "state.db") as connection:
+    with closing(sqlite3.connect(tmp_path / "state.db")) as connection, connection:
         initialize_schema(connection)
 
         assert _table_exists(connection, "price_extremes")
@@ -117,7 +118,7 @@ def test_price_extremes_are_backfilled_from_existing_history(
     tmp_path: Path,
 ) -> None:
     database = tmp_path / "state.db"
-    with sqlite3.connect(database) as connection:
+    with closing(sqlite3.connect(database)) as connection, connection:
         initialize_schema(connection)
         connection.execute("DROP TABLE price_extremes")
         connection.executemany(
@@ -130,7 +131,7 @@ def test_price_extremes_are_backfilled_from_existing_history(
         )
         connection.commit()
 
-    with sqlite3.connect(database) as connection:
+    with closing(sqlite3.connect(database)) as connection, connection:
         initialize_schema(connection)
         initialize_schema(connection)
 
@@ -143,7 +144,7 @@ def test_first_initialization_backfills_one_baseline_per_snapshot(
     tmp_path: Path,
 ) -> None:
     database = tmp_path / "state.db"
-    with sqlite3.connect(database) as connection:
+    with closing(sqlite3.connect(database)) as connection, connection:
         initialize_schema(connection)
         connection.execute("DROP TABLE price_history")
         connection.executemany(
@@ -154,7 +155,7 @@ def test_first_initialization_backfills_one_baseline_per_snapshot(
             ),
         )
 
-    with sqlite3.connect(database) as connection:
+    with closing(sqlite3.connect(database)) as connection, connection:
         initialize_schema(connection)
         assert _history_rows(connection) == [
             ("feed-a", "1", "100", "100 MKD", "MKD", 1_700_000_000),
@@ -166,7 +167,7 @@ def test_reinitialization_neither_duplicates_nor_resurrects_rows(
     tmp_path: Path,
 ) -> None:
     database = tmp_path / "state.db"
-    with sqlite3.connect(database) as connection:
+    with closing(sqlite3.connect(database)) as connection, connection:
         initialize_schema(connection)
         connection.execute("DROP TABLE price_history")
         connection.execute(
@@ -174,7 +175,7 @@ def test_reinitialization_neither_duplicates_nor_resurrects_rows(
             ("feed", "1", "100", "100 MKD", "MKD", 1_700_000_000),
         )
 
-    with sqlite3.connect(database) as connection:
+    with closing(sqlite3.connect(database)) as connection, connection:
         initialize_schema(connection)
         initialize_schema(connection)
         assert len(_history_rows(connection)) == 1
@@ -182,13 +183,13 @@ def test_reinitialization_neither_duplicates_nor_resurrects_rows(
         connection.execute("DELETE FROM price_history")
         connection.commit()
 
-    with sqlite3.connect(database) as connection:
+    with closing(sqlite3.connect(database)) as connection, connection:
         initialize_schema(connection)
         assert _history_rows(connection) == []
 
 
 def test_availability_history_table_is_created(tmp_path: Path) -> None:
-    with sqlite3.connect(tmp_path / "state.db") as connection:
+    with closing(sqlite3.connect(tmp_path / "state.db")) as connection, connection:
         initialize_schema(connection)
         initialize_schema(connection)
 
@@ -203,7 +204,7 @@ def test_availability_history_table_is_created(tmp_path: Path) -> None:
 
 
 def test_primary_key_rejects_a_duplicate_observation(tmp_path: Path) -> None:
-    with sqlite3.connect(tmp_path / "state.db") as connection:
+    with closing(sqlite3.connect(tmp_path / "state.db")) as connection, connection:
         initialize_schema(connection)
         row = ("feed", "1", "100", "100 MKD", "MKD", 1_700_000_000)
         connection.execute(INSERT_HISTORY, row)
