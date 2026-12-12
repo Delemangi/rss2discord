@@ -7,6 +7,7 @@ import pytest
 
 from rss2discord.fetch_errors import FeedFetchError
 from rss2discord.providers.arctic_shift.bounds import (
+    ARCTIC_SHIFT_PAGE_RETRY_DELAYS_SECONDS,
     ARCTIC_SHIFT_RATE_LIMIT_BACKOFF_SECONDS,
     ARCTIC_SHIFT_USER_AGENT,
 )
@@ -23,10 +24,23 @@ def fixture_bytes(name: str) -> bytes:
     return (FIXTURE_DIR / name).read_bytes()
 
 
+class RecordingSleep:
+    """Record requested waits and report a configurable shutdown result."""
+
+    def __init__(self, *, completes: bool = True) -> None:
+        self.calls: list[float] = []
+        self._completes = completes
+
+    def __call__(self, seconds: float) -> bool:
+        self.calls.append(seconds)
+        return self._completes
+
+
 def make_client(
     session: FakeSession,
     **kwargs: Any,  # noqa: ANN401
 ) -> ArcticShiftClient:
+    kwargs.setdefault("sleep", RecordingSleep())
     return ArcticShiftClient(session=session, **kwargs)
 
 
@@ -168,10 +182,40 @@ def test_fetch_listing_maps_5xx_to_retryable_and_4xx_to_permanent() -> None:
     assert client.value.retryable is False
 
 
-def test_fetch_listing_treats_422_as_retryable() -> None:
+def test_fetch_listing_retries_a_rejected_page_before_succeeding() -> None:
     # Given
-    session = FakeSession([FakeResponse(422)])
-    client = make_client(session)
+    session = FakeSession(
+        [
+            FakeResponse(422),
+            FakeResponse(422),
+            FakeResponse(200, fixture_bytes("posts-page.json")),
+        ],
+    )
+    sleep = RecordingSleep()
+    client = make_client(session, sleep=sleep)
+
+    # When
+    page = client.fetch_listing(SCOPE, after="1700000000")
+
+    # Then
+    assert len(page.posts) == 9
+    assert sleep.calls == list(ARCTIC_SHIFT_PAGE_RETRY_DELAYS_SECONDS[:2])
+    assert [call[2]["params"] for call in session.calls] == [
+        {
+            "subreddit": "python",
+            "limit": 100,
+            "sort": "desc",
+            "before": "1700000000",
+        },
+    ] * 3
+
+
+def test_fetch_listing_treats_422_as_retryable_after_page_retries() -> None:
+    # Given
+    attempts = len(ARCTIC_SHIFT_PAGE_RETRY_DELAYS_SECONDS) + 1
+    session = FakeSession([FakeResponse(422)] * attempts)
+    sleep = RecordingSleep()
+    client = make_client(session, sleep=sleep)
 
     # When / Then
     with pytest.raises(FeedFetchError) as info:
@@ -179,6 +223,33 @@ def test_fetch_listing_treats_422_as_retryable() -> None:
     assert info.value.status_code == 422
     assert info.value.retryable is True
     assert info.value.retry_after == ARCTIC_SHIFT_RATE_LIMIT_BACKOFF_SECONDS
+    assert len(session.calls) == attempts
+    assert sleep.calls == list(ARCTIC_SHIFT_PAGE_RETRY_DELAYS_SECONDS)
+
+
+def test_fetch_listing_does_not_retry_other_failures_in_page() -> None:
+    # Given
+    session = FakeSession([FakeResponse(503)])
+    sleep = RecordingSleep()
+    client = make_client(session, sleep=sleep)
+
+    # When / Then
+    with pytest.raises(FeedFetchError) as info:
+        client.fetch_listing(SCOPE)
+    assert info.value.status_code == 503
+    assert sleep.calls == []
+
+
+def test_fetch_listing_stops_page_retries_on_shutdown() -> None:
+    # Given
+    session = FakeSession([FakeResponse(422)])
+    sleep = RecordingSleep(completes=False)
+    client = make_client(session, sleep=sleep)
+
+    # When / Then
+    with pytest.raises(FeedFetchInterruptedError):
+        client.fetch_listing(SCOPE)
+    assert len(session.calls) == 1
 
 
 def test_fetch_listing_rejects_invalid_json() -> None:

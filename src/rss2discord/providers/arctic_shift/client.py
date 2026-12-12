@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import logging
+import time
 from collections.abc import Callable, Mapping
 from typing import Any, Final, Protocol
 
@@ -13,6 +15,7 @@ from rss2discord.fetch_errors import FeedFetchError
 from rss2discord.providers.arctic_shift.bounds import (
     ARCTIC_SHIFT_LABEL,
     ARCTIC_SHIFT_ORIGIN,
+    ARCTIC_SHIFT_PAGE_RETRY_DELAYS_SECONDS,
     ARCTIC_SHIFT_PAGE_SIZE,
     ARCTIC_SHIFT_RATE_LIMIT_BACKOFF_SECONDS,
     ARCTIC_SHIFT_REQUEST_SECONDS,
@@ -32,6 +35,13 @@ _RETRYABLE_REQUEST_ERRORS: Final = (
     requests.exceptions.ChunkedEncodingError,
 )
 _MAX_RATE_LIMIT_DELTA_SECONDS: Final = 3_600.0
+
+logger = logging.getLogger(__name__)
+
+
+def _blocking_sleep(seconds: float) -> bool:
+    time.sleep(seconds)
+    return True
 
 
 class ArcticShiftSession(Protocol):
@@ -60,6 +70,8 @@ class ArcticShiftClient:
         max_response_bytes: int = MAX_ARCTIC_SHIFT_RESPONSE_BYTES,
         page_size: int = ARCTIC_SHIFT_PAGE_SIZE,
         user_agent: str = ARCTIC_SHIFT_USER_AGENT,
+        sleep: Callable[[float], bool] = _blocking_sleep,
+        page_retry_delays: tuple[float, ...] = ARCTIC_SHIFT_PAGE_RETRY_DELAYS_SECONDS,
     ) -> None:
         if page_size < 1:
             raise ValueError("page_size must be positive")
@@ -77,6 +89,8 @@ class ArcticShiftClient:
         self._max_response_bytes = max_response_bytes
         self._page_size = page_size
         self._user_agent = user_agent
+        self._sleep = sleep
+        self._page_retry_delays = page_retry_delays
 
     def fetch_listing(
         self,
@@ -98,7 +112,25 @@ class ArcticShiftClient:
         }
         if after is not None:
             params["before"] = after
-        return self._parse_listing(self._get(params))
+        return self._parse_listing(self._get_with_page_retries(params))
+
+    def _get_with_page_retries(self, params: Mapping[str, str | int]) -> bytes:
+        for attempt, delay in enumerate(self._page_retry_delays, start=1):
+            try:
+                return self._get(params)
+            except FeedFetchError as error:
+                if error.status_code != 422:
+                    raise
+                logger.info(
+                    "Arctic Shift rejected r/%s on attempt %d (HTTP 422); "
+                    "retrying in %.0f seconds",
+                    params["subreddit"],
+                    attempt,
+                    delay,
+                )
+            if not self._sleep(delay) or self._is_shutdown_requested():
+                raise FeedFetchInterruptedError
+        return self._get(params)
 
     def _get(self, params: Mapping[str, str | int]) -> bytes:
         url = f"{ARCTIC_SHIFT_ORIGIN}{ARCTIC_SHIFT_SEARCH_PATH}"
