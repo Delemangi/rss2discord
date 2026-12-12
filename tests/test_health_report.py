@@ -5,6 +5,7 @@ from threading import Event
 
 from rss2discord.delivery_store import DeliveryStore
 from rss2discord.health_report import (
+    FAILED_ALERT_AFTER_SECONDS,
     FAILED_ALERT_THRESHOLD,
     MAX_SUMMARY_CHARACTERS,
     HealthSummary,
@@ -16,6 +17,7 @@ from rss2discord.models import EntryData, HealthUpdate, PriceSnapshot
 from rss2discord.price_notifications import PriceNotification
 
 NOW = int(time.time())
+DAY = 86_400
 
 
 def _health(
@@ -26,6 +28,7 @@ def _health(
     cause: str | None = None,
     job_kind: str = "ordinary",
     times: int | None = None,
+    attempted_at: int = NOW,
 ) -> None:
     # A failure becomes a reported problem only once it repeats.
     if times is None:
@@ -37,7 +40,7 @@ def _health(
                 job_kind=job_kind,
                 state=state,
                 cause=cause,
-                attempted_at=NOW,
+                attempted_at=attempted_at,
                 success=state == "healthy",
                 nonempty=state == "healthy",
                 item_count=1 if state == "healthy" else 0,
@@ -289,3 +292,28 @@ def test_success_resets_a_retrying_failure(tmp_path: Path) -> None:
 
     assert summary.retrying == 1
     assert summary.failed == 0
+
+
+def test_persistent_failure_is_reported_before_the_failure_threshold(
+    tmp_path: Path,
+) -> None:
+    # Given - a long-interval job failing on two scans hours apart
+    database = tmp_path / "state.db"
+    with DeliveryStore(database) as store:
+        _health(store, "daily-feed", "healthy", attempted_at=NOW - 2 * DAY)
+        _health(
+            store,
+            "daily-feed",
+            "failed",
+            cause="HTTPError",
+            times=1,
+            attempted_at=NOW - FAILED_ALERT_AFTER_SECONDS,
+        )
+        _health(store, "daily-feed", "failed", cause="HTTPError", times=1)
+
+        summary = build_health_summary(store, database)
+
+    # Then
+    assert summary.failed == 1
+    assert summary.retrying == 0
+    assert [record.feed_id for record in summary.problems] == ["daily-feed"]

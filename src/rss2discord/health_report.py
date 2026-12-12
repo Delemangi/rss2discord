@@ -20,7 +20,9 @@ logger = logging.getLogger(__name__)
 
 MAX_SUMMARY_CHARACTERS: Final = 1_900
 MAX_PROBLEM_LINES: Final = 12
-KNOWN_STATES: Final = frozenset({"healthy", "empty", "stale", "failed", "blocked"})
+KNOWN_STATES: Final = frozenset(
+    {"healthy", "empty", "stale", "failed", "blocked", "retrying"},
+)
 STATE_ORDER: Final = {
     "failed": 0,
     "blocked": 1,
@@ -29,9 +31,11 @@ STATE_ORDER: Final = {
     "retrying": 4,
     "healthy": 5,
 }
-# Public sources fail intermittently. A failed job is reported as a problem
-# only after this many consecutive failures; until then it counts as retrying.
+# Public sources fail intermittently. A failed job counts as retrying until it
+# fails this many consecutive scans or keeps failing for this long, whichever
+# comes first, so long-interval jobs are not hidden for days.
 FAILED_ALERT_THRESHOLD: Final = 3
+FAILED_ALERT_AFTER_SECONDS: Final = 6 * 3_600
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,9 +96,7 @@ def build_health_summary(store: DeliveryStore, database_path: Path) -> HealthSum
         blocked=counts.get("blocked", 0),
         retrying=counts.get("retrying", 0),
         other=sum(
-            count
-            for state, count in counts.items()
-            if state not in KNOWN_STATES and state != "retrying"
+            count for state, count in counts.items() if state not in KNOWN_STATES
         ),
         pending_price_notifications=store.count_pending_price_notifications_total(),
         dead_lettered_price_notifications=(
@@ -122,11 +124,15 @@ def _is_routine_empty(record: HealthRecord) -> bool:
 
 
 def _is_transient_failure(record: HealthRecord) -> bool:
-    """Treat a failure as retrying until it repeats on consecutive scans."""
-    return (
-        record.state == "failed"
-        and record.consecutive_failures < FAILED_ALERT_THRESHOLD
-    )
+    """Treat a failure as retrying until it repeats or persists."""
+    if (
+        record.state != "failed"
+        or record.consecutive_failures >= FAILED_ALERT_THRESHOLD
+    ):
+        return False
+    if record.attempted_at is None or record.transition_at is None:
+        return True
+    return record.attempted_at - record.transition_at < FAILED_ALERT_AFTER_SECONDS
 
 
 def _summary_state(record: HealthRecord) -> str:
