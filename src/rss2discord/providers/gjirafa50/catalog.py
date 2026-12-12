@@ -381,16 +381,12 @@ class Gjirafa50CatalogClient:
             )
             logger.info(
                 "Gjirafa50 best-effort catalog coverage: root_total=%d "
-                "priced_total=%d unique_ids=%d skipped=%d coverage=%.4f "
-                "count_drift=%d cardinality_drift=%d leaf_drift=%d",
+                "priced_total=%d unique_ids=%d skipped=%d coverage=%.4f",
                 root_total,
                 priced_total,
                 len(products),
                 skipped,
                 coverage,
-                scan.count_drift,
-                scan.cardinality_drift,
-                scan.leaf_drift,
             )
             return tuple(products.values())
         except FeedFetchInterruptedError:
@@ -423,6 +419,9 @@ class Gjirafa50CatalogClient:
                 f"planned_enumeration_pages={planned_enumeration_pages} "
                 f"phase={scan.phase} page={scan.page_number} "
                 f"price_range={scan.price_range} elapsed_seconds={elapsed:.3f} "
+                f"count_drift={scan.count_drift} "
+                f"cardinality_drift={scan.cardinality_drift} "
+                f"leaf_drift={scan.leaf_drift} "
                 f"request_budget_checks_delta={budget.requests - requests_before} "
                 f"request_budget_checks_total={budget.requests} "
                 f"response_bytes_delta={budget.response_bytes - bytes_before} "
