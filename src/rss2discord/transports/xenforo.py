@@ -141,7 +141,12 @@ def _quotes_as_markdown(html: str) -> str:
     if "bbCodeBlock--quote" not in html:
         return html
     soup = BeautifulSoup(html, "html.parser")
-    for quote in soup.select("blockquote.bbCodeBlock--quote"):
+    quotes = soup.select("blockquote.bbCodeBlock--quote")
+    # A quote of a quote reads as one: only the outermost quote is kept, without
+    # the older quote nested inside it.
+    for quote in [q for q in quotes if q.find_parent("blockquote") is None]:
+        for nested in quote.select("blockquote"):
+            nested.decompose()
         body = quote.select_one(".bbCodeBlock-expandContent") or quote.select_one(
             ".bbCodeBlock-content",
         )

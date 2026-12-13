@@ -300,3 +300,9 @@ def test_emsc_region_names_read_as_names(region: str, expected: str) -> None:
 )
 def test_emsc_colours_the_card_by_magnitude(magnitude: float, color: int) -> None:
     assert _magnitude_color(magnitude) == color
+
+
+def test_emsc_region_names_capitalise_after_an_apostrophe() -> None:
+    assert _region_name("D'ENTRECASTEAUX ISLANDS REGION") == (
+        "D'Entrecasteaux Islands Region"
+    )

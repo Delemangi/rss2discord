@@ -65,7 +65,8 @@ def _region_name(region: str) -> str:
     return " ".join(
         word
         if index and word in REGION_LOWERCASE_WORDS
-        else "-".join(part.capitalize() for part in word.split("-"))
+        # str.title also capitalises after hyphens and apostrophes.
+        else word.title()
         for index, word in enumerate(words)
     )
 

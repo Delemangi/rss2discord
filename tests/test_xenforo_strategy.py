@@ -304,3 +304,15 @@ def test_xenforo_strategy_uses_the_poster_avatar_as_thumbnail() -> None:
     )
 
     assert data.image_url == "https://forum.test/data/avatars/m/1/1.jpg"
+
+
+def test_xenforo_strategy_keeps_only_the_outer_quote_of_a_quote() -> None:
+    inner = QUOTED_POST.replace("My reply.", "").replace("Some_One", "Older")
+    nested = QUOTED_POST.replace(
+        '<div class="bbCodeBlock-expandContent">',
+        f'<div class="bbCodeBlock-expandContent">{inner}',
+    )
+
+    data = XenForoStrategy().get_entry_data({"id": 1, "text": nested})
+
+    assert data.description == "> **Some\\_One:** The quoted point.\n\nMy reply."

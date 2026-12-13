@@ -36,6 +36,10 @@ TWEET_LEAD_SENTENCE: Final = re.compile(r"(.{20,}?[.!?])\s+(\S.*)", re.DOTALL)
 # another instance still serves it. These statuses are instance-local, so try
 # the next one. If every instance reports them, the feed still fails.
 NITTER_FAILOVER_STATUS_CODES: Final = frozenset({403, 404})
+# Parse failures of a response that is no feed at all, such as a bot-check page.
+NITTER_FAILOVER_CAUSES: Final = frozenset(
+    {"SAXParseException", "NonXMLContentType", "CharacterEncodingUnknown"},
+)
 EMPTY_TITLES: Final = frozenset({"", "...", "…", "No Title"})
 NITTER_STATUS_LINK: Final = re.compile(
     r"https?://[^\s/]+/[^\s/]+/status/\d+(?:#m)?\s*$",
@@ -479,13 +483,12 @@ class TweetsStrategy(ScraperStrategy):
             except FeedFetchInterruptedError:
                 raise
             except FeedFetchError as error:
-                # No status code means the instance answered with something
-                # that is not a feed, such as a bot-check page; another
-                # instance may still serve it.
+                # An instance that answers with something other than a feed,
+                # such as a bot-check page, may be alone in doing so.
                 if (
                     not error.retryable
-                    and error.status_code is not None
                     and error.status_code not in NITTER_FAILOVER_STATUS_CODES
+                    and error.cause_type not in NITTER_FAILOVER_CAUSES
                 ):
                     raise
                 self._instances.record_failure(candidate, error)

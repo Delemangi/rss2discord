@@ -189,3 +189,23 @@ def test_other_rss_card_remains_generic_for_pwn_looking_title() -> None:
     contents = get_text_display_contents(message)
     assert contents[0] == "## [[high] Generic](https://example.test)"
     assert contents[1] == "Description"
+
+
+def test_pwn_watch_card_puts_its_discussion_link_on_a_button() -> None:
+    entry = EntryData(
+        title="[high] Event",
+        link="https://pwn.watch/i/event",
+        description="Summary.",
+        author="",
+        timestamp=None,
+        discussion_url="https://forum.test/thread/1",
+    )
+    message = make_message(url="https://pwn.watch/all/feed.xml", entry=entry)
+
+    container = get_container(message)
+    components = container["components"]
+    assert isinstance(components, list)
+    row = components[-1]
+    assert isinstance(row, dict)
+    assert row["type"] == 1
+    assert "Discussion" not in get_text_display_contents(message)[-1]

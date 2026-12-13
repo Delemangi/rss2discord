@@ -3,6 +3,7 @@
 import copy
 import json
 from collections.abc import Mapping
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -245,3 +246,16 @@ def test_meteoalarm_requests_json_with_a_user_agent(
     assert entries == []
     assert headers[0]["Accept"] == "application/json"
     assert headers[0]["User-Agent"].startswith("rss2discord/")
+
+
+def test_meteoalarm_keeps_a_body_that_only_shares_letters_with_the_title(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Given - "low" appears inside "Yellow" but is not a word of the title
+    respond(monkeypatch, fixture_payload())
+    strategy = MeteoAlarmStrategy()
+    entries, _title = strategy.fetch_entries(URL)
+    warning = replace(entries[0], description="low", instruction="")
+
+    # When / Then
+    assert strategy.get_entry_data(warning).description == "low"

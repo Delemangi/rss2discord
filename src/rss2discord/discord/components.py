@@ -196,7 +196,7 @@ def build_components_v2_payload(
             },
         )
         container_components.append(_text_display(footer))
-    buttons = None if pwn_watch else _link_buttons(entry, link)
+    buttons = _link_buttons(entry, link)
     if buttons is not None:
         container_components.append(buttons)
 
@@ -1156,11 +1156,6 @@ def _build_pwn_watch_footer(
     parts = ["pwn.watch"]
     if entry.author:
         parts.append(f"By {_escape_metadata_text(entry.author)}")
-    safe_discussion_url = (
-        _safe_markdown_url(entry.discussion_url) if entry.discussion_url else None
-    )
-    if safe_discussion_url is not None and safe_discussion_url != safe_primary_link:
-        parts.append(f"[Discussion]({safe_discussion_url})")
     parts.extend(
         _escape_metadata_text(category)
         for category in entry.categories

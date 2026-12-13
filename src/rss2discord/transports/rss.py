@@ -196,7 +196,9 @@ class RSSStrategy(ScraperStrategy):
         discussion_label = None
         # A summary that is only a related link, such as Debian's security
         # tracker page, reads better as a button named after its site.
-        lone_url = normalize_http_url(description) if " " not in description else None
+        lone_url = (
+            normalize_http_url(description) if len(description.split()) == 1 else None
+        )
         if discussion_url is None and lone_url is not None and lone_url != link:
             discussion_url = lone_url
             discussion_label = urlsplit(lone_url).hostname

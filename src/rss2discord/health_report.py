@@ -14,6 +14,11 @@ from typing import Final
 import requests
 
 from rss2discord.delivery_store import DeliveryStore
+from rss2discord.discord.components import (
+    CONTAINER_COMPONENT,
+    IS_COMPONENTS_V2,
+    TEXT_DISPLAY_COMPONENT,
+)
 from rss2discord.models import HealthRecord
 
 logger = logging.getLogger(__name__)
@@ -42,9 +47,6 @@ FAILED_ALERT_AFTER_SECONDS: Final = 6 * 3_600
 HEALTHY_ACCENT_COLOR: Final = 0x3BA55D
 ATTENTION_ACCENT_COLOR: Final = 0xFAA61A
 FAILING_ACCENT_COLOR: Final = 0xED4245
-IS_COMPONENTS_V2: Final = 1 << 15
-CONTAINER_COMPONENT: Final = 17
-TEXT_DISPLAY_COMPONENT: Final = 10
 
 
 @dataclass(frozen=True, slots=True)

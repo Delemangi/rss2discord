@@ -883,6 +883,25 @@ def test_tweets_fails_over_when_an_instance_serves_a_bot_check_page(
     assert len(calls) == 2
 
 
+def test_tweets_does_not_fail_over_on_an_oversized_response(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Given - every instance would serve the same oversized feed
+    strategy = TweetsStrategy()
+    calls: list[str] = []
+
+    def fetch(url: str) -> tuple[list[object], str]:
+        calls.append(url)
+        raise FeedFetchError("RSS", "ResponseTooLarge")
+
+    monkeypatch.setattr(strategy._rss, "fetch_entries", fetch)
+
+    # When / Then
+    with pytest.raises(FeedFetchError):
+        strategy.fetch_entries("https://ruf.st/opencode/rss")
+    assert len(calls) == 1
+
+
 def test_tweets_does_not_fail_over_on_profile_level_errors(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -1,5 +1,6 @@
 """MeteoAlarm weather warning strategy."""
 
+import re
 from datetime import datetime
 from typing import Final, final, override
 
@@ -46,7 +47,7 @@ class MeteoAlarmStrategy(ScraperStrategy):
             part
             for part in (entry.description, entry.instruction)
             # Some regions describe a snow warning as just "Snow".
-            if part and part.casefold() not in _title(entry).casefold()
+            if part and not _words(part) <= _words(_title(entry))
         )
         metrics: list[SourceMetric] = []
         if entry.severity:
@@ -76,6 +77,10 @@ def _title(entry: WeatherWarning) -> str:
     areas = ", ".join(entry.areas)
     title = f"{prefix}{level}{subject} warning"
     return f"{title} — {areas}" if areas else title
+
+
+def _words(text: str) -> set[str]:
+    return set(re.findall(r"\w+", text.casefold()))
 
 
 def _discord_time(value: str) -> str:
