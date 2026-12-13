@@ -136,7 +136,8 @@ def _prune_state(store: DeliveryStore, retention_days: int) -> None:
             result.price_extremes,
             result.availability_history,
         )
-        store.vacuum()
+        if store.vacuum():
+            logger.info("Compacted state database after pruning")
     except sqlite3.Error as error:
         logger.log(
             logging.ERROR,
