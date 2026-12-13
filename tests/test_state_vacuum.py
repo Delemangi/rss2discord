@@ -1,6 +1,7 @@
 """Startup VACUUM runs only when pruning freed real space."""
 
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 from rss2discord.delivery_store import DeliveryStore
@@ -12,7 +13,7 @@ def _wal_size(database_path: Path) -> int:
 
 
 def _page_count(database_path: Path) -> int:
-    with sqlite3.connect(database_path) as connection:
+    with closing(sqlite3.connect(database_path)) as connection:
         return int(connection.execute("PRAGMA page_count").fetchone()[0])
 
 
@@ -43,7 +44,7 @@ def test_vacuum_compacts_and_truncates_the_wal_when_much_is_free(
     database_path = tmp_path / "state.db"
     with DeliveryStore(database_path) as store:
         _fill(store, 20_000)
-        with sqlite3.connect(database_path) as other:
+        with closing(sqlite3.connect(database_path)) as other, other:
             other.execute(
                 "DELETE FROM delivered_entries WHERE entry_id > 'entry-001000'",
             )
