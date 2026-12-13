@@ -192,6 +192,7 @@ class AppConfig(BaseModel):
     delay_between_posts: Annotated[float, Field(ge=0, allow_inf_nan=False)] = 2
     max_post_age_days: Annotated[int, Field(ge=0)] = 7
     state_retention_days: Annotated[int, Field(ge=0)] = 90
+    state_backup_count: Annotated[int, Field(ge=0)] = 7
     health_webhook: NonEmptyString | None = None
     health_summary_interval: Annotated[float, Field(ge=1, allow_inf_nan=False)] = 86_400
     feeds: tuple[FeedConfig, ...] = ()

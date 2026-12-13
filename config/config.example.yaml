@@ -37,6 +37,11 @@ max_post_age_days: 7
 # be at least max_post_age_days. Configuration validation enforces that pairing.
 state_retention_days: 90
 
+# Back up the state database to auto-backups/ next to it at startup, before any
+# schema migration, and once per day while running. Keeps the newest backups;
+# each is a full copy of the database. Set to 0 to disable.
+state_backup_count: 7
+
 # Optional daily health summary. Leave health_webhook unset to disable.
 # health_webhook: "https://discord.com/api/webhooks/YOUR_WEBHOOK_ID/YOUR_WEBHOOK_TOKEN"
 # health_summary_interval: 86400
