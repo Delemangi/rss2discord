@@ -45,6 +45,7 @@ from rss2discord.providers.hivetec.catalog import HivetecCatalogClient
 from rss2discord.providers.hivetec.prices import HivetecPriceMonitor
 from rss2discord.providers.hivetec.strategy import HivetecStrategy
 from rss2discord.providers.itmk_oglasnik.strategy import ITMkOglasnikStrategy
+from rss2discord.providers.meteoalarm.strategy import MeteoAlarmStrategy
 from rss2discord.providers.neksio.catalog import NeksioCatalogClient
 from rss2discord.providers.neksio.prices import NeksioPriceMonitor
 from rss2discord.providers.neksio.strategy import NeksioStrategy
@@ -164,6 +165,7 @@ _STRATEGY_SPECS: Final[dict[str, StrategySpec]] = {
         ),
     ),
     "emsc": StrategySpec(discovery=lambda dependencies: EmscStrategy()),
+    "meteoalarm": StrategySpec(discovery=lambda dependencies: MeteoAlarmStrategy()),
     "fakulteti_mk": StrategySpec(
         discovery=lambda dependencies: FakultetiMkStrategy(),
     ),

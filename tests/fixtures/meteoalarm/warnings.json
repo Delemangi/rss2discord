@@ -1,0 +1,200 @@
+{
+  "warnings": [
+    {
+      "alert": {
+        "identifier": "2.49.0.0.807.0.MK.111226142120.8190",
+        "incidents": "Alert",
+        "info": [
+          {
+            "area": [
+              {
+                "areaDesc": "Polog region",
+                "geocode": [
+                  {
+                    "value": "MK006",
+                    "valueName": "NUTS3"
+                  }
+                ]
+              }
+            ],
+            "category": [
+              "Met"
+            ],
+            "certainty": "Likely",
+            "contact": "fixture@example.test",
+            "description": "Snow",
+            "effective": "2026-12-11T14:21:20+01:00",
+            "event": "Snow Ice",
+            "expires": "2026-12-12T11:00:00+01:00",
+            "headline": "Snow",
+            "language": "en-GB",
+            "onset": "2026-12-11T18:00:00+01:00",
+            "parameter": [
+              {
+                "value": "2; yellow; Moderate",
+                "valueName": "awareness_level"
+              },
+              {
+                "value": "2; snow-ice",
+                "valueName": "awareness_type"
+              }
+            ],
+            "responseType": [
+              "Monitor"
+            ],
+            "senderName": "National Hydrometeorological Service - Republic of Macedonia",
+            "severity": "Moderate",
+            "urgency": "Immediate",
+            "web": "https://uhmr.gov.mk/"
+          },
+          {
+            "area": [
+              {
+                "areaDesc": "Polog region",
+                "geocode": [
+                  {
+                    "value": "MK006",
+                    "valueName": "NUTS3"
+                  }
+                ]
+              }
+            ],
+            "category": [
+              "Met"
+            ],
+            "certainty": "Likely",
+            "contact": "fixture@example.test",
+            "description": "????",
+            "effective": "2026-12-11T14:21:20+01:00",
+            "event": "Snow Ice",
+            "expires": "2026-12-12T11:00:00+01:00",
+            "headline": "????",
+            "language": "mk-MKD",
+            "onset": "2026-12-11T18:00:00+01:00",
+            "parameter": [
+              {
+                "value": "2; yellow; Moderate",
+                "valueName": "awareness_level"
+              },
+              {
+                "value": "2; snow-ice",
+                "valueName": "awareness_type"
+              }
+            ],
+            "responseType": [
+              "Monitor"
+            ],
+            "senderName": "National Hydrometeorological Service - Republic of Macedonia",
+            "severity": "Moderate",
+            "urgency": "Immediate",
+            "web": "https://uhmr.gov.mk/"
+          }
+        ],
+        "msgType": "Alert",
+        "scope": "Public",
+        "sender": "uhmr@meteo.gov.mk",
+        "sent": "2026-12-11T14:21:20+01:00",
+        "status": "Actual"
+      },
+      "uuid": "3728e39e-2703-4a0b-86b6-9a9886997f9f"
+    },
+    {
+      "alert": {
+        "identifier": "2.49.0.0.807.0.MK.111226142327.8191",
+        "incidents": "Alert",
+        "info": [
+          {
+            "area": [
+              {
+                "areaDesc": "Northeastern region",
+                "geocode": [
+                  {
+                    "value": "MK007",
+                    "valueName": "NUTS3"
+                  }
+                ]
+              }
+            ],
+            "category": [
+              "Met"
+            ],
+            "certainty": "Likely",
+            "contact": "fixture@example.test",
+            "description": "Snow",
+            "effective": "2026-12-11T14:23:27+01:00",
+            "event": "Snow Ice",
+            "expires": "2026-12-12T11:00:00+01:00",
+            "headline": "Snow",
+            "language": "en-GB",
+            "onset": "2026-12-12T00:01:00+01:00",
+            "parameter": [
+              {
+                "value": "2; yellow; Moderate",
+                "valueName": "awareness_level"
+              },
+              {
+                "value": "2; snow-ice",
+                "valueName": "awareness_type"
+              }
+            ],
+            "responseType": [
+              "Monitor"
+            ],
+            "senderName": "National Hydrometeorological Service - Republic of Macedonia",
+            "severity": "Moderate",
+            "urgency": "Immediate",
+            "web": "https://uhmr.gov.mk/"
+          },
+          {
+            "area": [
+              {
+                "areaDesc": "Northeastern region",
+                "geocode": [
+                  {
+                    "value": "MK007",
+                    "valueName": "NUTS3"
+                  }
+                ]
+              }
+            ],
+            "category": [
+              "Met"
+            ],
+            "certainty": "Likely",
+            "contact": "fixture@example.test",
+            "description": "????",
+            "effective": "2026-12-11T14:23:27+01:00",
+            "event": "Snow Ice",
+            "expires": "2026-12-12T11:00:00+01:00",
+            "headline": "????",
+            "language": "mk-MKD",
+            "onset": "2026-12-12T00:01:00+01:00",
+            "parameter": [
+              {
+                "value": "2; yellow; Moderate",
+                "valueName": "awareness_level"
+              },
+              {
+                "value": "2; snow-ice",
+                "valueName": "awareness_type"
+              }
+            ],
+            "responseType": [
+              "Monitor"
+            ],
+            "senderName": "National Hydrometeorological Service - Republic of Macedonia",
+            "severity": "Moderate",
+            "urgency": "Immediate",
+            "web": "https://uhmr.gov.mk/"
+          }
+        ],
+        "msgType": "Alert",
+        "scope": "Public",
+        "sender": "uhmr@meteo.gov.mk",
+        "sent": "2026-12-11T14:23:27+01:00",
+        "status": "Actual"
+      },
+      "uuid": "d3dca97a-34c2-4658-950a-7b3c9ac92191"
+    }
+  ]
+}

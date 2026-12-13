@@ -47,6 +47,7 @@ FeedStrategyName = Literal[
     "fakulteti_mk",
     "air_quality",
     "emsc",
+    "meteoalarm",
     "hetzner_auction",
     "hetzner_cloud",
     "tweets",
