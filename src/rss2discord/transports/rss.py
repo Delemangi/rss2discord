@@ -13,6 +13,7 @@ from rss2discord.models import EntryData, EntryId
 from rss2discord.retries import parse_retry_after
 from rss2discord.transports.base import FeedFetchError, ScraperStrategy
 from rss2discord.transports.bounded_http import read_bounded_content
+from rss2discord.transports.rss_text import display_author, tidy_description
 from rss2discord.transports.rss_timestamp import get_rss_timestamp
 from rss2discord.url_normalization import (
     normalize_http_url,
@@ -36,6 +37,10 @@ PLACEHOLDER_IMAGE_HINTS: Final = (
     "pixel.gif",
     "1x1.",
     "transparent.gif",
+    # GitLab's and shops' stand-ins for a missing avatar or product photo.
+    "/no_avatar",
+    "/no_image",
+    "/no-image",
 )
 
 
@@ -138,7 +143,7 @@ class RSSStrategy(ScraperStrategy):
         """Extract data from an RSS entry."""
         title = unescape(str(entry.get("title", "No Title")))
         link = normalize_http_url(str(entry.get("link", ""))) or ""
-        author = str(entry.get("author", ""))
+        author = display_author(str(entry.get("author", "")))
 
         raw_description = entry.get("summary", entry.get("description", ""))
         description = "" if raw_description is None else str(raw_description)
@@ -150,6 +155,7 @@ class RSSStrategy(ScraperStrategy):
             description = structured_content or ""
         raw_html = description
         description = self._clean_rss_description(description)
+        description = tidy_description(title, description)
         description = self._truncate(description)
 
         raw_discussion_url = self._optional_string(
@@ -179,6 +185,8 @@ class RSSStrategy(ScraperStrategy):
                 image_filter=self._declares_image_mime,
             )
         )
+        if image_url is not None and self._is_placeholder_image_url(image_url):
+            image_url = None
         if image_url is None:
             image_url = self._inline_image_url(raw_html)
         if image_url is None and structured_content and structured_content != raw_html:

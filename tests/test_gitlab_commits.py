@@ -39,7 +39,8 @@ def test_gitlab_atom_entries_extract_stable_ids_content_and_dates() -> None:
         "Correct the worker import and keep startup & shutdown symmetric."
     )
     assert extracted[0][1].link.endswith("/1111111111111111111111111111111111111111")
-    assert extracted[0][1].author == "Horizon Maintainer (maintainer@example.test)"
+    # The byline drops the committer's email address.
+    assert extracted[0][1].author == "Horizon Maintainer"
     assert extracted[0][1].timestamp == "2026-09-14T08:15:00+00:00"
     assert extracted[1][1].timestamp == "2026-09-14T09:30:00+00:00"
 
@@ -83,3 +84,41 @@ def test_unrelated_rss_paths_are_not_labeled_gitlab(url: str) -> None:
     )
 
     assert source_label(feed) == "RSS"
+
+
+@pytest.mark.parametrize(
+    ("thumbnail", "expected"),
+    [
+        (
+            "https://gitlab.finki.ukim.mk/assets/no_avatar-849f9c04.png",
+            None,
+        ),
+        (
+            "https://gitlab.finki.ukim.mk/uploads/-/system/user/avatar/7/me.png",
+            "https://gitlab.finki.ukim.mk/uploads/-/system/user/avatar/7/me.png",
+        ),
+    ],
+)
+def test_gitlab_default_avatar_is_not_used_as_a_thumbnail(
+    thumbnail: str,
+    expected: str | None,
+) -> None:
+    # Given - GitLab's stand-in avatar URL serves an HTML page, not an image
+    feed = feedparser.parse(
+        f"""<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">
+  <entry>
+    <id>https://gitlab.example.test/-/commit/1</id>
+    <title>Commit</title>
+    <link rel="alternate" href="https://gitlab.example.test/-/commit/1" />
+    <media:thumbnail url="{thumbnail}" width="40" height="40" />
+    <summary>Body</summary>
+  </entry>
+</feed>""",
+    )
+
+    # When
+    data = RSSStrategy().get_entry_data(feed.entries[0])
+
+    # Then
+    assert data.image_url == expected
