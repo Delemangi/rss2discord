@@ -8,17 +8,43 @@ ANHOCH_IMAGE_HOST: Final = "www.anhoch.com"
 ANHOCH_IMAGE_PATH_PREFIXES: Final = ("/images/", "/storage/media/")
 DDSTORE_IMAGE_HOST: Final = "ddstore.mk"
 DDSTORE_IMAGE_PATH_PREFIXES: Final = ("/media/",)
-type ImageSource = Literal["ananas", "anhoch", "ddstore"]
+GALERIJA_IMAGE_HOST: Final = "galerija.com.mk"
+GALERIJA_IMAGE_PATH_PREFIXES: Final = ("/wp-content/uploads/",)
+ITMK_FORUM_IMAGE_HOST: Final = "forum.it.mk"
+ITMK_FORUM_IMAGE_PATH_PREFIXES: Final = ("/data/attachments/",)
+type ImageSource = Literal["ananas", "anhoch", "ddstore", "galerija", "itmk_forum"]
 IMAGE_POLICY_BY_SOURCE: Final[Mapping[ImageSource, tuple[str, tuple[str, ...]]]] = {
     "ananas": (ANANAS_IMAGE_HOST, ANANAS_IMAGE_PATH_PREFIXES),
     "anhoch": (ANHOCH_IMAGE_HOST, ANHOCH_IMAGE_PATH_PREFIXES),
     "ddstore": (DDSTORE_IMAGE_HOST, DDSTORE_IMAGE_PATH_PREFIXES),
+    "galerija": (GALERIJA_IMAGE_HOST, GALERIJA_IMAGE_PATH_PREFIXES),
+    "itmk_forum": (ITMK_FORUM_IMAGE_HOST, ITMK_FORUM_IMAGE_PATH_PREFIXES),
 }
 IMAGE_SOURCE_BY_STRATEGY: Final[Mapping[str, ImageSource]] = {
     "ananas": "ananas",
     "anhoch": "anhoch",
     "ddstore": "ddstore",
+    "itmk_oglasnik": "itmk_forum",
 }
+# Shops on a shared strategy whose images Discord cannot fetch for itself:
+# their hosts refuse Discord's image proxy, which left an empty image box.
+IMAGE_SOURCE_BY_SHOP_HOST: Final[Mapping[tuple[str, str], ImageSource]] = {
+    ("woocommerce", GALERIJA_IMAGE_HOST): "galerija",
+}
+
+
+def image_source_for(strategy: str, feed_url: str) -> ImageSource | None:
+    """Return the image source whose thumbnails rss2discord uploads itself."""
+    source = IMAGE_SOURCE_BY_STRATEGY.get(strategy)
+    if source is not None:
+        return source
+    try:
+        hostname = urlsplit(feed_url).hostname
+    except ValueError:
+        return None
+    if hostname is None:
+        return None
+    return IMAGE_SOURCE_BY_SHOP_HOST.get((strategy, hostname.removeprefix("www.")))
 
 
 def canonical_product_image_url(url: str, source: ImageSource) -> str | None:

@@ -10,7 +10,7 @@ from rss2discord.discord.components import (
     build_components_v2_payload,
 )
 from rss2discord.discord.image_retries import ImageDownloadInterruptedError, RetrySleep
-from rss2discord.discord.image_urls import IMAGE_SOURCE_BY_STRATEGY
+from rss2discord.discord.image_urls import image_source_for
 from rss2discord.discord.images import DownloadedImage, ImageDownloader
 from rss2discord.discord.request import DiscordRequest
 from rss2discord.models import EntryData
@@ -45,7 +45,7 @@ def prepare_delivery(
 ) -> PreparedDelivery:
     image: DownloadedImage | None = None
     rendered_entry = message.entry
-    image_source = IMAGE_SOURCE_BY_STRATEGY.get(message.feed.strategy)
+    image_source = image_source_for(message.feed.strategy, message.feed.url)
     if image_source is not None and message.entry.image_url is not None:
         image = image_downloader.download(message.entry.image_url)
         if not sleep(0):
