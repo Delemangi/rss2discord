@@ -56,8 +56,12 @@ class RedditStrategy(ScraperStrategy):
         show_engagement: bool = True,
         filter_removed: bool = False,
         allow_nsfw: bool = False,
+        max_pages: int = MAX_REDDIT_PAGES,
     ) -> None:
+        if not 1 <= max_pages <= MAX_REDDIT_PAGES:
+            raise ValueError(f"max_pages must be between 1 and {MAX_REDDIT_PAGES}")
         self._client = client if client is not None else RedditClient()
+        self._max_pages = max_pages
         self._show_engagement = show_engagement
         self._filter_removed = filter_removed
         self._allow_nsfw = allow_nsfw
@@ -70,7 +74,7 @@ class RedditStrategy(ScraperStrategy):
         seen_entries: set[str] = set()
         cursor: str | None = None
         pages = 0
-        while pages < MAX_REDDIT_PAGES and len(posts) < MAX_REDDIT_POSTS:
+        while pages < self._max_pages and len(posts) < MAX_REDDIT_POSTS:
             page = self._client.fetch_listing(
                 scope,
                 after=cursor,

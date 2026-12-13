@@ -1,6 +1,7 @@
 """Exercise Reddit pagination, filtering, mapping, and app delivery."""
 
 import json
+import time
 from pathlib import Path
 
 import pytest
@@ -9,6 +10,7 @@ from rss2discord.app import RSSToDiscord
 from rss2discord.configuration import AppConfig, FeedConfig
 from rss2discord.delivery_store import DeliveryStore
 from rss2discord.providers.arctic_shift.client import ArcticShiftClient
+from rss2discord.providers.pazar3.pacing import Pazar3RequestPacer
 from rss2discord.providers.reddit.client import RedditClient, parse_reddit_listing
 from rss2discord.providers.reddit.models import (
     RedditGalleryData,
@@ -20,6 +22,7 @@ from rss2discord.providers.reddit.models import (
 )
 from rss2discord.providers.reddit.scope import RedditScope
 from rss2discord.providers.reddit.strategy import RedditStrategy
+from rss2discord.providers.registry import build_discovery_strategies
 from tests.app_helpers import FakeSender
 from tests.reddit_helpers import (
     FakeListingClient,
@@ -639,3 +642,42 @@ def test_reddit_app_integration_seeds_then_delivers_one_new_post(
 
     assert seeded_messages == []
     assert [message.entry.title for message in sender.messages] == ["New post"]
+
+
+def test_fetch_stops_at_a_configured_page_limit() -> None:
+    # Given - the archive strategy reads only the newest page
+    client = FakeListingClient(
+        [
+            RedditPage(posts=(make_post("t3_a"),), after="cursor-1"),
+            RedditPage(posts=(make_post("t3_b"),), after="cursor-2"),
+        ],
+    )
+    strategy = RedditStrategy(client=client, max_pages=1)
+
+    # When
+    posts, _ = strategy.fetch_entries("https://www.reddit.com/r/python/new")
+
+    # Then
+    assert [post.name for post in posts] == ["t3_a"]
+    assert len(client.calls) == 1
+
+
+@pytest.mark.parametrize("max_pages", [0, 4])
+def test_strategy_rejects_an_out_of_range_page_limit(max_pages: int) -> None:
+    with pytest.raises(ValueError, match="max_pages"):
+        RedditStrategy(client=FakeListingClient([]), max_pages=max_pages)
+
+
+def test_archive_strategies_read_one_page() -> None:
+    # Given
+    strategies = build_discovery_strategies(
+        is_shutdown_requested=lambda: False,
+        sleep=lambda seconds: True,
+        pazar3_pacer=Pazar3RequestPacer(time.monotonic),
+    )
+
+    # Then
+    for name in ("arctic_shift", "arctic_shift_nsfw"):
+        strategy = strategies[name]
+        assert isinstance(strategy, RedditStrategy)
+        assert strategy._max_pages == 1
