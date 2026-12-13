@@ -36,6 +36,7 @@ def test_main_runs_application_with_environment_paths(
     config = SimpleNamespace(
         state_retention_days=0,
         state_backup_count=3,
+        log_file_count=0,
         health_webhook=None,
         health_summary_interval=86_400,
         feeds=(),
@@ -103,6 +104,7 @@ def test_main_starts_and_stops_health_reporter(
     config = SimpleNamespace(
         state_retention_days=0,
         state_backup_count=0,
+        log_file_count=0,
         health_webhook="https://discord.test/webhooks/id/token",
         health_summary_interval=60,
         feeds=(),
