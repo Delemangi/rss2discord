@@ -35,6 +35,7 @@ def test_main_runs_application_with_environment_paths(
     database_path = tmp_path / "state.db"
     config = SimpleNamespace(
         state_retention_days=0,
+        state_backup_count=3,
         health_webhook=None,
         health_summary_interval=86_400,
         feeds=(),
@@ -52,9 +53,15 @@ def test_main_runs_application_with_environment_paths(
         seen["database_path"] = path
         return nullcontext()
 
+    order: list[str] = []
+
     def deliver(path: Path) -> object:
         seen["store_path"] = path
+        order.append("store")
         return nullcontext(store)
+
+    def backup(path: Path, *, keep: int) -> None:
+        order.append(f"backup:{path.name}:{keep}")
 
     def build_application(**kwargs: object) -> _Application:
         seen["application_kwargs"] = kwargs
@@ -65,6 +72,7 @@ def test_main_runs_application_with_environment_paths(
     monkeypatch.setattr(main_module, "load_config", load)
     monkeypatch.setattr(main_module, "DatabaseOwnership", own)
     monkeypatch.setattr(main_module, "DeliveryStore", deliver)
+    monkeypatch.setattr(main_module, "backup_state", backup)
     monkeypatch.setattr(main_module, "DiscordWebhookClient", lambda: sender)
     monkeypatch.setattr(main_module, "RSSToDiscord", build_application)
     monkeypatch.setattr(
@@ -75,6 +83,8 @@ def test_main_runs_application_with_environment_paths(
 
     assert main() == 0
     assert application.ran is True
+    # The pre-migration backup is taken before the store opens the schema.
+    assert order == ["backup:state.db:3", "store"]
     assert seen["config_path"] == config_path
     assert seen["database_path"] == database_path
     assert seen["store_path"] == database_path
@@ -92,6 +102,7 @@ def test_main_starts_and_stops_health_reporter(
 ) -> None:
     config = SimpleNamespace(
         state_retention_days=0,
+        state_backup_count=0,
         health_webhook="https://discord.test/webhooks/id/token",
         health_summary_interval=60,
         feeds=(),

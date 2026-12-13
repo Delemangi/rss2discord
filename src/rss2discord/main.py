@@ -15,6 +15,7 @@ from .database_ownership import DatabaseOwnership, DatabaseOwnershipError
 from .delivery_store import DeliveryStore
 from .discord.client import DiscordWebhookClient
 from .health_report import HealthSummaryReporter
+from .state_backup import StateBackupReporter, backup_state
 from .state_maintenance import StateRetentionReporter
 
 logging.basicConfig(
@@ -35,41 +36,51 @@ def main() -> int:
 
     try:
         config = load_config(config_path)
-        with DatabaseOwnership(database_path), DeliveryStore(database_path) as store:
-            removed_health = store.prune_unconfigured_health(
-                feed.id for feed in config.feeds
-            )
-            if removed_health:
-                logger.info(
-                    "Removed %d health rows for unconfigured feeds",
-                    removed_health,
+        with DatabaseOwnership(database_path):
+            # Back up before opening the store, so a schema migration in a new
+            # release always has a pre-migration copy to restore from.
+            backup_state(database_path, keep=config.state_backup_count)
+            with DeliveryStore(database_path) as store:
+                removed_health = store.prune_unconfigured_health(
+                    feed.id for feed in config.feeds
                 )
-            _prune_state(store, config.state_retention_days)
-            application = RSSToDiscord(
-                config=config,
-                store=store,
-                sender=DiscordWebhookClient(),
-            )
-            _install_signal_handlers(application)
-            retention_reporter = StateRetentionReporter(
-                database_path=database_path,
-                retention_days=config.state_retention_days,
-            )
-            retention_reporter.start()
-            reporter: HealthSummaryReporter | None = None
-            if config.health_webhook:
-                reporter = HealthSummaryReporter(
-                    webhook=config.health_webhook,
+                if removed_health:
+                    logger.info(
+                        "Removed %d health rows for unconfigured feeds",
+                        removed_health,
+                    )
+                _prune_state(store, config.state_retention_days)
+                application = RSSToDiscord(
+                    config=config,
+                    store=store,
+                    sender=DiscordWebhookClient(),
+                )
+                _install_signal_handlers(application)
+                retention_reporter = StateRetentionReporter(
                     database_path=database_path,
-                    interval=config.health_summary_interval,
+                    retention_days=config.state_retention_days,
                 )
-                reporter.start()
-            try:
-                application.run()
-            finally:
-                if reporter is not None:
-                    reporter.stop()
-                retention_reporter.stop()
+                retention_reporter.start()
+                backup_reporter = StateBackupReporter(
+                    database_path=database_path,
+                    keep=config.state_backup_count,
+                )
+                backup_reporter.start()
+                reporter: HealthSummaryReporter | None = None
+                if config.health_webhook:
+                    reporter = HealthSummaryReporter(
+                        webhook=config.health_webhook,
+                        database_path=database_path,
+                        interval=config.health_summary_interval,
+                    )
+                    reporter.start()
+                try:
+                    application.run()
+                finally:
+                    if reporter is not None:
+                        reporter.stop()
+                    retention_reporter.stop()
+                    backup_reporter.stop()
     except DatabaseOwnershipError as error:
         logger.log(logging.ERROR, "Database writer startup refused: %s", error)
         return 1
