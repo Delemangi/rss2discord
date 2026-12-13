@@ -41,6 +41,14 @@ THUMBNAIL_COMPONENT: Final = 11
 MEDIA_GALLERY_COMPONENT: Final = 12
 SEPARATOR_COMPONENT: Final = 14
 CONTAINER_COMPONENT: Final = 17
+ACTION_ROW_COMPONENT: Final = 1
+BUTTON_COMPONENT: Final = 2
+LINK_BUTTON_STYLE: Final = 5
+MAX_BUTTON_URL_CHARACTERS: Final = 512
+MAX_BUTTON_LABEL_CHARACTERS: Final = 80
+DISCUSSION_LABEL: Final = "Discussion"
+DISCUSSION_EMOJI: Final = "\N{SPEECH BALLOON}"
+NON_ALPHANUMERIC: Final[re.Pattern[str]] = re.compile(r"[\W_]+")
 
 # Discord counts every Text Display in the message against one shared budget.
 MAX_TEXT_DISPLAY_CHARACTERS: Final = 4000
@@ -188,6 +196,9 @@ def build_components_v2_payload(
             },
         )
         container_components.append(_text_display(footer))
+    buttons = None if pwn_watch else _link_buttons(entry, link)
+    if buttons is not None:
+        container_components.append(buttons)
 
     payload: dict[str, JSONValue] = {
         "allowed_mentions": {"parse": []},
@@ -279,6 +290,8 @@ def _accent_color(feed: FeedConfig, entry: EntryData) -> int:
             return PRICE_DECREASE_ACCENT_COLOR
         case PriceDirection.INCREASE:
             return PRICE_INCREASE_ACCENT_COLOR
+    if entry.accent_color is not None:
+        return entry.accent_color
     if feed.embed_color is not None:
         return feed.embed_color
     return DEFAULT_ACCENT_COLOR
@@ -939,6 +952,9 @@ def _build_footer(
     repeat what the card body already says.
     """
     label = source_label(feed)
+    if _comparable_name(source_title) == _comparable_name(entry.title):
+        # A forum thread's feed is named after the thread the heading names.
+        source_title = ""
     identity, identity_key = _footer_identity(label, source_title)
     author_key = entry.author.strip().casefold()
     parts: list[str] = [identity] if include_source_identity else []
@@ -953,7 +969,13 @@ def _build_footer(
     )
     known = {identity_key, label.casefold(), author_key}
     known.update(metric.value.strip().casefold() for metric in entry.source_metrics)
-    parts.extend(_footer_categories(entry, known))
+    parts.extend(
+        _footer_categories(
+            entry,
+            known,
+            names=(identity_key, label, feed.id, feed.name or "", source_title),
+        ),
+    )
 
     timestamp = _footer_timestamp(entry)
     line_budget = MAX_FOOTER_LINE_CHARACTERS - len(SUBTEXT_PREFIX)
@@ -989,16 +1011,49 @@ def _footer_attribution(
         label_key,
     ):
         parts.append(f"By {_escape_metadata_text(entry.author)}")
-    safe_discussion_url = (
-        _safe_markdown_url(entry.discussion_url) if entry.discussion_url else None
-    )
-    if safe_discussion_url is not None and not _same_page(
-        safe_discussion_url,
-        safe_primary_link,
-    ):
-        label = _escape_markdown_link_text(entry.discussion_label or "Discussion")
-        parts.append(f"[{label}]({safe_discussion_url})")
     return parts
+
+
+def _link_buttons(
+    entry: EntryData,
+    safe_primary_link: str | None,
+) -> dict[str, JSONValue] | None:
+    """Return a row with a link button for the entry's discussion page.
+
+    A button is easier to hit than a link in the footer's small print, and it
+    keeps the footer to provenance. The heading already opens the entry itself.
+    """
+    url = _safe_markdown_url(entry.discussion_url) if entry.discussion_url else None
+    if (
+        url is None
+        or len(url) > MAX_BUTTON_URL_CHARACTERS
+        or _same_page(url, safe_primary_link)
+    ):
+        return None
+    label = " ".join((entry.discussion_label or DISCUSSION_LABEL).split())
+    button: dict[str, JSONValue] = {
+        "label": label[:MAX_BUTTON_LABEL_CHARACTERS] or DISCUSSION_LABEL,
+        "style": LINK_BUTTON_STYLE,
+        "type": BUTTON_COMPONENT,
+        "url": url,
+    }
+    if entry.discussion_label is None:
+        button["emoji"] = {"name": DISCUSSION_EMOJI}
+    return {"components": [button], "type": ACTION_ROW_COMPONENT}
+
+
+def _comparable_name(text: str) -> str:
+    """Return a name without case, spacing or punctuation, for comparisons."""
+    return NON_ALPHANUMERIC.sub("", text.casefold())
+
+
+def _name_words(text: str) -> set[str]:
+    """Return a name's words, singular, so "Earthquakes" covers "earthquake"."""
+    return {
+        word.removesuffix("s") if len(word) > 3 else word
+        for word in NON_ALPHANUMERIC.split(text.casefold())
+        if word
+    }
 
 
 def _same_page(url: str, other: str | None) -> bool:
@@ -1012,14 +1067,27 @@ def _same_page(url: str, other: str | None) -> bool:
     return url.partition("#")[0] == other.partition("#")[0]
 
 
-def _footer_categories(entry: EntryData, known: set[str]) -> list[str]:
-    """Return categories not already present in the footer or card body."""
+def _footer_categories(
+    entry: EntryData,
+    known: set[str],
+    *,
+    names: Sequence[str] = (),
+) -> list[str]:
+    """Return categories not already present in the footer or card body.
+
+    A category that only respells one of the feed's names, such as a
+    subreddit's own name as its flair, is dropped too.
+    """
     if entry.price_change_percentage is not None or entry.restocked:
         return []
+    name_words = [_name_words(name) for name in names if name]
     parts: list[str] = []
     for category in entry.categories:
         key = category.strip().casefold()
         if not key or key in known:
+            continue
+        words = _name_words(category)
+        if words and any(words <= name for name in name_words):
             continue
         known.add(key)
         parts.append(_escape_metadata_text(category))

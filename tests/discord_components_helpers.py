@@ -107,7 +107,10 @@ def _component_and_descendants(
 
 
 def get_metadata_content(message: WebhookMessage) -> str:
-    children = get_container_children(message)
+    # The footer is the last Text Display; a row of link buttons may follow it.
+    children = [
+        child for child in get_container_children(message) if child.get("type") == 10
+    ]
     metadata = children[-1]
     content = metadata["content"]
     assert isinstance(content, str)
