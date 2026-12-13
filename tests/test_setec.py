@@ -252,9 +252,7 @@ def test_setec_strategy_rounds_a_fractional_live_price_to_whole_denars(
     data = SetecStrategy().get_entry_data(entries[0])
 
     # Then
-    assert data.source_metrics == (
-        SourceMetric(label="Price", value="651.261 ден."),
-    )
+    assert data.source_metrics == (SourceMetric(label="Price", value="651.261 ден."),)
 
 
 def test_format_setec_mkd_trims_insignificant_fractional_zeroes() -> None:

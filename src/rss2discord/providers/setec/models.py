@@ -16,7 +16,6 @@ from pydantic import (
 from rss2discord.price_amount import canonicalize_price_amount
 
 
-
 def _whole_denars(amount: Decimal) -> Decimal:
     """Round to the whole denars Setec shows shoppers.
 
@@ -26,6 +25,7 @@ def _whole_denars(amount: Decimal) -> Decimal:
     """
     canonicalize_price_amount(amount)
     return amount.quantize(Decimal(1), rounding=ROUND_HALF_UP)
+
 
 class _SetecCalculatedPrice(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(extra="ignore", frozen=True)
