@@ -166,3 +166,30 @@ def test_split_preserves_input_order_within_each_group() -> None:
 
     assert alerting == (big_drop, big_rise)
     assert suppressed == (tiny_drop, tiny_rise)
+
+
+@pytest.mark.parametrize(
+    ("previous", "current", "suppressed"),
+    [
+        ("551916.51878922", "551917", True),
+        ("551917", "551916.51878922", True),
+        ("10000", "10004", True),
+        ("10000", "10005", False),
+        ("10000", "9995", False),
+    ],
+)
+def test_changes_too_small_to_show_never_alert(
+    previous: str,
+    current: str,
+    *,
+    suppressed: bool,
+) -> None:
+    # Given a feed with no configured filters
+    feed = make_feed()
+    record = make_record(previous, current)
+
+    # When / Then: a change that would read "+0.0%" or "-0.0%" stays silent
+    if suppressed:
+        assert_suppressed(feed, record)
+    else:
+        assert_alerting(feed, record)

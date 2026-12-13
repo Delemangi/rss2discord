@@ -1,7 +1,7 @@
 """Validated Setec search API models."""
 
 from datetime import datetime
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, ClassVar, Literal
 
 from pydantic import (
@@ -16,6 +16,17 @@ from pydantic import (
 from rss2discord.price_amount import canonicalize_price_amount
 
 
+
+def _whole_denars(amount: Decimal) -> Decimal:
+    """Round to the whole denars Setec shows shoppers.
+
+    Setec's API sometimes reports a price with a long converted fraction, such
+    as 551916.51878922, and on the next read the rounded 551917, so keeping the
+    fraction would alert on a change no shopper can see.
+    """
+    canonicalize_price_amount(amount)
+    return amount.quantize(Decimal(1), rounding=ROUND_HALF_UP)
+
 class _SetecCalculatedPrice(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(extra="ignore", frozen=True)
 
@@ -26,8 +37,7 @@ class _SetecCalculatedPrice(BaseModel):
     @field_validator("calculated_amount", "original_amount")
     @classmethod
     def require_persistable_amount(cls, amount: Decimal) -> Decimal:
-        canonicalize_price_amount(amount)
-        return amount
+        return _whole_denars(amount)
 
 
 class _SetecVariant(BaseModel):
@@ -69,8 +79,7 @@ class _SetecIndexedPrice(BaseModel):
     @field_validator("calculated_amount")
     @classmethod
     def require_persistable_amount(cls, amount: Decimal) -> Decimal:
-        canonicalize_price_amount(amount)
-        return amount
+        return _whole_denars(amount)
 
 
 class _SetecIndexedVariant(BaseModel):
