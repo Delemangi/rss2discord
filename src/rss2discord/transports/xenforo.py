@@ -1,13 +1,22 @@
 """XenForo forum scraping strategy."""
 
-from typing import Any
+import re
+from typing import Any, Final
 from urllib.parse import urlsplit, urlunsplit
 
+from bs4 import BeautifulSoup
 from forumscraper import Outputs, xenforo  # type: ignore[import-untyped]
 
 from rss2discord.models import EntryData, EntryId
 from rss2discord.transports.base import FeedFetchError, ScraperStrategy
-from rss2discord.url_normalization import normalize_http_url
+from rss2discord.url_normalization import (
+    normalize_http_url,
+    normalize_remote_media_url,
+)
+
+# A quote is context for the reply, so only its opening is kept.
+MAX_QUOTE_CHARACTERS: Final = 160
+MARKDOWN_SPECIAL: Final = re.compile(r"([\\*_`~|>\[\]])")
 
 
 class XenForoStrategy(ScraperStrategy):
@@ -91,8 +100,9 @@ class XenForoStrategy(ScraperStrategy):
             )
 
         content = entry.get("content", entry.get("text", ""))
-        content = self._clean_xenforo_content(content)
+        content = self._clean_xenforo_content(_quotes_as_markdown(str(content)))
         content = self._truncate(content)
+        avatar = entry.get("user_avatar")
 
         return EntryData(
             title=str(title),
@@ -100,6 +110,10 @@ class XenForoStrategy(ScraperStrategy):
             description=content,
             author=str(author),
             timestamp=self._get_timestamp(entry),
+            # The poster's avatar puts a face to the reply.
+            image_url=normalize_remote_media_url(avatar)
+            if isinstance(avatar, str)
+            else None,
         )
 
     def _clean_xenforo_content(self, text: str) -> str:
@@ -116,3 +130,32 @@ class XenForoStrategy(ScraperStrategy):
                     return self._parse_timestamp(entry[field])
 
         return None
+
+
+def _quotes_as_markdown(html: str) -> str:
+    """Turn each quoted post into a short Discord blockquote above the reply.
+
+    XenForo renders a quote as its author's "X wrote:" header followed by the
+    quoted text, which flattens into one run-on line before the reply itself.
+    """
+    if "bbCodeBlock--quote" not in html:
+        return html
+    soup = BeautifulSoup(html, "html.parser")
+    for quote in soup.select("blockquote.bbCodeBlock--quote"):
+        body = quote.select_one(".bbCodeBlock-expandContent") or quote.select_one(
+            ".bbCodeBlock-content",
+        )
+        text = " ".join(body.get_text(" ").split()) if body is not None else ""
+        if not text:
+            quote.decompose()
+            continue
+        if len(text) > MAX_QUOTE_CHARACTERS:
+            text = text[: MAX_QUOTE_CHARACTERS - 1].rstrip() + "…"
+        name = quote.get("data-quote")
+        lead = (
+            f"**{MARKDOWN_SPECIAL.sub(r'\\\1', name.strip())}:** "
+            if isinstance(name, str) and name.strip()
+            else ""
+        )
+        quote.replace_with(f"\n> {lead}{text}\n\n")
+    return str(soup)
