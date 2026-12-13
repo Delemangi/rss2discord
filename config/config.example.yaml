@@ -327,7 +327,7 @@ feeds:
   # Nitter's English title prefixes.
   - id: "opencode-tweets"
     name: "OpenCode Tweets"
-    url: "https://nitter.kareem.one/opencode/rss"
+    url: "https://ruf.st/opencode/rss"
     webhook: "https://discord.com/api/webhooks/YOUR_WEBHOOK_ID/YOUR_WEBHOOK_TOKEN"
     strategy: "tweets"
     seed_existing_on_first_fetch: true
