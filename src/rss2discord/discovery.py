@@ -615,7 +615,8 @@ class DiscoveryProcessor:
             if hacker_news_enrichments_remaining is not None:
                 hacker_news_enrichments_remaining -= 1
         elif adapter is not None and not enrichment_limit_logged:
-            logger.warning(
+            # The per-scan cap is deliberate; reaching it is routine.
+            logger.info(
                 "Hacker News enrichment limit reached for feed %s; using baseline data",
                 feed.id,
             )

@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import logging
 from datetime import datetime
 
 import pytest
 
 from rss2discord.providers.reklama5 import catalog as reklama5_catalog
 from rss2discord.providers.reklama5 import http as reklama5_http
-from rss2discord.providers.reklama5.catalog import Reklama5CatalogClient
+from rss2discord.providers.reklama5.catalog import (
+    Reklama5CatalogClient,
+    _log_catalog_coverage,
+)
 from rss2discord.retries import FetchRetryPolicy
 from rss2discord.transports import FeedFetchError, listing_http
 from tests.reklama5_helpers import (
@@ -298,3 +302,29 @@ def test_reklama5_catalog_fails_when_page_bound_has_no_terminal_evidence(
         )
 
     assert fetch_error.value.cause_type == "PageLimitExceeded"
+
+
+@pytest.mark.parametrize(
+    ("observed", "expected_level"),
+    [
+        (98, logging.INFO),
+        (100, logging.INFO),
+        (101, logging.INFO),
+        (90, logging.WARNING),
+    ],
+)
+def test_reklama5_coverage_warns_only_on_a_real_shortfall(
+    caplog: pytest.LogCaptureFixture,
+    observed: int,
+    expected_level: int,
+) -> None:
+    caplog.set_level(logging.INFO)
+
+    _log_catalog_coverage(observed, 0, 100, observed, lambda: False)
+
+    [record] = [
+        record
+        for record in caplog.records
+        if "best-effort catalog coverage" in record.message
+    ]
+    assert record.levelno == expected_level
