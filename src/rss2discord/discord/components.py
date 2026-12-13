@@ -45,6 +45,8 @@ CONTAINER_COMPONENT: Final = 17
 # Discord counts every Text Display in the message against one shared budget.
 MAX_TEXT_DISPLAY_CHARACTERS: Final = 4000
 MAX_THUMBNAIL_DESCRIPTION_CHARACTERS: Final = 1024
+# A shorter title, such as "v1" or "Sale", may open a description by chance.
+MIN_REPEATED_TITLE_CHARACTERS: Final = 12
 
 # Per-block ceilings. They sum to well under the shared budget so the
 # description always keeps a usable share no matter how hostile an entry is.
@@ -145,7 +147,9 @@ def build_components_v2_payload(
         )
     )
     description = _truncate_description(
-        presentation.description if presentation is not None else entry.description,
+        presentation.description
+        if presentation is not None
+        else _without_leading_title(entry.description, entry.title),
         max(
             0,
             _description_budget(heading, metrics, footer)
@@ -330,6 +334,35 @@ def _build_media_gallery(
     if not items:
         return None
     return {"items": items, "type": MEDIA_GALLERY_COMPONENT}
+
+
+def _without_leading_title(description: str, title: str) -> str:
+    """Drop a copy of the title that opens the description.
+
+    Classified ads often start their text with the ad's own title, sometimes
+    behind an emoji, which the card's heading already shows.
+    """
+    title_words = [_comparable_word(word) for word in title.split()]
+    if len(" ".join(title_words)) < MIN_REPEATED_TITLE_CHARACTERS:
+        return description
+    tokens = list(re.finditer(r"\S+", description))
+    start = 0
+    while start < len(tokens) and not any(
+        character.isalnum() for character in tokens[start].group(0)
+    ):
+        start += 1
+    candidate = tokens[start : start + len(title_words)]
+    if (
+        len(candidate) < len(title_words)
+        or [_comparable_word(token.group(0)) for token in candidate] != title_words
+    ):
+        return description
+    rest = description[candidate[-1].end() :]
+    return rest.lstrip(" \t\n\r-–—:·|•").lstrip()
+
+
+def _comparable_word(word: str) -> str:
+    return word.casefold().strip(".,;:!?\"'“”„«»()[]")
 
 
 def _description_budget(heading: str, metrics: str | None, footer: str) -> int:
@@ -999,11 +1032,7 @@ def _footer_timestamp(entry: EntryData) -> str | None:
     Their timestamp is when the product was first listed, which reads as the
     age of the alert ("10 months ago") on a restock that just happened.
     """
-    if (
-        entry.timestamp is None
-        or entry.price_direction is not None
-        or entry.restocked
-    ):
+    if entry.timestamp is None or entry.price_direction is not None or entry.restocked:
         return None
     return _truncate_rendered_text(
         _format_timestamp(entry.timestamp),

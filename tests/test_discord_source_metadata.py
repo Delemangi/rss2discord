@@ -508,3 +508,51 @@ def test_components_v2_payload_omits_the_listing_time_on_a_restock() -> None:
 
     # Then
     assert "<t:" not in metadata
+
+
+@pytest.mark.parametrize(
+    ("title", "description", "expected"),
+    [
+        (
+            "GAMING PC – Ryzen 7 5700X3D / RTX 3060 Ti 8GB",
+            "🔥 GAMING PC – Ryzen 7 5700X3D / RTX 3060 Ti 8GB 🔥 💰 Цена: 51.999",
+            "🔥 💰 Цена: 51.999",
+        ),
+        ("Alpine 3.25.0 released", "Alpine 3.25.0 released", ""),
+        (
+            "Се продава Apple Watch Series 3",
+            "Се продава Apple Watch Series 3: водоотпорен до 50m",
+            "водоотпорен до 50m",
+        ),
+        ("v1.2", "v1.2 fixes a crash", "v1.2 fixes a crash"),
+        (
+            "Samsung Galaxy A12 phone",
+            "Samsung Galaxy A12 is in good condition",
+            "Samsung Galaxy A12 is in good condition",
+        ),
+    ],
+)
+def test_components_v2_payload_drops_a_title_repeated_in_the_description(
+    title: str,
+    description: str,
+    expected: str,
+) -> None:
+    # Given
+    message = make_message(
+        entry=EntryData(
+            title=title,
+            link="https://example.test/entry",
+            description=description,
+            author="",
+            timestamp=None,
+        ),
+    )
+
+    # When
+    contents = get_text_display_contents(message)
+
+    # Then
+    if expected:
+        assert expected in contents
+    else:
+        assert len(contents) == 2  # heading and footer only
