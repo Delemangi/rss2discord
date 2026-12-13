@@ -82,6 +82,9 @@ class EntryData:
     restocked: bool = False
     # Footer label for discussion_url; None keeps the "Discussion" default.
     discussion_label: str | None = None
+    # Source-assigned accent bar colour, such as a warning's level; a price
+    # move's direction still wins, and the feed's colour applies otherwise.
+    accent_color: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

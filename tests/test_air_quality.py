@@ -142,14 +142,15 @@ def test_entry_data_contains_air_quality_metrics() -> None:
     assert data.author == "Open-Meteo / CAMS"
     # The readings are metrics, so the body does not repeat them.
     assert data.description == "Observed: 2026-11-22 01:00 (Europe/Skopje)"
-    assert data.source_metrics[1].value == "22.9 µg/m³"
+    assert data.source_metrics[0].value == "22.9 µg/m³"
+    # The title already states the EAQI and its band.
     assert [metric.label for metric in data.source_metrics] == [
-        "EAQI",
         "PM2.5",
         "PM10",
         "US AQI",
-        "Category",
     ]
+    assert data.categories == ()
+    assert data.accent_color == 0xF0E641
 
 
 def test_config_accepts_air_quality_strategy() -> None:

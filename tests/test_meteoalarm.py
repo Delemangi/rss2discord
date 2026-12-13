@@ -70,12 +70,14 @@ def test_meteoalarm_maps_a_real_warning_to_an_english_card(
     ]
     assert data.title == "Yellow Snow Ice warning — Polog region"
     assert data.link == "https://uhmr.gov.mk/"
-    assert data.description == "Snow"
+    # "Snow" only repeats the title, so the body is left empty.
+    assert data.description == ""
+    assert data.accent_color == 0xFFD60A
     assert data.timestamp == "2026-12-11T13:21:20+00:00"
     assert data.author == (
         "National Hydrometeorological Service - Republic of Macedonia"
     )
-    assert data.categories == ("weather",)
+    assert data.categories == ()
     assert [(metric.label, metric.value) for metric in data.source_metrics] == [
         ("Severity", "Moderate"),
         ("From", "<t:1797008400:f>"),
