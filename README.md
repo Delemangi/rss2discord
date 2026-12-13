@@ -111,6 +111,8 @@ Before any offline database operation, stop every writer and back up the databas
 
 `state_backup_count` (default 7) keeps that many automatic backups in an `auto-backups` directory next to the database. A backup is taken at startup, before any schema migration in a new release, and once per day while the process runs; each is a full, consistent copy made with SQLite's online backup API. Restarts also take a backup, so frequent restarts rotate out older ones. Use `0` to disable.
 
+`log_file_count` (default 5) also writes the log to `logs/rss2discord.log` next to the database, rotating at 10 MiB and keeping that many files in total (at least two when enabled). Unlike container logs, these survive an image update. Only the process that owns the database writes them. Use `0` to log to stdout only.
+
 Fetch jobs retry up to three times and honor `Retry-After` up to 300 seconds. Transient SQLite busy/locked errors retry up to 12 times at 5-second intervals; after that the job fails and the scheduler continues with the remaining feeds. Optional daily health reporting is configured with `health_webhook` and `health_summary_interval`. The health summary counts a failed job as retrying, and omits it from the problem list, until it fails three consecutive scans or has been failing for six hours.
 
 ## Runtime and development

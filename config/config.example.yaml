@@ -42,6 +42,11 @@ state_retention_days: 90
 # each is a full copy of the database. Set to 0 to disable.
 state_backup_count: 7
 
+# Rotating log files, 10 MiB each, kept in a logs directory next to the
+# database so they survive container recreation. Counts every file kept,
+# including the active one. Set to 0 to log to stdout only.
+log_file_count: 5
+
 # Optional daily health summary. Leave health_webhook unset to disable.
 # health_webhook: "https://discord.com/api/webhooks/YOUR_WEBHOOK_ID/YOUR_WEBHOOK_TOKEN"
 # health_summary_interval: 86400

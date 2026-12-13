@@ -15,12 +15,13 @@ from .database_ownership import DatabaseOwnership, DatabaseOwnershipError
 from .delivery_store import DeliveryStore
 from .discord.client import DiscordWebhookClient
 from .health_report import HealthSummaryReporter
+from .log_files import LOG_FORMAT, log_files
 from .state_backup import StateBackupReporter, backup_state
 from .state_maintenance import StateRetentionReporter
 
 logging.basicConfig(
     level=logging.INFO,
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+    format=LOG_FORMAT,
     handlers=[logging.StreamHandler(sys.stdout)],
 )
 logger = logging.getLogger(__name__)
@@ -36,7 +37,12 @@ def main() -> int:
 
     try:
         config = load_config(config_path)
-        with DatabaseOwnership(database_path):
+        with (
+            DatabaseOwnership(database_path),
+            # Only the process that owns the database writes the log files, so
+            # a refused second instance cannot interleave or rotate them.
+            log_files(database_path, count=config.log_file_count),
+        ):
             # Back up before opening the store, so a schema migration in a new
             # release always has a pre-migration copy to restore from.
             backup_state(database_path, keep=config.state_backup_count)
