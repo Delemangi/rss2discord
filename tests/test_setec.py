@@ -231,7 +231,7 @@ def test_setec_strategy_omits_original_price_when_not_discounted(
     assert data.source_metrics == (SourceMetric(label="Price", value="999 ден."),)
 
 
-def test_setec_strategy_accepts_a_fractional_live_calculated_price(
+def test_setec_strategy_rounds_a_fractional_live_price_to_whole_denars(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # Given
@@ -252,9 +252,7 @@ def test_setec_strategy_accepts_a_fractional_live_calculated_price(
     data = SetecStrategy().get_entry_data(entries[0])
 
     # Then
-    assert data.source_metrics == (
-        SourceMetric(label="Price", value="651.261,49217128 ден."),
-    )
+    assert data.source_metrics == (SourceMetric(label="Price", value="651.261 ден."),)
 
 
 def test_format_setec_mkd_trims_insignificant_fractional_zeroes() -> None:

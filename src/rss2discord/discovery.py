@@ -6,6 +6,7 @@ from enum import StrEnum
 from typing import Any, Final, Literal, Protocol
 
 from .adapters import AdapterError, SourceAdapter
+from .adapters.hackernews import without_comments_placeholder
 from .configuration import AppConfig, FeedConfig
 from .delivery_store import DeliveryStore
 from .discord.client import DiscordDeliveryResult, DiscordSender
@@ -23,7 +24,9 @@ from .runtime.health import record_runtime_health
 from .transports import FeedFetchError, ScraperStrategy
 
 logger = logging.getLogger("rss2discord.app")
-MAX_HACKER_NEWS_ENRICHMENTS_PER_FEED: Final = 5
+# The front-page RSS carries 30 stories; enrich them all so no card is left
+# without points and comments.
+MAX_HACKER_NEWS_ENRICHMENTS_PER_FEED: Final = 30
 # Filtered feeds need a score for every candidate, not just the first few.
 MAX_HACKER_NEWS_ENRICHMENTS_PER_FILTERED_FEED: Final = 50
 
@@ -612,15 +615,19 @@ class DiscoveryProcessor:
                     feed.id,
                     type(error).__name__,
                 )
+                entry_data = without_comments_placeholder(entry_data)
             if hacker_news_enrichments_remaining is not None:
                 hacker_news_enrichments_remaining -= 1
-        elif adapter is not None and not enrichment_limit_logged:
-            # The per-scan cap is deliberate; reaching it is routine.
-            logger.info(
-                "Hacker News enrichment limit reached for feed %s; using baseline data",
-                feed.id,
-            )
-            enrichment_limit_logged = True
+        elif adapter is not None:
+            entry_data = without_comments_placeholder(entry_data)
+            if not enrichment_limit_logged:
+                # The per-scan cap is deliberate; reaching it is routine.
+                logger.info(
+                    "Hacker News enrichment limit reached for feed %s; "
+                    "using baseline data",
+                    feed.id,
+                )
+                enrichment_limit_logged = True
         return entry_data, hacker_news_enrichments_remaining, enrichment_limit_logged
 
     def _seed_existing_entries(

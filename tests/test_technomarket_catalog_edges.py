@@ -485,3 +485,36 @@ def test_technomarket_decode_html_falls_back_to_utf8() -> None:
     response = _Response(encoding=None)
 
     assert _decode_html(response, bytearray(b"text")) == "text"
+
+
+def test_technomarket_manufacturer_is_the_brand_not_the_regular_price() -> None:
+    # Given the live card layout, where one column wraps every price row
+    card = BeautifulSoup(
+        _card(
+            extra=(
+                '<div class="product-price clearfix"><div class="pull-left">'
+                '<div>Редовна Цена: <strong><span class="nm">10,999</span> '
+                '<span class="sign">ден.</span></strong></div>'
+                '<div class="smart-products">SMART цена: <strong>'
+                '<span class="nm">8,999</span> <span class="sign">ден.</span>'
+                "</strong></div>"
+                "<div>Производител: <strong>BLACKVIEW</strong></div>"
+                "</div></div>"
+            ),
+        ),
+        "html.parser",
+    ).select_one("li.product-fix")
+
+    # When
+    product = parse_product_card(card)
+
+    # Then
+    assert product.manufacturer == "BLACKVIEW"
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["/img/no_image.jpg", "https://tehnomarket.com.mk/img/no_image.png"],
+)
+def test_technomarket_placeholder_image_is_no_product_image(value: str) -> None:
+    assert _safe_image_url(value) is None

@@ -27,6 +27,11 @@ RETWEET_BY_PREFIX: Final = "RT by @"
 LEGACY_RETWEET_PREFIX: Final = "RT @"
 RETWEET_TITLE_PREFIXES: Final = (RETWEET_BY_PREFIX, LEGACY_RETWEET_PREFIX)
 QUOTE_TITLE_LABEL: Final = "Quoted @"
+NITTER_LINK_LABEL: Final = "Nitter"
+X_STATUS_PATH_SEGMENTS: Final = 3
+X_HANDLE: Final = re.compile(r"[A-Za-z0-9_]{1,15}")
+# A first sentence of at least 20 characters, so "e.g." or "lol." never heads.
+TWEET_LEAD_SENTENCE: Final = re.compile(r"(.{20,}?[.!?])\s+(\S.*)", re.DOTALL)
 # A Nitter instance can refuse the crawler or report an unknown profile while
 # another instance still serves it. These statuses are instance-local, so try
 # the next one. If every instance reports them, the feed still fails.
@@ -159,6 +164,36 @@ def _public_tweet_link(link: str) -> str:
     return urlunsplit(parsed._replace(fragment=""))
 
 
+def _x_status_link(link: str) -> str | None:
+    """Return the x.com address of a Nitter status link.
+
+    Nitter instances come and go, and a card's link dies with its instance, so
+    the card links to x.com and keeps the Nitter link as a secondary one.
+    """
+    try:
+        parsed = urlsplit(link)
+    except ValueError:
+        return None
+    segments = [segment for segment in parsed.path.split("/") if segment]
+    if segments[:2] == ["i", "web"]:
+        segments = segments[2:]
+        if (
+            segments[:1] == ["status"]
+            and len(segments) == X_STATUS_PATH_SEGMENTS - 1
+            and segments[1].isdigit()
+        ):
+            return f"https://x.com/i/web/status/{segments[1]}"
+        return None
+    if (
+        len(segments) != X_STATUS_PATH_SEGMENTS
+        or segments[1] != "status"
+        or not X_HANDLE.fullmatch(segments[0])
+        or not segments[2].isdigit()
+    ):
+        return None
+    return f"https://x.com/{segments[0]}/status/{segments[2]}"
+
+
 def _canonical_tweet_media_url(url: str) -> str:
     """Prefer Twitter's CDN over a Nitter instance's image proxy."""
     try:
@@ -246,6 +281,27 @@ def _clip_title(title: str) -> tuple[str, bool]:
     return f"{clipped}…", True
 
 
+def _lead_and_rest(text: str) -> tuple[str, str] | None:
+    """Split a long tweet into a short heading and the text that follows it.
+
+    The first line becomes the heading when it fits, otherwise the first
+    sentence does, so the card never repeats the heading in its body. Returns
+    ``None`` when neither fits, leaving the caller to clip.
+    """
+    stripped = text.strip()
+    first_line, _, after_line = stripped.partition("\n")
+    first_line = " ".join(first_line.split())
+    if first_line and after_line.strip() and len(first_line) <= TWEET_TITLE_LIMIT:
+        return first_line, after_line.strip()
+    sentence = TWEET_LEAD_SENTENCE.match(stripped)
+    if sentence is not None:
+        lead = " ".join(sentence.group(1).split())
+        rest = sentence.group(2).strip()
+        if rest and len(lead) <= TWEET_TITLE_LIMIT:
+            return lead, rest
+    return None
+
+
 def _normalized(text: str) -> str:
     return " ".join(text.split()).casefold()
 
@@ -330,6 +386,59 @@ def _tweet_body(
     return "\n\n".join(parts).strip()
 
 
+def _split_long_tweet(
+    title_source: str,
+    tweet_text: str,
+    card_text: str,
+    *,
+    fallback: tuple[str, str],
+) -> tuple[str, str]:
+    """Head a long tweet with its first line or sentence, not a clipped copy."""
+    title_payload = _retweet_payload(title_source)
+    tweet_payload = _retweet_payload(tweet_text)
+    if not tweet_payload or _normalized(title_payload) != _normalized(tweet_payload):
+        return fallback
+    split = _lead_and_rest(tweet_payload) or _continuation(fallback[0], tweet_payload)
+    if split is None:
+        return fallback
+    lead, rest = split
+    prefix = title_source[: len(title_source) - len(title_payload)]
+    heading = f"{prefix}{lead}"
+    if len(heading) > TWEET_TITLE_LIMIT:
+        return fallback
+    body = "\n\n".join(part for part in (rest, card_text) if part).strip()
+    return heading, body
+
+
+def _continuation(clipped_title: str, tweet_payload: str) -> tuple[str, str] | None:
+    """Continue a clipped heading in the body instead of repeating it.
+
+    For a long tweet with no short first line or sentence, the heading ends in
+    an ellipsis and the body picks up from the next word.
+    """
+    if not clipped_title.endswith("…"):
+        return None
+    heading_words = _retweet_payload(clipped_title.removesuffix("…")).split()
+    words = list(re.finditer(r"\S+", tweet_payload))
+    if not heading_words or len(words) <= len(heading_words):
+        return None
+    if [word.group(0) for word in words[: len(heading_words) - 1]] != heading_words[
+        :-1
+    ]:
+        return None
+    rest = tweet_payload[words[len(heading_words)].start() :].strip()
+    return _retweet_payload(clipped_title), f"…{rest}"
+
+
+def _tweet_links(nitter_link: str) -> tuple[str, str | None]:
+    """Return the card link and, when it moved to x.com, the Nitter link."""
+    public_link = _public_tweet_link(nitter_link)
+    x_link = _x_status_link(public_link)
+    if x_link is None:
+        return public_link, None
+    return x_link, public_link
+
+
 def _fallback_title(title: str, description: str) -> str:
     stripped = title.strip()
     if stripped not in EMPTY_TITLES:
@@ -408,6 +517,14 @@ class TweetsStrategy(ScraperStrategy):
             card_text,
             title_clipped=title_clipped,
         )
+        if title_clipped:
+            title, description = _split_long_tweet(
+                title_source,
+                tweet_text,
+                card_text,
+                fallback=(title, description),
+            )
+        link, nitter_link = _tweet_links(data.link)
         images = _tweet_image_urls(entry, self._rss)
         if not images and data.image_url is not None:
             images = (data.image_url,)
@@ -417,7 +534,9 @@ class TweetsStrategy(ScraperStrategy):
                 data,
                 title=title,
                 description=description,
-                link=_public_tweet_link(data.link),
+                link=link,
+                discussion_url=nitter_link,
+                discussion_label=NITTER_LINK_LABEL if nitter_link else None,
                 image_url=images[0] if images else None,
                 image_urls=images,
             ),

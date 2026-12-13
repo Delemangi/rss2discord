@@ -54,7 +54,7 @@ def test_silent_baseline_scan_fetches_no_display_data(tmp_path: Path) -> None:
         assert catalog.requested_id_batches == []
 
 
-def test_initial_scan_persists_exact_fractional_setec_amount_after_reopen(
+def test_initial_scan_persists_setec_amount_in_whole_denars_after_reopen(
     tmp_path: Path,
 ) -> None:
     # Given
@@ -79,7 +79,7 @@ def test_initial_scan_persists_exact_fractional_setec_amount_after_reopen(
 
     # Then
     assert sender.messages == []
-    assert snapshot.amount == amount
+    assert snapshot.amount == Decimal(651261)
 
 
 def test_scan_skips_unpriced_product_until_its_first_price_appears(

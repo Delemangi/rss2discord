@@ -15,6 +15,7 @@ from rss2discord.providers.tweets.strategy import (
     NitterInstancePreference,
     TweetsStrategy,
     _candidate_urls,
+    _x_status_link,
 )
 from rss2discord.retries import FeedFetchInterruptedError
 
@@ -145,7 +146,7 @@ def test_tweets_can_include_retweets(
     ]
 
 
-def test_tweets_keeps_public_nitter_links(
+def test_tweets_link_to_x_and_keep_the_nitter_link(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # Given
@@ -156,18 +157,96 @@ def test_tweets_keeps_public_nitter_links(
 
     # When / Then
     first = strategy.get_entry_data(filtered[0])
-    assert first.link == "https://nitter.kareem.one/opencode/status/111"
+    assert first.link == "https://x.com/opencode/status/111"
+    assert first.discussion_url == "https://nitter.kareem.one/opencode/status/111"
+    assert first.discussion_label == "Nitter"
     assert first.image_url == "https://pbs.twimg.com/media/x.jpg"
     assert first.image_urls == ("https://pbs.twimg.com/media/x.jpg",)
     assert strategy.get_entry_data(filtered[2]).link == (
-        "https://nitter.kareem.one/opencode/status/666"
+        "https://x.com/opencode/status/666"
     )
     assert strategy.get_entry_data(filtered[3]).link == (
-        "https://nitter.example/other/status/777"
+        "https://x.com/other/status/777"
     )
-    assert strategy.get_entry_data(filtered[4]).link == (
-        "https://nitter.example/i/web/status/888"
-    )
+    web = strategy.get_entry_data(filtered[4])
+    assert web.link == "https://x.com/i/web/status/888"
+    assert web.discussion_url == "https://nitter.example/i/web/status/888"
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "https://nitter.example/opencode",
+        "https://nitter.example/opencode/status/abc",
+        "https://nitter.example/not-a-handle!/status/1",
+        "https://nitter.example/opencode/status/1/photo/1",
+    ],
+)
+def test_tweets_keep_the_nitter_link_when_it_is_no_status(link: str) -> None:
+    # Given
+    entry = feedparser.parse(FEED).entries[0]
+    entry["link"] = link
+
+    # When
+    data = TweetsStrategy().get_entry_data(entry)
+
+    # Then
+    assert data.discussion_url is None
+    assert data.discussion_label is None
+
+
+def test_tweets_head_a_long_tweet_with_its_first_line() -> None:
+    # Given a multi-line tweet too long for one heading
+    entry = feedparser.parse(FEED).entries[0]
+    lines = [
+        "i underestimated how controversial making a programming language would be",
+        "there's still a lot of sensitivity and pride related to this",
+        (
+            "our only goal with it is to have fun. you don't have to use it. "
+            "whatever you're using is better. you are smarter and hotter"
+        ),
+    ]
+    entry["title"] = " ".join(lines)
+    entry["summary"] = "<p>" + "<br><br>".join(lines) + "</p>"
+
+    # When
+    data = TweetsStrategy().get_entry_data(entry)
+
+    # Then the heading is the first line and the body is only what follows
+    assert data.title == lines[0]
+    assert data.description == "\n\n".join(lines[1:])
+
+
+def test_tweets_head_a_long_one_line_tweet_with_its_first_sentence() -> None:
+    # Given
+    entry = feedparser.parse(FEED).entries[0]
+    first = "OpenCode Console now supports keyless auth for every model."
+    rest = "Calling models from CI " + "or anywhere that supports OIDC " * 6
+    entry["title"] = f"{first} {rest.strip()}"
+    entry["summary"] = f"<p>{first} {rest.strip()}</p>"
+
+    # When
+    data = TweetsStrategy().get_entry_data(entry)
+
+    # Then
+    assert data.title == first
+    assert data.description == rest.strip()
+
+
+def test_tweets_keep_the_retweet_prefix_on_a_split_heading() -> None:
+    # Given
+    entry = feedparser.parse(FEED).entries[0]
+    first = "going through a crisis and this pic made me feel better"
+    rest = "ILY twilight " * 20
+    entry["title"] = f"RT by @stelasync: {first} {rest.strip()}"
+    entry["summary"] = f"<p>{first}<br>{rest.strip()}</p>"
+
+    # When
+    data = TweetsStrategy(include_retweets=True).get_entry_data(entry)
+
+    # Then
+    assert data.title == f"RT by @stelasync: {first}"
+    assert data.description == rest.strip()
 
 
 def test_tweets_upgrades_nitter_image_urls(
@@ -284,7 +363,7 @@ def test_tweets_drops_description_that_repeats_the_title(
     assert data.description == ""
 
 
-def test_tweets_clips_long_title_and_keeps_full_text(
+def test_tweets_clips_long_title_and_continues_it_in_the_body(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # Given
@@ -308,7 +387,8 @@ def test_tweets_clips_long_title_and_keeps_full_text(
     data = strategy.get_entry_data(filtered[0])
     assert data.title.endswith("…")
     assert len(data.title) <= TWEET_TITLE_LIMIT
-    assert data.description == long_text
+    shown = len(data.title.removesuffix("…").split())
+    assert data.description == "…" + " ".join(["word"] * (40 - shown))
 
 
 def test_tweets_can_include_everything(
@@ -638,7 +718,7 @@ def test_tweets_upgrades_http_links_and_drops_media_fragments(
 
     # Then
     assert strategy.get_entry_data(filtered[0]).link == (
-        "https://nitter.kareem.one/opencode/status/111"
+        "https://x.com/opencode/status/111"
     )
 
 
@@ -662,7 +742,7 @@ def test_tweets_keeps_link_when_id_is_not_numeric(
 
     # Then
     assert strategy.get_entry_data(filtered[0]).link == (
-        "https://nitter.kareem.one/opencode/status/111"
+        "https://x.com/opencode/status/111"
     )
 
 
@@ -913,3 +993,29 @@ def test_instance_preference_caps_retry_after_cooldown() -> None:
 
     # Then
     assert preference.order(candidates) == candidates
+
+
+def test_tweets_continue_a_clipped_heading_in_the_body() -> None:
+    # Given one long line with no sentence break
+    entry = feedparser.parse(FEED).entries[0]
+    words = [f"word{index}" for index in range(60)]
+    text = " ".join(words)
+    entry["title"] = text
+    entry["summary"] = f"<p>{text}</p>"
+
+    # When
+    data = TweetsStrategy().get_entry_data(entry)
+
+    # Then the body picks up where the heading stops, with no repeated words
+    assert data.title.endswith("…")
+    heading_words = data.title.removesuffix("…").split()
+    assert heading_words == words[: len(heading_words)]
+    assert data.description == "…" + " ".join(words[len(heading_words) :])
+
+
+def test_x_status_link_needs_a_status_segment_under_i_web() -> None:
+    assert _x_status_link("https://nitter.test/i/web/foo/123") is None
+    assert (
+        _x_status_link("https://nitter.test/i/web/status/123")
+        == "https://x.com/i/web/status/123"
+    )

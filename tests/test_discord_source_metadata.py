@@ -10,6 +10,7 @@ from tests.discord_components_helpers import (
     build_payload,
     get_metadata_content,
     get_metrics_content,
+    get_text_display_contents,
     make_message,
 )
 
@@ -422,3 +423,136 @@ def test_line_breaks_cannot_escape_the_footer_subtext_block() -> None:
     # Then - the footer stays a single subtext line
     assert metadata == "-# News • safe ## INJECTED HEADING"
     assert "\n" not in metadata
+
+
+def test_components_v2_payload_labels_the_discussion_link_when_asked() -> None:
+    # Given - a tweet that links to x.com and keeps its Nitter page
+    message = make_message(
+        entry=EntryData(
+            title="Tweet",
+            link="https://x.com/opencode/status/111",
+            description="",
+            author="",
+            timestamp=None,
+            discussion_url="https://nitter.example/opencode/status/111",
+            discussion_label="Nitter",
+        ),
+    )
+
+    # When
+    metadata = get_metadata_content(message)
+
+    # Then
+    assert "[Nitter](https://nitter.example/opencode/status/111)" in metadata
+    assert "Discussion" not in metadata
+
+
+@pytest.mark.parametrize("fragment", ["#respond", "#comments"])
+def test_components_v2_payload_omits_a_discussion_link_to_the_same_page(
+    fragment: str,
+) -> None:
+    # Given - WordPress points its comments link at the article itself
+    message = make_message(
+        entry=EntryData(
+            title="Entry",
+            link="https://example.test/entry/",
+            description="",
+            author="",
+            timestamp=None,
+            discussion_url=f"https://example.test/entry/{fragment}",
+        ),
+    )
+
+    # When
+    metadata = get_metadata_content(message)
+
+    # Then
+    assert "Discussion" not in metadata
+
+
+def test_components_v2_payload_collapses_spaces_in_the_heading() -> None:
+    # Given - Neptun names some products with a leading space
+    message = make_message(
+        entry=EntryData(
+            title=" MB ASUS Prime  H610M-K",
+            link="https://example.test/entry",
+            description="",
+            author="",
+            timestamp=None,
+            price_direction=PriceDirection.INCREASE,
+        ),
+    )
+
+    # When
+    contents = get_text_display_contents(message)
+
+    # Then
+    assert contents[0].startswith("## [Price rise: MB ASUS Prime H610M-K](")
+
+
+def test_components_v2_payload_omits_the_listing_time_on_a_restock() -> None:
+    # Given - a restock carrying the product's original listing time
+    message = make_message(
+        entry=EntryData(
+            title="Product",
+            link="https://example.test/product",
+            description="",
+            author="",
+            timestamp="2026-02-05T10:46:17+00:00",
+            restocked=True,
+        ),
+    )
+
+    # When
+    metadata = get_metadata_content(message)
+
+    # Then
+    assert "<t:" not in metadata
+
+
+@pytest.mark.parametrize(
+    ("title", "description", "expected"),
+    [
+        (
+            "GAMING PC – Ryzen 7 5700X3D / RTX 3060 Ti 8GB",
+            "🔥 GAMING PC – Ryzen 7 5700X3D / RTX 3060 Ti 8GB 🔥 💰 Цена: 51.999",
+            "🔥 💰 Цена: 51.999",
+        ),
+        ("Alpine 3.25.0 released", "Alpine 3.25.0 released", ""),
+        (
+            "Се продава Apple Watch Series 3",
+            "Се продава Apple Watch Series 3: водоотпорен до 50m",
+            "водоотпорен до 50m",
+        ),
+        ("v1.2", "v1.2 fixes a crash", "v1.2 fixes a crash"),
+        (
+            "Samsung Galaxy A12 phone",
+            "Samsung Galaxy A12 is in good condition",
+            "Samsung Galaxy A12 is in good condition",
+        ),
+    ],
+)
+def test_components_v2_payload_drops_a_title_repeated_in_the_description(
+    title: str,
+    description: str,
+    expected: str,
+) -> None:
+    # Given
+    message = make_message(
+        entry=EntryData(
+            title=title,
+            link="https://example.test/entry",
+            description=description,
+            author="",
+            timestamp=None,
+        ),
+    )
+
+    # When
+    contents = get_text_display_contents(message)
+
+    # Then
+    if expected:
+        assert expected in contents
+    else:
+        assert len(contents) == 2  # heading and footer only

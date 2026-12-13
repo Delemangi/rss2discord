@@ -342,7 +342,11 @@ def test_hackernews_adapter_requests_are_bounded_per_feed(tmp_path: Path) -> Non
         webhook="https://discord.test/news",
         adapter="hackernews",
     )
-    entries = [make_entry(f"entry-{index}") for index in range(7)]
+    entries = [make_entry(f"entry-{index}") for index in range(32)]
+    entries[-1] = FakeEntry(
+        id=entries[-1].id,
+        data=replace(entries[-1].data, description="Comments"),
+    )
     sender = FakeSender([True] * len(entries))
     strategy = FakeStrategy(entries)
     adapter = FakeAdapter()
@@ -353,9 +357,11 @@ def test_hackernews_adapter_requests_are_bounded_per_feed(tmp_path: Path) -> Non
         app._adapters["hackernews"] = adapter
         app.process_feed(feed)
 
-    # Then
-    assert len(adapter.entries) == 5
+    # Then every front-page story is enriched, and one past the cap loses
+    # the bare "Comments" placeholder instead of showing it as its summary
+    assert len(adapter.entries) == 30
     assert len(sender.messages) == len(entries)
+    assert sender.messages[-1].entry.description == ""
 
 
 def _scored_entry(entry_id: str, score: int) -> FakeEntry:
@@ -430,6 +436,36 @@ def test_filtered_hackernews_feed_enriches_every_candidate(tmp_path: Path) -> No
     # Then
     assert len(adapter.entries) == len(entries)
     assert len(sender.messages) == len(entries)
+
+
+def test_failed_hacker_news_enrichment_drops_the_comments_placeholder(
+    tmp_path: Path,
+) -> None:
+    # Given
+    class FailingAdapter:
+        def adapt(self, entry: Any, data: EntryData) -> EntryData:  # noqa: ANN401
+            del entry, data
+            raise AdapterError("adapter failed")
+
+    feed = FeedConfig(
+        id="hn",
+        name="HN",
+        url="https://news.ycombinator.com/rss",
+        webhook="https://discord.test/hn",
+        adapter="hackernews",
+    )
+    entry = make_entry("story")
+    entry = replace(entry, data=replace(entry.data, description="Comments"))
+    sender = FakeSender([True])
+
+    # When
+    with DeliveryStore(tmp_path / "state.db") as store:
+        app = make_app(store, sender, FakeStrategy([entry]), (feed,))
+        app._adapters["hackernews"] = FailingAdapter()
+        app.process_feed(feed)
+
+    # Then
+    assert [message.entry.description for message in sender.messages] == [""]
 
 
 def test_adapter_failure_falls_back_per_entry(tmp_path: Path) -> None:

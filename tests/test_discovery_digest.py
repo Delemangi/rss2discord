@@ -312,16 +312,16 @@ def test_missing_and_too_old_timestamps_are_still_skipped(tmp_path: Path) -> Non
 def test_enrichment_limit_is_preserved_for_small_batches(tmp_path: Path) -> None:
     feed = make_feed("feed").model_copy(update={"adapter": "hackernews"})
     adapter = FakeAdapter()
-    sender = FakeSender([True] * 6)
+    sender = FakeSender([True] * 31)
     with DeliveryStore(tmp_path / "state.db") as store:
-        app = make_app(store, sender, FakeStrategy(_entries(6)), (feed,))
+        app = make_app(store, sender, FakeStrategy(_entries(31)), (feed,))
         app._adapters["hackernews"] = adapter
         app.process_feed(feed)
-        assert len(adapter.entries) == 5
-        assert [message.entry.author for message in sender.messages[:5]] == [
+        assert len(adapter.entries) == 30
+        assert [message.entry.author for message in sender.messages[:30]] == [
             "Adapted Author",
-        ] * 5
-        assert sender.messages[5].entry.author == "Author"
+        ] * 30
+        assert sender.messages[30].entry.author == "Author"
 
 
 def test_mark_delivered_many_is_idempotent(tmp_path: Path) -> None:

@@ -45,6 +45,8 @@ CONTAINER_COMPONENT: Final = 17
 # Discord counts every Text Display in the message against one shared budget.
 MAX_TEXT_DISPLAY_CHARACTERS: Final = 4000
 MAX_THUMBNAIL_DESCRIPTION_CHARACTERS: Final = 1024
+# A shorter title, such as "v1" or "Sale", may open a description by chance.
+MIN_REPEATED_TITLE_CHARACTERS: Final = 12
 
 # Per-block ceilings. They sum to well under the shared budget so the
 # description always keeps a usable share no matter how hostile an entry is.
@@ -145,7 +147,9 @@ def build_components_v2_payload(
         )
     )
     description = _truncate_description(
-        presentation.description if presentation is not None else entry.description,
+        presentation.description
+        if presentation is not None
+        else _without_leading_title(entry.description, entry.title),
         max(
             0,
             _description_budget(heading, metrics, footer)
@@ -332,6 +336,35 @@ def _build_media_gallery(
     return {"items": items, "type": MEDIA_GALLERY_COMPONENT}
 
 
+def _without_leading_title(description: str, title: str) -> str:
+    """Drop a copy of the title that opens the description.
+
+    Classified ads often start their text with the ad's own title, sometimes
+    behind an emoji, which the card's heading already shows.
+    """
+    title_words = [_comparable_word(word) for word in title.split()]
+    if len(" ".join(title_words)) < MIN_REPEATED_TITLE_CHARACTERS:
+        return description
+    tokens = list(re.finditer(r"\S+", description))
+    start = 0
+    while start < len(tokens) and not any(
+        character.isalnum() for character in tokens[start].group(0)
+    ):
+        start += 1
+    candidate = tokens[start : start + len(title_words)]
+    if (
+        len(candidate) < len(title_words)
+        or [_comparable_word(token.group(0)) for token in candidate] != title_words
+    ):
+        return description
+    rest = description[candidate[-1].end() :]
+    return rest.lstrip(" \t\n\r-–—:·|•").lstrip()
+
+
+def _comparable_word(word: str) -> str:
+    return word.casefold().strip(".,;:!?\"'“”„«»()[]")
+
+
 def _description_budget(heading: str, metrics: str | None, footer: str) -> int:
     used = len(heading) + len(footer)
     if metrics is not None:
@@ -346,7 +379,9 @@ def _build_heading(title: str, safe_link: str | None) -> str:
     # A heading occupies a single line, so a break in the title would let feed
     # text close it and forge further lines - including a counterfeit of the
     # grey provenance footer - inside the container.
-    title = LINE_BREAK.sub(" ", title).strip() or UNTITLED_ENTRY
+    # Runs of spaces, such as Neptun's leading space after "Price drop: ",
+    # collapse to one.
+    title = " ".join(LINE_BREAK.sub(" ", title).split()) or UNTITLED_ENTRY
     # Bound the visible title on its own. A URL costs budget but no width, so
     # measuring the whole linked construct would strip the link off entries
     # whose address merely carries a long query string.
@@ -957,9 +992,24 @@ def _footer_attribution(
     safe_discussion_url = (
         _safe_markdown_url(entry.discussion_url) if entry.discussion_url else None
     )
-    if safe_discussion_url is not None and safe_discussion_url != safe_primary_link:
-        parts.append(f"[Discussion]({safe_discussion_url})")
+    if safe_discussion_url is not None and not _same_page(
+        safe_discussion_url,
+        safe_primary_link,
+    ):
+        label = _escape_markdown_link_text(entry.discussion_label or "Discussion")
+        parts.append(f"[{label}]({safe_discussion_url})")
     return parts
+
+
+def _same_page(url: str, other: str | None) -> bool:
+    """Report whether two links open the same page, ignoring any fragment.
+
+    WordPress feeds point their comments link at the article's ``#respond``
+    anchor, which is no discussion worth a second link.
+    """
+    if other is None:
+        return False
+    return url.partition("#")[0] == other.partition("#")[0]
 
 
 def _footer_categories(entry: EntryData, known: set[str]) -> list[str]:
@@ -977,8 +1027,12 @@ def _footer_categories(entry: EntryData, known: set[str]) -> list[str]:
 
 
 def _footer_timestamp(entry: EntryData) -> str | None:
-    """Return the display timestamp, omitted for price-direction cards."""
-    if entry.timestamp is None or entry.price_direction is not None:
+    """Return the display timestamp, omitted for price and restock cards.
+
+    Their timestamp is when the product was first listed, which reads as the
+    age of the alert ("10 months ago") on a restock that just happened.
+    """
+    if entry.timestamp is None or entry.price_direction is not None or entry.restocked:
         return None
     return _truncate_rendered_text(
         _format_timestamp(entry.timestamp),
@@ -1119,7 +1173,9 @@ def _escape_metadata_text(text: str) -> str:
 
 
 def _thumbnail_description(title: str) -> str:
-    title = LINE_BREAK.sub(" ", title).strip() or UNTITLED_ENTRY
+    # Runs of spaces, such as Neptun's leading space after "Price drop: ",
+    # collapse to one.
+    title = " ".join(LINE_BREAK.sub(" ", title).split()) or UNTITLED_ENTRY
     return _truncate_rendered_text(
         title,
         MAX_THUMBNAIL_DESCRIPTION_CHARACTERS,

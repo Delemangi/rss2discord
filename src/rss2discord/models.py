@@ -80,6 +80,8 @@ class EntryData:
     # Marks a stock alert instead of a price move, so renderers do not title
     # the card as a change and digests can count it separately.
     restocked: bool = False
+    # Footer label for discussion_url; None keeps the "Discussion" default.
+    discussion_label: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

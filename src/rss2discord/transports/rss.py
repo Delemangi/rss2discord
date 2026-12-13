@@ -13,6 +13,7 @@ from rss2discord.models import EntryData, EntryId
 from rss2discord.retries import parse_retry_after
 from rss2discord.transports.base import FeedFetchError, ScraperStrategy
 from rss2discord.transports.bounded_http import read_bounded_content
+from rss2discord.transports.rss_text import display_author, tidy_description
 from rss2discord.transports.rss_timestamp import get_rss_timestamp
 from rss2discord.url_normalization import (
     normalize_http_url,
@@ -25,6 +26,14 @@ RSS_STREAM_CHUNK_BYTES: Final = 65_536
 MAX_RSS_CATEGORIES: Final = 3
 MAX_RSS_CATEGORY_LENGTH: Final = 64
 MAX_RSS_INLINE_IMAGE_CANDIDATES: Final = 10
+WORDPRESS_UPLOADS: Final = "/wp-content/uploads/"
+WORDPRESS_CROP: Final = re.compile(
+    r"-(?P<width>\d{2,4})x\d{2,4}(?P<extension>\.(?:jpe?g|png|webp|gif))$",
+    re.IGNORECASE,
+)
+MAX_WORDPRESS_CROP_WIDTH: Final = 280
+# Widest srcset image worth sending; cards show thumbnails, not full photos.
+MAX_INLINE_IMAGE_WIDTH: Final = 1200
 INLINE_IMAGE_TAG: Final = re.compile(r"<img\b[^>]{0,4096}>", re.IGNORECASE)
 INLINE_IMAGE_ATTRIBUTE: Final = re.compile(
     r"""(?:^|\s)(?P<name>src|data-src|srcset|width|height|style)\s*=\s*(?:"(?P<double>[^"]*)"|'(?P<single>[^']*)'|(?P<bare>[^\s"'=<>`]+))""",
@@ -36,7 +45,28 @@ PLACEHOLDER_IMAGE_HINTS: Final = (
     "pixel.gif",
     "1x1.",
     "transparent.gif",
+    # GitLab's and shops' stand-ins for a missing avatar or product photo.
+    "/no_avatar",
+    "/no_image",
+    "/no-image",
 )
+
+
+def _wordpress_original(url: str) -> str:
+    """Swap a tiny WordPress crop for the original upload it was cut from.
+
+    Feeds such as Meta.mk embed a 270-pixel crop that is often missing on the
+    server, which Discord shows as an empty box, while WordPress always keeps
+    the original. Larger crops are left alone.
+    """
+    parsed = urlsplit(url)
+    if WORDPRESS_UPLOADS not in parsed.path:
+        return url
+    match = WORDPRESS_CROP.search(parsed.path)
+    if match is None or int(match.group("width")) > MAX_WORDPRESS_CROP_WIDTH:
+        return url
+    original = parsed.path[: match.start()] + match.group("extension")
+    return urlunsplit(parsed._replace(path=original))
 
 
 def _is_github_release_atom_url(url: str) -> bool:
@@ -138,7 +168,7 @@ class RSSStrategy(ScraperStrategy):
         """Extract data from an RSS entry."""
         title = unescape(str(entry.get("title", "No Title")))
         link = normalize_http_url(str(entry.get("link", ""))) or ""
-        author = str(entry.get("author", ""))
+        author = display_author(str(entry.get("author", "")))
 
         raw_description = entry.get("summary", entry.get("description", ""))
         description = "" if raw_description is None else str(raw_description)
@@ -150,6 +180,7 @@ class RSSStrategy(ScraperStrategy):
             description = structured_content or ""
         raw_html = description
         description = self._clean_rss_description(description)
+        description = tidy_description(title, description)
         description = self._truncate(description)
 
         raw_discussion_url = self._optional_string(
@@ -179,6 +210,8 @@ class RSSStrategy(ScraperStrategy):
                 image_filter=self._declares_image_mime,
             )
         )
+        if image_url is not None and self._is_placeholder_image_url(image_url):
+            image_url = None
         if image_url is None:
             image_url = self._inline_image_url(raw_html)
         if image_url is None and structured_content and structured_content != raw_html:
@@ -282,20 +315,47 @@ class RSSStrategy(ScraperStrategy):
         *,
         upgrade_http: bool,
     ) -> str | None:
-        """Return the first safe URL declared by one inline image tag."""
-        for name in ("src", "data-src", "srcset"):
-            raw_url = attributes.get(name)
+        """Return the best safe URL declared by one inline image tag.
+
+        A sized ``srcset`` candidate wins over ``src``: WordPress sites such as
+        Meta.mk put a small crop in ``src`` that is often missing on the server,
+        while the ``srcset`` sizes exist and are sharper.
+        """
+        srcset = attributes.get("srcset")
+        candidates = (
+            cls._preferred_srcset_url(srcset) if srcset is not None else None,
+            attributes.get("src"),
+            attributes.get("data-src"),
+            # An unsized srcset, such as "a.jpg 1x, b.jpg 2x", is a last resort.
+            srcset.split(",", 1)[0].strip().split(" ", 1)[0] if srcset else None,
+        )
+        for raw_url in candidates:
             if raw_url is None:
                 continue
-            if name == "srcset":
-                raw_url = raw_url.split(",", 1)[0].strip().split(" ", 1)[0]
             normalized = normalize_remote_media_url(unescape(raw_url))
             if normalized is None and upgrade_http:
                 normalized = cls._upgrade_http_media_url(raw_url)
             if normalized is None or cls._is_placeholder_image_url(normalized):
                 continue
-            return normalized
+            return _wordpress_original(normalized)
         return None
+
+    @staticmethod
+    def _preferred_srcset_url(srcset: str) -> str | None:
+        """Pick the widest candidate up to a card's useful size, else the first.
+
+        Returns ``None`` when no candidate declares a width, so ``src`` decides.
+        """
+        sized: list[tuple[int, str]] = []
+        for candidate in srcset.split(","):
+            url, _, descriptor = candidate.strip().partition(" ")
+            descriptor = descriptor.strip()
+            if url and descriptor.endswith("w") and descriptor[:-1].isdigit():
+                sized.append((int(descriptor[:-1]), url))
+        if not sized:
+            return None
+        fitting = [item for item in sized if item[0] <= MAX_INLINE_IMAGE_WIDTH]
+        return max(fitting)[1] if fitting else min(sized)[1]
 
     @classmethod
     def _inline_image_url(cls, html: str) -> str | None:

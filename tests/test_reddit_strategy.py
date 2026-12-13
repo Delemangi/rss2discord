@@ -681,3 +681,27 @@ def test_archive_strategies_read_one_page() -> None:
         strategy = strategies[name]
         assert isinstance(strategy, RedditStrategy)
         assert strategy._max_pages == 1
+
+
+@pytest.mark.parametrize(
+    ("domain", "shown"),
+    [
+        ("i.redd.it", False),
+        ("v.redd.it", False),
+        ("reddit.com", False),
+        ("self.mkd", False),
+        ("investicii.mk", True),
+    ],
+)
+def test_reddit_names_only_outside_domains(domain: str, *, shown: bool) -> None:
+    # Given
+    post = make_post("t3_domain", domain=domain, is_self=False)
+
+    # When
+    metrics = {
+        metric.label: metric.value
+        for metric in RedditStrategy().get_entry_data(post).source_metrics
+    }
+
+    # Then
+    assert ("Domain" in metrics) is shown

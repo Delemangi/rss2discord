@@ -34,6 +34,8 @@ from rss2discord.price_notifications import (
 )
 
 STATE_JOURNAL_SIZE_LIMIT_BYTES: Final = 64 * 1024 * 1024
+# Free space worth a full VACUUM; less is reused by later inserts anyway.
+STATE_VACUUM_MIN_FREE_FRACTION: Final = 0.2
 
 
 def _is_transient_lock(error: sqlite3.OperationalError) -> bool:
@@ -420,9 +422,26 @@ class DeliveryStore:
             availability_history=max(0, availability + evicted_availability),
         )
 
-    def vacuum(self) -> None:
-        """Reclaim free pages after pruning; call before other writers start."""
+    def vacuum(self) -> bool:
+        """Reclaim free pages after pruning; call before other writers start.
+
+        VACUUM rewrites every page, and in WAL mode every rewritten page also
+        lands in the WAL, so a full pass after pruning one row wrote a WAL as
+        big as the database on each restart. Run it only when at least
+        ``STATE_VACUUM_MIN_FREE_FRACTION`` of the file is free, and truncate
+        the WAL afterwards. Returns whether it ran.
+        """
+        page_count = self._pragma_int("page_count")
+        free_pages = self._pragma_int("freelist_count")
+        if page_count <= 0 or free_pages / page_count < STATE_VACUUM_MIN_FREE_FRACTION:
+            return False
         self._connection.execute("VACUUM")
+        self._connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        return True
+
+    def _pragma_int(self, name: str) -> int:
+        row = self._connection.execute(f"PRAGMA {name}").fetchone()
+        return int(row[0]) if row is not None else 0
 
     # SQLite schema and migrations ---------------------------------------
 

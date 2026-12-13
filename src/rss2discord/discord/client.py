@@ -7,7 +7,7 @@ from typing import Final, Protocol
 import requests
 
 from rss2discord.discord.image_retries import ImageDownloadInterruptedError
-from rss2discord.discord.image_urls import IMAGE_SOURCE_BY_STRATEGY
+from rss2discord.discord.image_urls import image_source_for
 from rss2discord.discord.images import ImageDownloader, ProductImageDownloader
 from rss2discord.discord.message import (
     PreparedDelivery,
@@ -230,7 +230,7 @@ class DiscordWebhookClient:
         message: WebhookMessage,
         sleep: SleepCallback,
     ) -> PreparedDelivery:
-        image_source = IMAGE_SOURCE_BY_STRATEGY.get(message.feed.strategy)
+        image_source = image_source_for(message.feed.strategy, message.feed.url)
         image_downloader = self._anhoch_image_downloader
         if image_source != "anhoch" or image_downloader is None:
             image_downloader = ProductImageDownloader(

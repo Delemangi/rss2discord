@@ -19,6 +19,11 @@ from rss2discord.url_normalization import normalize_remote_media_url
 
 THUMBNAIL_SENTINELS: Final = frozenset({"self", "default", "nsfw", "spoiler"})
 DELETED_SENTINEL: Final = "[deleted]"
+# Reddit's own hosts: an image, a video or a crosspost, never an outside site
+# worth naming above the post.
+REDDIT_DOMAINS: Final = frozenset(
+    {"i.redd.it", "v.redd.it", "preview.redd.it", "reddit.com", "www.reddit.com"},
+)
 REMOVED_TITLE_SENTINELS: Final = frozenset(
     {"[removedbymoderator]", "[removedbyreddit]", DELETED_SENTINEL},
 )
@@ -201,8 +206,9 @@ def _metrics(
         metrics.append(SourceMetric("Score", str(post.score)))
     if include_engagement and post.num_comments is not None:
         metrics.append(SourceMetric("Comments", str(post.num_comments)))
-    if post.domain and not post.domain.casefold().startswith("self."):
-        metrics.append(SourceMetric("Domain", post.domain))
+    domain = (post.domain or "").casefold()
+    if domain and not domain.startswith("self.") and domain not in REDDIT_DOMAINS:
+        metrics.append(SourceMetric("Domain", post.domain or domain))
     return tuple(metrics)
 
 
