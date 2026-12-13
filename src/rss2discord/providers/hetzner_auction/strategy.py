@@ -61,9 +61,9 @@ class HetznerAuctionStrategy(ScraperStrategy):
             link=f"https://www.hetzner.com/sb/?freetext={entry.id}",
             description="",
             author="Hetzner",
-            # The auction lists no listing date; the message time already says
-            # when the server was seen.
-            timestamp=None,
+            # The auction lists no listing date. The scan time stands in for
+            # it: the age filter skips entries without any timestamp.
+            timestamp=datetime.now(UTC).isoformat(),
             source_metrics=tuple(metrics),
         )
 

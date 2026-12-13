@@ -206,7 +206,8 @@ def test_strategy_builds_card_fields() -> None:
     assert data.author == "Hetzner"
     assert "64 GB ECC" in data.title
     # The title already says CPU, RAM and price; the card adds the rest once.
-    assert data.timestamp is None
+    # The age filter drops entries without a timestamp.
+    assert data.timestamp is not None
     assert data.description == ""
     assert data.categories == ()
     assert [metric.label for metric in data.source_metrics] == [
