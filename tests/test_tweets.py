@@ -362,7 +362,7 @@ def test_tweets_drops_description_that_repeats_the_title(
     assert data.description == ""
 
 
-def test_tweets_clips_long_title_and_keeps_full_text(
+def test_tweets_clips_long_title_and_continues_it_in_the_body(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # Given
@@ -386,7 +386,8 @@ def test_tweets_clips_long_title_and_keeps_full_text(
     data = strategy.get_entry_data(filtered[0])
     assert data.title.endswith("…")
     assert len(data.title) <= TWEET_TITLE_LIMIT
-    assert data.description == long_text
+    shown = len(data.title.removesuffix("…").split())
+    assert data.description == "…" + " ".join(["word"] * (40 - shown))
 
 
 def test_tweets_can_include_everything(
@@ -991,3 +992,21 @@ def test_instance_preference_caps_retry_after_cooldown() -> None:
 
     # Then
     assert preference.order(candidates) == candidates
+
+
+def test_tweets_continue_a_clipped_heading_in_the_body() -> None:
+    # Given one long line with no sentence break
+    entry = feedparser.parse(FEED).entries[0]
+    words = [f"word{index}" for index in range(60)]
+    text = " ".join(words)
+    entry["title"] = text
+    entry["summary"] = f"<p>{text}</p>"
+
+    # When
+    data = TweetsStrategy().get_entry_data(entry)
+
+    # Then the body picks up where the heading stops, with no repeated words
+    assert data.title.endswith("…")
+    heading_words = data.title.removesuffix("…").split()
+    assert heading_words == words[: len(heading_words)]
+    assert data.description == "…" + " ".join(words[len(heading_words) :])

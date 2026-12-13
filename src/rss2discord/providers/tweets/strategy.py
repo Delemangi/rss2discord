@@ -394,7 +394,7 @@ def _split_long_tweet(
     tweet_payload = _retweet_payload(tweet_text)
     if not tweet_payload or _normalized(title_payload) != _normalized(tweet_payload):
         return fallback
-    split = _lead_and_rest(tweet_payload)
+    split = _lead_and_rest(tweet_payload) or _continuation(fallback[0], tweet_payload)
     if split is None:
         return fallback
     lead, rest = split
@@ -404,6 +404,26 @@ def _split_long_tweet(
         return fallback
     body = "\n\n".join(part for part in (rest, card_text) if part).strip()
     return heading, body
+
+
+def _continuation(clipped_title: str, tweet_payload: str) -> tuple[str, str] | None:
+    """Continue a clipped heading in the body instead of repeating it.
+
+    For a long tweet with no short first line or sentence, the heading ends in
+    an ellipsis and the body picks up from the next word.
+    """
+    if not clipped_title.endswith("…"):
+        return None
+    heading_words = _retweet_payload(clipped_title.removesuffix("…")).split()
+    words = list(re.finditer(r"\S+", tweet_payload))
+    if not heading_words or len(words) <= len(heading_words):
+        return None
+    if [word.group(0) for word in words[: len(heading_words) - 1]] != heading_words[
+        :-1
+    ]:
+        return None
+    rest = tweet_payload[words[len(heading_words)].start() :].strip()
+    return _retweet_payload(clipped_title), f"…{rest}"
 
 
 def _tweet_links(nitter_link: str) -> tuple[str, str | None]:
