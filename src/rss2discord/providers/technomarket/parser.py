@@ -30,6 +30,7 @@ __all__ = [
     "parse_product_card",
 ]
 
+TECHNOMARKET_PLACEHOLDER_IMAGE: Final = "no_image."
 _HTML_PARSER: Final = "html.parser"
 _PRICE_RE: Final = re.compile(
     r"(?<!\d)(?:\d{1,3}(?:[.\s,]\d{3})+|\d+)(?:[.,]\d{1,2})?(?!\d)",
@@ -131,6 +132,9 @@ def _safe_image_url(value: str | None) -> str | None:
     except ValueError:
         return None
     if parsed.scheme != "https" or parsed.username or parsed.password or port:
+        return None
+    if parsed.path.rsplit("/", 1)[-1].startswith(TECHNOMARKET_PLACEHOLDER_IMAGE):
+        # The stand-in for a product without a photo is no product image.
         return None
     return urlunsplit(("https", parsed.hostname or "", parsed.path, parsed.query, ""))
 
@@ -235,7 +239,9 @@ def _manufacturer(card: Tag) -> str | None:
     if manufacturer is not None:
         return manufacturer
     for node in card.select(".product-price > div, .product-price div"):
-        if "Производител" in _text(node):
+        # The outer price column also contains the label, but its first
+        # <strong> is the regular price, so only the innermost row counts.
+        if node.select_one("div") is None and "Производител" in _text(node):
             manufacturer = _text(node.select_one("strong")) or None
             if manufacturer:
                 return manufacturer
