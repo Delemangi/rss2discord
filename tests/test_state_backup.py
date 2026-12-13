@@ -58,8 +58,13 @@ def test_backup_copies_the_live_database_while_the_writer_is_open(
 
     # Then
     assert target == backup_directory(database) / "state-20261213T010203Z.db"
-    assert _delivered_rows(target) == [("feed", "entry")]
     assert not list(backup_directory(database).glob("*.partial"))
+    assert sorted(path.name for path in backup_directory(database).iterdir()) == [
+        target.name,
+    ]
+    with closing(sqlite3.connect(target)) as connection:
+        assert connection.execute("PRAGMA journal_mode").fetchone() == ("delete",)
+    assert _delivered_rows(target) == [("feed", "entry")]
 
 
 def test_backup_keeps_only_the_newest_backups_and_ignores_other_files(
@@ -72,6 +77,9 @@ def test_backup_keeps_only_the_newest_backups_and_ignores_other_files(
     directory.mkdir()
     unrelated = directory / "manual-copy.db"
     unrelated.write_bytes(b"keep me")
+    stale_sidecar = directory / "state-20261213T000000Z.db-wal"
+    (directory / "state-20261213T000000Z.db").write_bytes(b"")
+    stale_sidecar.write_bytes(b"")
     clock = StepClock()
 
     # When
