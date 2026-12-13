@@ -162,6 +162,13 @@ def seed_snapshot(
         )
 
 
+def assert_outage_about(outage_seconds: int | None, expected: int) -> None:
+    """Outages run to the real clock at delivery, which moves on from NOW."""
+    assert outage_seconds is not None
+    elapsed = int(time.time()) - NOW
+    assert expected - 60 <= outage_seconds <= expected + elapsed + 60
+
+
 def dependencies(
     store: DeliveryStore,
     sender: RecordingSender,
@@ -293,8 +300,7 @@ def test_pending_outbox_restock_card_receives_stock_context(
         assert len(sender.messages) == 1
         rendered = sender.messages[0].entry
         assert rendered.restocked is True
-        assert rendered.restock_outage_seconds is not None
-        assert abs(rendered.restock_outage_seconds - 2 * DAY) <= 60
+        assert_outage_about(rendered.restock_outage_seconds, 2 * DAY)
         assert rendered.restock_count_90d == 1
 
 
@@ -392,8 +398,7 @@ def test_equal_price_restock_receives_history_context(tmp_path: Path) -> None:
         assert rendered.price_period_high == "250 MKD"
         assert rendered.price_period_days == 30
         assert rendered.price_is_period_low is True
-        assert rendered.restock_outage_seconds is not None
-        assert abs(rendered.restock_outage_seconds - 2 * DAY) <= 60
+        assert_outage_about(rendered.restock_outage_seconds, 2 * DAY)
         assert rendered.restock_count_90d == 1
 
 
