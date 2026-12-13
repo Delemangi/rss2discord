@@ -452,3 +452,73 @@ def test_rss_strategy_uses_structured_content_when_summary_is_none() -> None:
 
     # Then
     assert entry_data.description == "Full body"
+
+
+def test_rss_strategy_prefers_a_sized_srcset_image_over_src() -> None:
+    # Given - Meta.mk's src crop is missing on the server; srcset sizes exist
+    strategy = RSSStrategy()
+    entry = feedparser.FeedParserDict(
+        {
+            "summary": (
+                '<img src="https://images.test/photo-270x180.jpg" '
+                'srcset="https://images.test/photo-300x200.jpg.webp 300w, '
+                "https://images.test/photo-1024x683.jpg.webp 1024w, "
+                "https://images.test/photo-1536x1024.jpg 1536w, "
+                'https://images.test/photo.jpg.webp 1920w">'
+            ),
+        },
+    )
+
+    # When
+    image_url = strategy.get_entry_data(entry).image_url
+
+    # Then
+    assert image_url == "https://images.test/photo-1024x683.jpg.webp"
+
+
+def test_rss_strategy_takes_the_smallest_srcset_image_when_all_are_large() -> None:
+    # Given
+    strategy = RSSStrategy()
+    entry = feedparser.FeedParserDict(
+        {
+            "summary": (
+                '<img srcset="https://images.test/b.jpg 2400w, '
+                'https://images.test/a.jpg 1600w">'
+            ),
+        },
+    )
+
+    # When / Then
+    assert strategy.get_entry_data(entry).image_url == "https://images.test/a.jpg"
+
+
+@pytest.mark.parametrize(
+    ("src", "expected"),
+    [
+        (
+            "https://meta.mk/wp-content/uploads/2024/10/kina-1-270x180.jpg",
+            "https://meta.mk/wp-content/uploads/2024/10/kina-1.jpg",
+        ),
+        (
+            "https://meta.mk/wp-content/uploads/2023/07/kanabis-1024x768-1-267x200.jpg",
+            "https://meta.mk/wp-content/uploads/2023/07/kanabis-1024x768-1.jpg",
+        ),
+        (
+            "https://example.test/wp-content/uploads/2026/11/photo-768x512.jpg",
+            "https://example.test/wp-content/uploads/2026/11/photo-768x512.jpg",
+        ),
+        (
+            "https://example.test/images/photo-270x180.jpg",
+            "https://example.test/images/photo-270x180.jpg",
+        ),
+    ],
+)
+def test_rss_strategy_swaps_a_tiny_wordpress_crop_for_the_original(
+    src: str,
+    expected: str,
+) -> None:
+    # Given
+    entry = feedparser.FeedParserDict({"summary": f'<img src="{src}">'})
+
+    # When / Then
+    assert RSSStrategy().get_entry_data(entry).image_url == expected
