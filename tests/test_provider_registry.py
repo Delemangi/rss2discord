@@ -34,6 +34,7 @@ from rss2discord.providers.hetzner_auction.strategy import HetznerAuctionStrateg
 from rss2discord.providers.hetzner_cloud.prices import HetznerCloudPriceMonitor
 from rss2discord.providers.hivetec.strategy import HivetecStrategy
 from rss2discord.providers.itmk_oglasnik.strategy import ITMkOglasnikStrategy
+from rss2discord.providers.meteoalarm.strategy import MeteoAlarmStrategy
 from rss2discord.providers.neksio.strategy import NeksioStrategy
 from rss2discord.providers.neptun.prices import NeptunPriceMonitor
 from rss2discord.providers.neptun.strategy import NeptunStrategy
@@ -88,6 +89,7 @@ EXPECTED_DISCOVERY_TYPES: dict[str, type[object]] = {
     "hetzner_auction": HetznerAuctionStrategy,
     "hivetec": HivetecStrategy,
     "itmk_oglasnik": ITMkOglasnikStrategy,
+    "meteoalarm": MeteoAlarmStrategy,
     "neksio": NeksioStrategy,
     "neptun": NeptunStrategy,
     "openrouter_models": OpenRouterModelsStrategy,

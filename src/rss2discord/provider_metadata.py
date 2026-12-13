@@ -35,6 +35,7 @@ STRATEGY_METADATA: Final[Mapping[str, StrategyMetadata]] = MappingProxyType(
         ),
         "hivetec": StrategyMetadata("Hivetec", price=True),
         "itmk_oglasnik": StrategyMetadata("IT.mk Oglasnik"),
+        "meteoalarm": StrategyMetadata("MeteoAlarm"),
         "neksio": StrategyMetadata("Neksio", price=True),
         "neptun": StrategyMetadata("Neptun", price=True, restock=True),
         "openrouter_models": StrategyMetadata("OpenRouter"),
