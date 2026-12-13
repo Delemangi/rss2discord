@@ -493,7 +493,7 @@ def test_technomarket_manufacturer_is_the_brand_not_the_regular_price() -> None:
         _card(
             extra=(
                 '<div class="product-price clearfix"><div class="pull-left">'
-                "<div>Редовна Цена: <strong><span class=\"nm\">10,999</span> "
+                '<div>Редовна Цена: <strong><span class="nm">10,999</span> '
                 '<span class="sign">ден.</span></strong></div>'
                 '<div class="smart-products">SMART цена: <strong>'
                 '<span class="nm">8,999</span> <span class="sign">ден.</span>'
