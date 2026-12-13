@@ -479,8 +479,12 @@ class TweetsStrategy(ScraperStrategy):
             except FeedFetchInterruptedError:
                 raise
             except FeedFetchError as error:
+                # No status code means the instance answered with something
+                # that is not a feed, such as a bot-check page; another
+                # instance may still serve it.
                 if (
                     not error.retryable
+                    and error.status_code is not None
                     and error.status_code not in NITTER_FAILOVER_STATUS_CODES
                 ):
                     raise
