@@ -2,6 +2,7 @@ import logging
 import re
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 from html import unescape
 from typing import Any, Final, Literal
@@ -85,6 +86,13 @@ def fetch_hacker_news_topstories() -> tuple[int, ...] | None:
             return None
         item_ids.append(value)
     return tuple(item_ids)
+
+
+def without_comments_placeholder(data: EntryData) -> EntryData:
+    """Drop the bare "Comments" link text Hacker News puts in every RSS item."""
+    if data.description.strip().casefold() != "comments":
+        return data
+    return replace(data, description="")
 
 
 class HackerNewsAdapter:
