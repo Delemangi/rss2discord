@@ -438,6 +438,36 @@ def test_filtered_hackernews_feed_enriches_every_candidate(tmp_path: Path) -> No
     assert len(sender.messages) == len(entries)
 
 
+def test_failed_hacker_news_enrichment_drops_the_comments_placeholder(
+    tmp_path: Path,
+) -> None:
+    # Given
+    class FailingAdapter:
+        def adapt(self, entry: Any, data: EntryData) -> EntryData:  # noqa: ANN401
+            del entry, data
+            raise AdapterError("adapter failed")
+
+    feed = FeedConfig(
+        id="hn",
+        name="HN",
+        url="https://news.ycombinator.com/rss",
+        webhook="https://discord.test/hn",
+        adapter="hackernews",
+    )
+    entry = make_entry("story")
+    entry = replace(entry, data=replace(entry.data, description="Comments"))
+    sender = FakeSender([True])
+
+    # When
+    with DeliveryStore(tmp_path / "state.db") as store:
+        app = make_app(store, sender, FakeStrategy([entry]), (feed,))
+        app._adapters["hackernews"] = FailingAdapter()
+        app.process_feed(feed)
+
+    # Then
+    assert [message.entry.description for message in sender.messages] == [""]
+
+
 def test_adapter_failure_falls_back_per_entry(tmp_path: Path) -> None:
     # Given
     class FailingAdapter:
