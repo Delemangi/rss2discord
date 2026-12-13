@@ -111,3 +111,12 @@ def test_nested_list_items_keep_their_indentation() -> None:
 )
 def test_display_author_drops_email_addresses(author: str, expected: str) -> None:
     assert display_author(author) == expected
+
+
+def test_tidy_description_keeps_key_value_lines_apart() -> None:
+    text = (
+        "Affected package: nginx 1.27.3 on Debian bookworm and trixie\n"
+        "Fixed version: nginx 1.27.4 released earlier today for everyone"
+    )
+
+    assert tidy_description("Security notice", text) == text

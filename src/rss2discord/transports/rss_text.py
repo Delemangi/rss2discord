@@ -19,7 +19,10 @@ ISO_TIMESTAMP: Final = re.compile(
     r"\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})",
 )
 # Lines starting like these belong to a list, a quote or code; never join them.
-STRUCTURED_LINE: Final = re.compile(r"^(?:[-*+>#|`]|\d{1,3}[.)]\s|\s)")
+# "Key: value" lines are a list without bullets.
+STRUCTURED_LINE: Final = re.compile(
+    r"^(?:[-*+>#|`]|\d{1,3}[.)]\s|\s|[\w][\w .-]{0,30}:\s)",
+)
 # Plain-text sources such as git commits and security notices wrap their lines
 # at roughly 72 to 80 columns, which Discord then breaks a second time.
 MIN_WRAPPED_LINE: Final = 40
@@ -82,10 +85,9 @@ def _unwrap_paragraph(paragraph: str) -> str:
 
 def _discord_timestamp(match: re.Match[str]) -> str:
     try:
-        moment = datetime.fromisoformat(match.group(0))
-    except ValueError:
+        return f"<t:{int(datetime.fromisoformat(match.group(0)).timestamp())}:f>"
+    except ValueError, OverflowError, OSError:
         return match.group(0)
-    return f"<t:{int(moment.timestamp())}:f>"
 
 
 def _repeats_title(title: str, text: str) -> bool:

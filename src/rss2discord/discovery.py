@@ -615,6 +615,7 @@ class DiscoveryProcessor:
                     feed.id,
                     type(error).__name__,
                 )
+                entry_data = without_comments_placeholder(entry_data)
             if hacker_news_enrichments_remaining is not None:
                 hacker_news_enrichments_remaining -= 1
         elif adapter is not None:

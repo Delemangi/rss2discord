@@ -15,6 +15,7 @@ from rss2discord.providers.tweets.strategy import (
     NitterInstancePreference,
     TweetsStrategy,
     _candidate_urls,
+    _x_status_link,
 )
 from rss2discord.retries import FeedFetchInterruptedError
 
@@ -1010,3 +1011,11 @@ def test_tweets_continue_a_clipped_heading_in_the_body() -> None:
     heading_words = data.title.removesuffix("…").split()
     assert heading_words == words[: len(heading_words)]
     assert data.description == "…" + " ".join(words[len(heading_words) :])
+
+
+def test_x_status_link_needs_a_status_segment_under_i_web() -> None:
+    assert _x_status_link("https://nitter.test/i/web/foo/123") is None
+    assert (
+        _x_status_link("https://nitter.test/i/web/status/123")
+        == "https://x.com/i/web/status/123"
+    )

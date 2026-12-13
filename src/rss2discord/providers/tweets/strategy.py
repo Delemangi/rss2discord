@@ -177,7 +177,11 @@ def _x_status_link(link: str) -> str | None:
     segments = [segment for segment in parsed.path.split("/") if segment]
     if segments[:2] == ["i", "web"]:
         segments = segments[2:]
-        if len(segments) == X_STATUS_PATH_SEGMENTS - 1 and segments[1].isdigit():
+        if (
+            segments[:1] == ["status"]
+            and len(segments) == X_STATUS_PATH_SEGMENTS - 1
+            and segments[1].isdigit()
+        ):
             return f"https://x.com/i/web/status/{segments[1]}"
         return None
     if (
