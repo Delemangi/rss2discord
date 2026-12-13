@@ -1,5 +1,6 @@
 """Hetzner server-auction discovery strategy."""
 
+from collections import Counter
 from datetime import UTC, datetime
 from decimal import ROUND_FLOOR, Decimal
 from typing import final, override
@@ -43,33 +44,26 @@ class HetznerAuctionStrategy(ScraperStrategy):
         ram = f"{hardware.ram.size} GB"
         if hardware.ram.ecc:
             ram += " ECC"
-        storage = _storage_summary(entry)
-        description_lines = [f"Server ID: {entry.id}"]
-        if entry.prices.fixed:
-            description_lines.append("Fixed price")
-        else:
-            next_cut = _next_cut(entry)
-            if next_cut is not None:
-                description_lines.append(f"Next price reduction: {next_cut}")
+        # The title already names the CPU, RAM and price; the metrics carry
+        # only what it leaves out.
         metrics = [
-            SourceMetric(label="CPU", value=hardware.cpu.name),
-            SourceMetric(label="RAM", value=ram),
-            SourceMetric(label="Storage", value=storage),
-            SourceMetric(
-                label="Location",
-                value=entry.details.datacenter.name,
-            ),
-            SourceMetric(label="Price", value=f"€{price_text}/month"),
+            SourceMetric(label="Storage", value=_storage_summary(entry)),
+            SourceMetric(label="Location", value=entry.details.datacenter.name),
         ]
         if entry.prices.fixed:
             metrics.append(SourceMetric(label="Pricing", value="Fixed price"))
+        else:
+            next_cut = _next_cut(entry)
+            if next_cut is not None:
+                metrics.append(SourceMetric(label="Next price cut", value=next_cut))
         return EntryData(
-            title=(f"{hardware.cpu.name} · {ram} · €{price_text}/mo"),
+            title=f"{hardware.cpu.name} · {ram} · €{price_text}/mo",
             link=f"https://www.hetzner.com/sb/?freetext={entry.id}",
-            description="\n".join(description_lines),
+            description="",
             author="Hetzner",
-            timestamp=datetime.now(UTC).isoformat(),
-            categories=("server-auction",),
+            # The auction lists no listing date; the message time already says
+            # when the server was seen.
+            timestamp=None,
             source_metrics=tuple(metrics),
         )
 
@@ -89,7 +83,11 @@ def _price_bucket(price: Decimal) -> str:
 def _storage_summary(entry: HetznerAuctionServer) -> str:
     storage = entry.hardware.storage
     if storage.disks:
-        return "; ".join(storage.disks)
+        # "480 GB SSD; 480 GB SSD" reads better as two of one disk.
+        counts = Counter(storage.disks)
+        return " + ".join(
+            disk if count == 1 else f"{count}× {disk}" for disk, count in counts.items()
+        )
     return f"{storage.amount}× {storage.size} GB"
 
 
@@ -101,4 +99,4 @@ def _next_cut(entry: HetznerAuctionServer) -> str | None:
         moment = datetime.fromtimestamp(timestamp, UTC)
     except OSError, OverflowError, ValueError:
         return None
-    return moment.strftime("%Y-%m-%d %H:%M UTC")
+    return f"<t:{int(moment.timestamp())}:R>"
