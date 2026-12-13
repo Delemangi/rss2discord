@@ -422,3 +422,48 @@ def test_line_breaks_cannot_escape_the_footer_subtext_block() -> None:
     # Then - the footer stays a single subtext line
     assert metadata == "-# News • safe ## INJECTED HEADING"
     assert "\n" not in metadata
+
+
+def test_components_v2_payload_labels_the_discussion_link_when_asked() -> None:
+    # Given - a tweet that links to x.com and keeps its Nitter page
+    message = make_message(
+        entry=EntryData(
+            title="Tweet",
+            link="https://x.com/opencode/status/111",
+            description="",
+            author="",
+            timestamp=None,
+            discussion_url="https://nitter.example/opencode/status/111",
+            discussion_label="Nitter",
+        ),
+    )
+
+    # When
+    metadata = get_metadata_content(message)
+
+    # Then
+    assert "[Nitter](https://nitter.example/opencode/status/111)" in metadata
+    assert "Discussion" not in metadata
+
+
+@pytest.mark.parametrize("fragment", ["#respond", "#comments"])
+def test_components_v2_payload_omits_a_discussion_link_to_the_same_page(
+    fragment: str,
+) -> None:
+    # Given - WordPress points its comments link at the article itself
+    message = make_message(
+        entry=EntryData(
+            title="Entry",
+            link="https://example.test/entry/",
+            description="",
+            author="",
+            timestamp=None,
+            discussion_url=f"https://example.test/entry/{fragment}",
+        ),
+    )
+
+    # When
+    metadata = get_metadata_content(message)
+
+    # Then
+    assert "Discussion" not in metadata

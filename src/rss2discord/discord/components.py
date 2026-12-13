@@ -957,9 +957,24 @@ def _footer_attribution(
     safe_discussion_url = (
         _safe_markdown_url(entry.discussion_url) if entry.discussion_url else None
     )
-    if safe_discussion_url is not None and safe_discussion_url != safe_primary_link:
-        parts.append(f"[Discussion]({safe_discussion_url})")
+    if safe_discussion_url is not None and not _same_page(
+        safe_discussion_url,
+        safe_primary_link,
+    ):
+        label = _escape_markdown_link_text(entry.discussion_label or "Discussion")
+        parts.append(f"[{label}]({safe_discussion_url})")
     return parts
+
+
+def _same_page(url: str, other: str | None) -> bool:
+    """Report whether two links open the same page, ignoring any fragment.
+
+    WordPress feeds point their comments link at the article's ``#respond``
+    anchor, which is no discussion worth a second link.
+    """
+    if other is None:
+        return False
+    return url.partition("#")[0] == other.partition("#")[0]
 
 
 def _footer_categories(entry: EntryData, known: set[str]) -> list[str]:
