@@ -48,6 +48,9 @@ def backup_state(
         ):
             source.execute("PRAGMA busy_timeout = 5000")
             source.backup(destination)
+            # The copy inherits WAL mode; switch it to a rollback journal so
+            # each backup is one self-contained file without -wal/-shm files.
+            destination.execute("PRAGMA journal_mode = DELETE")
         partial.replace(target)
     except (OSError, sqlite3.Error) as error:
         logger.log(
@@ -78,6 +81,8 @@ def _prune_backups(directory: Path, stem: str, keep: int) -> int:
     removed = 0
     for path in backups[:-keep]:
         try:
+            for sidecar in ("-wal", "-shm", "-journal"):
+                path.with_name(f"{path.name}{sidecar}").unlink(missing_ok=True)
             path.unlink()
         except OSError as error:
             logger.warning(
