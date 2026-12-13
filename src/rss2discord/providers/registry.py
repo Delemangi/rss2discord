@@ -15,6 +15,7 @@ from rss2discord.providers.ananas.strategy import AnanasStrategy
 from rss2discord.providers.anhoch.catalog import AnhochCatalogClient
 from rss2discord.providers.anhoch.prices import AnhochPriceMonitor
 from rss2discord.providers.anhoch.strategy import AnhochStrategy
+from rss2discord.providers.arctic_shift.bounds import ARCTIC_SHIFT_MAX_PAGES
 from rss2discord.providers.arctic_shift.client import ArcticShiftClient
 from rss2discord.providers.background import (
     BackgroundPriceMonitor,
@@ -273,6 +274,7 @@ _STRATEGY_SPECS: Final[dict[str, StrategySpec]] = {
             ),
             show_engagement=False,
             filter_removed=True,
+            max_pages=ARCTIC_SHIFT_MAX_PAGES,
         ),
     ),
     "arctic_shift_nsfw": StrategySpec(
@@ -283,6 +285,7 @@ _STRATEGY_SPECS: Final[dict[str, StrategySpec]] = {
             ),
             show_engagement=False,
             filter_removed=True,
+            max_pages=ARCTIC_SHIFT_MAX_PAGES,
             allow_nsfw=True,
         ),
     ),
