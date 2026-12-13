@@ -10,7 +10,11 @@ from rss2discord.fetch_errors import FeedFetchError
 from rss2discord.providers.emsc import catalog as emsc_catalog
 from rss2discord.providers.emsc.bounds import MAX_EMSC_RESPONSE_BYTES
 from rss2discord.providers.emsc.catalog import EmscCatalogClient
-from rss2discord.providers.emsc.strategy import EmscStrategy
+from rss2discord.providers.emsc.strategy import (
+    EmscStrategy,
+    _magnitude_color,
+    _region_name,
+)
 from tests.fakes import StubResponse
 
 EMSC_URL = "https://www.seismicportal.eu/fdsnws/event/1/query?format=json"
@@ -108,14 +112,16 @@ def test_emsc_maps_event_to_entry(monkeypatch: pytest.MonkeyPatch) -> None:
     entry = entries[0]
     assert strategy.get_entry_id(entry) == "20261118_0000115"
     data = strategy.get_entry_data(entry)
-    assert data.title == "M 2.4 — GREECE"
+    assert data.title == "M 2.4 — Greece"
     assert data.link == (
         "https://www.seismicportal.eu/eventdetails.html?unid=20261118_0000115"
     )
     assert data.timestamp == "2026-11-18T06:40:07.920000+00:00"
-    assert "Depth: 16 km" in data.description
-    assert "Source: EMSC" in data.description
-    assert data.categories == ("earthquake",)
+    assert data.description == ""
+    assert data.author == "EMSC"
+    assert data.categories == ()
+    assert ("Depth", "16 km") in [(m.label, m.value) for m in data.source_metrics]
+    assert data.accent_color == 0x99AAB5
 
 
 def test_emsc_skips_malformed_features(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -273,4 +279,30 @@ def test_emsc_formats_magnitude_with_one_decimal(
     entries, _title = strategy.fetch_entries(EMSC_URL)
 
     # Then
-    assert strategy.get_entry_data(entries[0]).title == "M 2.0 — GREECE"
+    assert strategy.get_entry_data(entries[0]).title == "M 2.0 — Greece"
+
+
+@pytest.mark.parametrize(
+    ("region", "expected"),
+    [
+        ("REPUBLIC OF NORTH MACEDONIA", "Republic of North Macedonia"),
+        ("GREECE-ALBANIA BORDER REGION", "Greece-Albania Border Region"),
+        ("Crete, Greece", "Crete, Greece"),
+    ],
+)
+def test_emsc_region_names_read_as_names(region: str, expected: str) -> None:
+    assert _region_name(region) == expected
+
+
+@pytest.mark.parametrize(
+    ("magnitude", "color"),
+    [(2.4, 0x99AAB5), (3.0, 0xFFD60A), (4.6, 0xFF8C00), (5.8, 0xE02424)],
+)
+def test_emsc_colours_the_card_by_magnitude(magnitude: float, color: int) -> None:
+    assert _magnitude_color(magnitude) == color
+
+
+def test_emsc_region_names_capitalise_after_an_apostrophe() -> None:
+    assert _region_name("D'ENTRECASTEAUX ISLANDS REGION") == (
+        "D'Entrecasteaux Islands Region"
+    )

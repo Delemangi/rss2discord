@@ -1,7 +1,7 @@
 """Open-Meteo current air-quality discovery strategy."""
 
 from datetime import UTC, datetime
-from typing import final, override
+from typing import Final, final, override
 
 from rss2discord.models import EntryData, EntryId, SourceMetric
 from rss2discord.providers.air_quality.bounds import AIR_QUALITY_LABEL
@@ -13,6 +13,15 @@ from rss2discord.providers.air_quality.models import (
 from rss2discord.transports.base import ScraperStrategy
 
 AIR_QUALITY_LINK = "https://open-meteo.com/en/docs/air-quality-api"
+# The European Environment Agency's own colours for each EAQI band.
+EAQI_COLORS: Final = {
+    "good": 0x50F0E6,
+    "fair": 0x50CCAA,
+    "moderate": 0xF0E641,
+    "poor": 0xFF5050,
+    "very-poor": 0x960032,
+    "extremely-poor": 0x7D2181,
+}
 
 
 @final
@@ -47,17 +56,13 @@ class AirQualityStrategy(ScraperStrategy):
             description=f"Observed: {_format_observed(entry)}",
             author="Open-Meteo / CAMS",
             timestamp=datetime.now(UTC).isoformat(),
-            categories=("air-quality",),
+            # The title already states the EAQI and its band.
             source_metrics=(
-                SourceMetric(
-                    label="EAQI",
-                    value=_format_eaqi(entry.european_aqi),
-                ),
                 SourceMetric(label="PM2.5", value=f"{entry.pm2_5:.1f} µg/m³"),
                 SourceMetric(label="PM10", value=f"{entry.pm10:.1f} µg/m³"),
                 SourceMetric(label="US AQI", value=f"{entry.us_aqi:.0f}"),
-                SourceMetric(label="Category", value=category.label),
             ),
+            accent_color=EAQI_COLORS.get(category.slug),
         )
 
 

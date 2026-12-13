@@ -4,10 +4,12 @@ from typing import Literal
 import pytest
 
 from rss2discord.configuration import FeedStrategyName
+from rss2discord.discord.client import WebhookMessage
 from rss2discord.discord.components import METRICS_GAP
 from rss2discord.models import EntryData, PriceDirection, SourceMetric
 from tests.discord_components_helpers import (
     build_payload,
+    get_all_components,
     get_metadata_content,
     get_metrics_content,
     get_text_display_contents,
@@ -87,7 +89,7 @@ def test_generic_rss_footer_omits_the_transport_label() -> None:
             description="",
             author="",
             timestamp=None,
-            categories=("news",),
+            categories=("world",),
         ),
         source_title="Example Feed",
     )
@@ -96,7 +98,7 @@ def test_generic_rss_footer_omits_the_transport_label() -> None:
     metadata = get_metadata_content(message)
 
     # Then - the feed title replaces the generic transport label
-    assert metadata == "-# Example Feed • news"
+    assert metadata == "-# Example Feed • world"
     assert "RSS" not in metadata
 
 
@@ -139,7 +141,10 @@ def test_components_v2_payload_renders_hacker_news_discussion_link() -> None:
 
     # Then
     assert "-# Hacker News • News" in metadata
-    assert "[Discussion](https://news.ycombinator.com/item?id=12345)" in metadata
+    assert "Discussion" not in metadata
+    assert get_link_buttons(message) == [
+        ("Discussion", "https://news.ycombinator.com/item?id=12345", True),
+    ]
 
 
 @pytest.mark.parametrize(
@@ -349,10 +354,13 @@ def test_components_v2_payload_renders_discussion_link_with_categories() -> None
     # When
     metadata = get_metadata_content(message)
 
-    # Then - one provenance line carries source, discussion and categories
+    # Then - one provenance line carries source and categories; the
+    # discussion link is a button below it
     assert "\n" not in metadata
     assert metadata.startswith("-# Hacker News • ")
-    assert "[Discussion](https://news.ycombinator.com/item?id=99)" in metadata
+    assert get_link_buttons(message) == [
+        ("Discussion", "https://news.ycombinator.com/item?id=99", True),
+    ]
     assert "tech" in metadata
     assert "programming" in metadata
 
@@ -443,8 +451,10 @@ def test_components_v2_payload_labels_the_discussion_link_when_asked() -> None:
     metadata = get_metadata_content(message)
 
     # Then
-    assert "[Nitter](https://nitter.example/opencode/status/111)" in metadata
-    assert "Discussion" not in metadata
+    assert "Nitter" not in metadata
+    assert get_link_buttons(message) == [
+        ("Nitter", "https://nitter.example/opencode/status/111", False),
+    ]
 
 
 @pytest.mark.parametrize("fragment", ["#respond", "#comments"])
@@ -556,3 +566,75 @@ def test_components_v2_payload_drops_a_title_repeated_in_the_description(
         assert expected in contents
     else:
         assert len(contents) == 2  # heading and footer only
+
+
+def get_link_buttons(message: WebhookMessage) -> list[tuple[str, str, bool]]:
+    """Return each link button's label, URL and whether it shows an emoji."""
+    return [
+        (str(component["label"]), str(component["url"]), "emoji" in component)
+        for component in get_all_components(message)
+        if component.get("type") == 2 and component.get("style") == 5
+    ]
+
+
+@pytest.mark.parametrize(
+    ("category", "kept"),
+    [
+        ("server-auction", False),
+        ("earthquake", False),
+        ("auction-house", True),
+        ("hetznerauction", True),
+    ],
+)
+def test_footer_drops_a_category_that_only_respells_the_feed_name(
+    category: str,
+    *,
+    kept: bool,
+) -> None:
+    # Given - a feed named "Hetzner Server Auction Earthquakes"
+    message = make_message(
+        entry=EntryData(
+            title="Entry",
+            link="https://example.test/entry",
+            description="",
+            author="",
+            timestamp=None,
+            categories=(category,),
+        ),
+        source_title="Hetzner Server Auction Earthquakes",
+    )
+
+    # When / Then
+    assert (category in get_metadata_content(message)) is kept
+
+
+def test_footer_drops_a_source_title_that_repeats_the_heading() -> None:
+    # Given - a forum thread feed named after the thread
+    message = make_message(
+        entry=EntryData(
+            title="IT firms and internships in Skopje",
+            link="https://forum.test/threads/1/post-2",
+            description="",
+            author="someone",
+            timestamp=None,
+        ),
+        source_title="IT firms and internships in Skopje",
+    )
+
+    # When / Then
+    assert get_metadata_content(message) == "-# RSS • By someone"
+
+
+def test_no_button_row_without_a_distinct_discussion_page() -> None:
+    message = make_message(
+        entry=EntryData(
+            title="Entry",
+            link="https://example.test/entry",
+            description="",
+            author="",
+            timestamp=None,
+            discussion_url="https://example.test/entry#respond",
+        ),
+    )
+
+    assert get_link_buttons(message) == []

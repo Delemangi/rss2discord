@@ -522,3 +522,24 @@ def test_rss_strategy_swaps_a_tiny_wordpress_crop_for_the_original(
 
     # When / Then
     assert RSSStrategy().get_entry_data(entry).image_url == expected
+
+
+def test_rss_strategy_turns_a_lone_link_summary_into_a_button() -> None:
+    # Given - Debian's security feed summarises each advisory as a tracker link
+    entry = feedparser.FeedParserDict(
+        {
+            "title": "DSA-6707-1 unbound - security update",
+            "link": "https://lists.debian.org/debian-security-announce/2026/msg00630.html",
+            "summary": "https://security-tracker.debian.org/tracker/DSA-6707-1",
+        },
+    )
+
+    # When
+    data = RSSStrategy().get_entry_data(entry)
+
+    # Then
+    assert data.description == ""
+    assert data.discussion_url == (
+        "https://security-tracker.debian.org/tracker/DSA-6707-1"
+    )
+    assert data.discussion_label == "security-tracker.debian.org"

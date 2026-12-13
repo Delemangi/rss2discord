@@ -3,6 +3,7 @@
 import copy
 import json
 from collections.abc import Mapping
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -70,12 +71,14 @@ def test_meteoalarm_maps_a_real_warning_to_an_english_card(
     ]
     assert data.title == "Yellow Snow Ice warning — Polog region"
     assert data.link == "https://uhmr.gov.mk/"
-    assert data.description == "Snow"
+    # "Snow" only repeats the title, so the body is left empty.
+    assert data.description == ""
+    assert data.accent_color == 0xFFD60A
     assert data.timestamp == "2026-12-11T13:21:20+00:00"
     assert data.author == (
         "National Hydrometeorological Service - Republic of Macedonia"
     )
-    assert data.categories == ("weather",)
+    assert data.categories == ()
     assert [(metric.label, metric.value) for metric in data.source_metrics] == [
         ("Severity", "Moderate"),
         ("From", "<t:1797008400:f>"),
@@ -243,3 +246,16 @@ def test_meteoalarm_requests_json_with_a_user_agent(
     assert entries == []
     assert headers[0]["Accept"] == "application/json"
     assert headers[0]["User-Agent"].startswith("rss2discord/")
+
+
+def test_meteoalarm_keeps_a_body_that_only_shares_letters_with_the_title(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Given - "low" appears inside "Yellow" but is not a word of the title
+    respond(monkeypatch, fixture_payload())
+    strategy = MeteoAlarmStrategy()
+    entries, _title = strategy.fetch_entries(URL)
+    warning = replace(entries[0], description="low", instruction="")
+
+    # When / Then
+    assert strategy.get_entry_data(warning).description == "low"

@@ -1,7 +1,8 @@
 """MeteoAlarm weather warning strategy."""
 
+import re
 from datetime import datetime
-from typing import final, override
+from typing import Final, final, override
 
 from rss2discord.models import EntryData, EntryId, SourceMetric
 from rss2discord.providers.meteoalarm.bounds import (
@@ -14,6 +15,13 @@ from rss2discord.transports.base import ScraperStrategy
 from rss2discord.url_normalization import normalize_http_url
 
 MESSAGE_PREFIXES = {"update": "Updated: ", "cancel": "Cancelled: "}
+# MeteoAlarm's own awareness colours, so the card reads like its map.
+AWARENESS_COLORS: Final = {
+    "green": 0x3BA55D,
+    "yellow": 0xFFD60A,
+    "orange": 0xFF8C00,
+    "red": 0xE02424,
+}
 
 
 @final
@@ -36,7 +44,10 @@ class MeteoAlarmStrategy(ScraperStrategy):
     @override
     def get_entry_data(self, entry: WeatherWarning) -> EntryData:
         description = "\n\n".join(
-            part for part in (entry.description, entry.instruction) if part
+            part
+            for part in (entry.description, entry.instruction)
+            # Some regions describe a snow warning as just "Snow".
+            if part and not _words(part) <= _words(_title(entry))
         )
         metrics: list[SourceMetric] = []
         if entry.severity:
@@ -54,8 +65,8 @@ class MeteoAlarmStrategy(ScraperStrategy):
             description=self._truncate(description),
             author=entry.sender_name,
             timestamp=entry.sent,
-            categories=("weather",),
             source_metrics=tuple(metrics),
+            accent_color=AWARENESS_COLORS.get(entry.awareness_level.casefold()),
         )
 
 
@@ -66,6 +77,10 @@ def _title(entry: WeatherWarning) -> str:
     areas = ", ".join(entry.areas)
     title = f"{prefix}{level}{subject} warning"
     return f"{title} — {areas}" if areas else title
+
+
+def _words(text: str) -> set[str]:
+    return set(re.findall(r"\w+", text.casefold()))
 
 
 def _discord_time(value: str) -> str:

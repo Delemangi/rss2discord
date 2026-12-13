@@ -262,3 +262,57 @@ def test_xenforo_fetch_error_does_not_expose_feed_url_secret(
         ),
     )
     assert "secret-token" not in rendered_error
+
+
+QUOTED_POST = (
+    '<blockquote data-quote="Some_One" class="bbCodeBlock bbCodeBlock--quote">'
+    '<div class="bbCodeBlock-title">Some_One напиша:</div>'
+    '<div class="bbCodeBlock-content"><div class="bbCodeBlock-expandContent">'
+    "The quoted   point.</div>"
+    '<div class="bbCodeBlock-expandLink">Кликни за повеќе...</div></div>'
+    "</blockquote>My reply."
+)
+
+
+def test_xenforo_strategy_sets_a_quote_apart_from_the_reply() -> None:
+    # When
+    data = XenForoStrategy().get_entry_data(
+        {"id": 1, "text": QUOTED_POST, "user": "replier"},
+    )
+
+    # Then
+    assert data.description == "> **Some\\_One:** The quoted point.\n\nMy reply."
+
+
+def test_xenforo_strategy_shortens_a_long_quote() -> None:
+    long_quote = QUOTED_POST.replace("The quoted   point.", "word " * 100)
+
+    data = XenForoStrategy().get_entry_data({"id": 1, "text": long_quote})
+
+    quote_line = data.description.splitlines()[0]
+    assert quote_line.endswith("…")
+    assert len(quote_line) < 200
+
+
+def test_xenforo_strategy_uses_the_poster_avatar_as_thumbnail() -> None:
+    data = XenForoStrategy().get_entry_data(
+        {
+            "id": 1,
+            "text": "Hello",
+            "user_avatar": "https://forum.test/data/avatars/m/1/1.jpg",
+        },
+    )
+
+    assert data.image_url == "https://forum.test/data/avatars/m/1/1.jpg"
+
+
+def test_xenforo_strategy_keeps_only_the_outer_quote_of_a_quote() -> None:
+    inner = QUOTED_POST.replace("My reply.", "").replace("Some_One", "Older")
+    nested = QUOTED_POST.replace(
+        '<div class="bbCodeBlock-expandContent">',
+        f'<div class="bbCodeBlock-expandContent">{inner}',
+    )
+
+    data = XenForoStrategy().get_entry_data({"id": 1, "text": nested})
+
+    assert data.description == "> **Some\\_One:** The quoted point.\n\nMy reply."

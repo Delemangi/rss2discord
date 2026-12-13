@@ -1,6 +1,7 @@
 """Hetzner auction provider behavior."""
 
 import json
+import re
 from decimal import Decimal
 
 import pytest
@@ -203,18 +204,18 @@ def test_strategy_builds_card_fields() -> None:
     assert "€79/mo" in data.title
     assert data.link == "https://www.hetzner.com/sb/?freetext=1"
     assert data.author == "Hetzner"
-    assert data.timestamp is not None
-    assert "Server ID: 1" in data.description
-    assert "Next price reduction:" in data.description
+    assert "64 GB ECC" in data.title
+    # The title already says CPU, RAM and price; the card adds the rest once.
+    assert data.timestamp is None
+    assert data.description == ""
+    assert data.categories == ()
     assert [metric.label for metric in data.source_metrics] == [
-        "CPU",
-        "RAM",
         "Storage",
         "Location",
-        "Price",
+        "Next price cut",
     ]
-    assert data.source_metrics[1].value == "64 GB ECC"
-    assert data.source_metrics[2].value == "512 GB NVMe; 512 GB NVMe"
+    assert data.source_metrics[0].value == "2× 512 GB NVMe"
+    assert re.fullmatch(r"<t:\d+:R>", data.source_metrics[2].value)
 
 
 def test_strategy_marks_a_fixed_price_listing() -> None:
@@ -225,8 +226,7 @@ def test_strategy_marks_a_fixed_price_listing() -> None:
 
     data = strategy.get_entry_data(server)
 
-    assert "Fixed price" in data.description
-    assert "Next price reduction:" not in data.description
+    assert "Next price cut" not in {metric.label for metric in data.source_metrics}
     assert SourceMetric(label="Pricing", value="Fixed price") in data.source_metrics
 
 

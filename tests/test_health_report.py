@@ -2,16 +2,21 @@ import time
 from decimal import Decimal
 from pathlib import Path
 from threading import Event
+from typing import Any, cast
 
 from rss2discord.delivery_store import DeliveryStore
+from rss2discord.discord.components import IS_COMPONENTS_V2
 from rss2discord.health_report import (
     FAILED_ALERT_AFTER_SECONDS,
     FAILED_ALERT_THRESHOLD,
+    FAILING_ACCENT_COLOR,
+    HEALTHY_ACCENT_COLOR,
     MAX_SUMMARY_CHARACTERS,
     HealthSummary,
     HealthSummaryReporter,
     build_health_summary,
     format_health_summary,
+    health_accent_color,
 )
 from rss2discord.models import EntryData, HealthUpdate, PriceSnapshot
 from rss2discord.price_notifications import PriceNotification
@@ -230,10 +235,10 @@ def test_health_summary_reporter_sends_on_start_and_stops(tmp_path: Path) -> Non
         _health(store, "healthy-feed", "healthy")
 
     sent = Event()
-    messages: list[str] = []
+    messages: list[dict[str, object]] = []
 
-    def sender(text: str) -> bool:
-        messages.append(text)
+    def sender(payload: dict[str, object]) -> bool:
+        messages.append(payload)
         sent.set()
         return True
 
@@ -249,7 +254,11 @@ def test_health_summary_reporter_sends_on_start_and_stops(tmp_path: Path) -> Non
     reporter.stop()
 
     assert len(messages) == 1
-    assert "**rss2discord health**" in messages[0]
+    payload = messages[0]
+    assert payload["flags"] == IS_COMPONENTS_V2
+    [container] = cast(list[dict[str, Any]], payload["components"])
+    assert container["accent_color"] == HEALTHY_ACCENT_COLOR
+    assert "**rss2discord health**" in container["components"][0]["content"]
     assert reporter._thread is not None
     assert not reporter._thread.is_alive()
 
@@ -317,3 +326,15 @@ def test_persistent_failure_is_reported_before_the_failure_threshold(
     assert summary.failed == 1
     assert summary.retrying == 0
     assert [record.feed_id for record in summary.problems] == ["daily-feed"]
+
+
+def test_health_card_colour_follows_the_worst_state(tmp_path: Path) -> None:
+    database = tmp_path / "state.db"
+    with DeliveryStore(database) as store:
+        _health(store, "healthy-feed", "healthy")
+        healthy = build_health_summary(store, database)
+        _health(store, "broken-feed", "failed", cause="HTTPError", times=3)
+        failing = build_health_summary(store, database)
+
+    assert health_accent_color(healthy) == HEALTHY_ACCENT_COLOR
+    assert health_accent_color(failing) == FAILING_ACCENT_COLOR

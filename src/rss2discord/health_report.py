@@ -14,6 +14,11 @@ from typing import Final
 import requests
 
 from rss2discord.delivery_store import DeliveryStore
+from rss2discord.discord.components import (
+    CONTAINER_COMPONENT,
+    IS_COMPONENTS_V2,
+    TEXT_DISPLAY_COMPONENT,
+)
 from rss2discord.models import HealthRecord
 
 logger = logging.getLogger(__name__)
@@ -36,6 +41,12 @@ STATE_ORDER: Final = {
 # comes first, so long-interval jobs are not hidden for days.
 FAILED_ALERT_THRESHOLD: Final = 3
 FAILED_ALERT_AFTER_SECONDS: Final = 6 * 3_600
+# The summary is sent as a Components V2 card whose accent bar shows the
+# overall state at a glance: green when all is well, amber when something needs
+# a look, red when a feed has failed or is blocked.
+HEALTHY_ACCENT_COLOR: Final = 0x3BA55D
+ATTENTION_ACCENT_COLOR: Final = 0xFAA61A
+FAILING_ACCENT_COLOR: Final = 0xED4245
 
 
 @dataclass(frozen=True, slots=True)
@@ -184,6 +195,35 @@ def format_health_summary(summary: HealthSummary) -> str:
     return "\n".join(lines)[:MAX_SUMMARY_CHARACTERS]
 
 
+def health_accent_color(summary: HealthSummary) -> int:
+    """Return the card colour for the summary's worst state."""
+    if summary.failed or summary.blocked:
+        return FAILING_ACCENT_COLOR
+    if summary.problems:
+        return ATTENTION_ACCENT_COLOR
+    return HEALTHY_ACCENT_COLOR
+
+
+def build_health_payload(summary: HealthSummary) -> dict[str, object]:
+    """Return the webhook payload: the summary text in one coloured card."""
+    return {
+        "allowed_mentions": {"parse": []},
+        "components": [
+            {
+                "accent_color": health_accent_color(summary),
+                "components": [
+                    {
+                        "content": format_health_summary(summary),
+                        "type": TEXT_DISPLAY_COMPONENT,
+                    },
+                ],
+                "type": CONTAINER_COMPONENT,
+            },
+        ],
+        "flags": IS_COMPONENTS_V2,
+    }
+
+
 def _format_problem(record: HealthRecord) -> str:
     cause = f" ({record.cause})" if record.cause else ""
     attempted = (
@@ -229,7 +269,7 @@ class HealthSummaryReporter:
         webhook: str,
         database_path: Path,
         interval: float,
-        sender: Callable[[str], bool] | None = None,
+        sender: Callable[[dict[str, object]], bool] | None = None,
     ) -> None:
         if interval <= 0:
             raise ValueError("Health summary interval must be positive")
@@ -258,7 +298,7 @@ class HealthSummaryReporter:
     def send_now(self) -> bool:
         with DeliveryStore(self._database_path, read_only=True) as store:
             summary = build_health_summary(store, self._database_path)
-        return self._sender(format_health_summary(summary))
+        return self._sender(build_health_payload(summary))
 
     def _run(self) -> None:
         try:
@@ -279,10 +319,12 @@ class HealthSummaryReporter:
                     type(error).__name__,
                 )
 
-    def _post(self, text: str) -> bool:
+    def _post(self, payload: dict[str, object]) -> bool:
         response = requests.post(
             self._webhook,
-            json={"content": text, "allowed_mentions": {"parse": []}},
+            # Webhooks not owned by an application drop components without it.
+            params={"with_components": "true"},
+            json=payload,
             timeout=15,
         )
         if not response.ok:
