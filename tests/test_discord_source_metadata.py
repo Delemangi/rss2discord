@@ -488,3 +488,23 @@ def test_components_v2_payload_collapses_spaces_in_the_heading() -> None:
 
     # Then
     assert contents[0].startswith("## [Price rise: MB ASUS Prime H610M-K](")
+
+
+def test_components_v2_payload_omits_the_listing_time_on_a_restock() -> None:
+    # Given - a restock carrying the product's original listing time
+    message = make_message(
+        entry=EntryData(
+            title="Product",
+            link="https://example.test/product",
+            description="",
+            author="",
+            timestamp="2026-02-05T10:46:17+00:00",
+            restocked=True,
+        ),
+    )
+
+    # When
+    metadata = get_metadata_content(message)
+
+    # Then
+    assert "<t:" not in metadata

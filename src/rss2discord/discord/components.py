@@ -994,8 +994,16 @@ def _footer_categories(entry: EntryData, known: set[str]) -> list[str]:
 
 
 def _footer_timestamp(entry: EntryData) -> str | None:
-    """Return the display timestamp, omitted for price-direction cards."""
-    if entry.timestamp is None or entry.price_direction is not None:
+    """Return the display timestamp, omitted for price and restock cards.
+
+    Their timestamp is when the product was first listed, which reads as the
+    age of the alert ("10 months ago") on a restock that just happened.
+    """
+    if (
+        entry.timestamp is None
+        or entry.price_direction is not None
+        or entry.restocked
+    ):
         return None
     return _truncate_rendered_text(
         _format_timestamp(entry.timestamp),
