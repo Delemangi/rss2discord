@@ -140,8 +140,9 @@ def test_entry_data_contains_air_quality_metrics() -> None:
     assert data.title == "Air quality: Moderate (EAQI 45)"
     assert data.link == "https://open-meteo.com/en/docs/air-quality-api"
     assert data.author == "Open-Meteo / CAMS"
-    assert "PM2.5: 22.9 µg/m³" in data.description
-    assert "Observed: 2026-11-22 01:00 (Europe/Skopje)" in data.description
+    # The readings are metrics, so the body does not repeat them.
+    assert data.description == "Observed: 2026-11-22 01:00 (Europe/Skopje)"
+    assert data.source_metrics[1].value == "22.9 µg/m³"
     assert [metric.label for metric in data.source_metrics] == [
         "EAQI",
         "PM2.5",

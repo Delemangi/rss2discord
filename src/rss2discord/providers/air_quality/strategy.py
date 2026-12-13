@@ -42,15 +42,9 @@ class AirQualityStrategy(ScraperStrategy):
                 f"(EAQI {_format_eaqi(entry.european_aqi)})"
             ),
             link=AIR_QUALITY_LINK,
-            description="\n".join(
-                (
-                    f"PM2.5: {entry.pm2_5:.1f} µg/m³",
-                    f"PM10: {entry.pm10:.1f} µg/m³",
-                    f"US AQI: {entry.us_aqi:.0f}",
-                    f"Observed: {_format_observed(entry)}",
-                    "Source: Open-Meteo / CAMS",
-                ),
-            ),
+            # The readings are the card's metrics and the source is its byline,
+            # so the body carries only what neither shows.
+            description=f"Observed: {_format_observed(entry)}",
             author="Open-Meteo / CAMS",
             timestamp=datetime.now(UTC).isoformat(),
             categories=("air-quality",),

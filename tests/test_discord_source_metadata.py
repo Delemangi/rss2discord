@@ -10,6 +10,7 @@ from tests.discord_components_helpers import (
     build_payload,
     get_metadata_content,
     get_metrics_content,
+    get_text_display_contents,
     make_message,
 )
 
@@ -467,3 +468,23 @@ def test_components_v2_payload_omits_a_discussion_link_to_the_same_page(
 
     # Then
     assert "Discussion" not in metadata
+
+
+def test_components_v2_payload_collapses_spaces_in_the_heading() -> None:
+    # Given - Neptun names some products with a leading space
+    message = make_message(
+        entry=EntryData(
+            title=" MB ASUS Prime  H610M-K",
+            link="https://example.test/entry",
+            description="",
+            author="",
+            timestamp=None,
+            price_direction=PriceDirection.INCREASE,
+        ),
+    )
+
+    # When
+    contents = get_text_display_contents(message)
+
+    # Then
+    assert contents[0].startswith("## [Price rise: MB ASUS Prime H610M-K](")
