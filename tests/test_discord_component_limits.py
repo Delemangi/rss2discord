@@ -1,7 +1,7 @@
 import json
 from dataclasses import replace
 
-from rss2discord.discord.components import (
+from rss2discord.discord.card_spec import (
     MAX_DESCRIPTION_CHARACTERS,
     MAX_FOOTER_LINE_CHARACTERS,
     MAX_HEADING_CHARACTERS,

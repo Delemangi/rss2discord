@@ -1,6 +1,9 @@
 from rss2discord.configuration import FeedAdapterName, FeedConfig, FeedStrategyName
 from rss2discord.discord.client import WebhookMessage
-from rss2discord.discord.components import JSONValue, build_components_v2_payload
+from rss2discord.discord.components import (
+    JSONValue,
+    build_components_v2_payload,
+)
 from rss2discord.models import EntryData
 
 

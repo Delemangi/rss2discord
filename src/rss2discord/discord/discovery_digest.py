@@ -13,9 +13,11 @@ from typing import Final, cast
 
 from rss2discord.configuration import FeedConfig
 from rss2discord.discord.attachments import ReportFile
-from rss2discord.discord.components import (
+from rss2discord.discord.card_spec import (
     MAX_TEXT_DISPLAY_CHARACTERS,
     TEXT_DISPLAY_COMPONENT,
+)
+from rss2discord.discord.components import (
     JSONValue,
     build_components_v2_payload,
 )

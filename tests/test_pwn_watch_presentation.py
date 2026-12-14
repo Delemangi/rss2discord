@@ -2,7 +2,7 @@ from dataclasses import replace
 
 import pytest
 
-from rss2discord.discord.components import MAX_TEXT_DISPLAY_CHARACTERS
+from rss2discord.discord.card_spec import MAX_TEXT_DISPLAY_CHARACTERS
 from rss2discord.discord.pwn_watch import is_pwn_watch_feed, present_pwn_watch
 from rss2discord.models import EntryData
 from tests.discord_components_helpers import (

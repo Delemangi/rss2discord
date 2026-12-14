@@ -14,7 +14,7 @@ from typing import Final
 import requests
 
 from rss2discord.delivery_store import DeliveryStore
-from rss2discord.discord.components import (
+from rss2discord.discord.card_spec import (
     CONTAINER_COMPONENT,
     IS_COMPONENTS_V2,
     TEXT_DISPLAY_COMPONENT,
