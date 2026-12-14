@@ -79,6 +79,10 @@ class RedditPost(_RedditModel):
     preview: RedditPreview | None = None
     gallery_data: RedditGalleryData | None = None
     media_metadata: dict[str, RedditMedia] | None = None
+    subreddit: str | None = None
+    # Left unparsed so one malformed parent cannot drop the crosspost itself;
+    # the strategy validates the first parent when it renders the card.
+    crosspost_parent_list: list[Any] | None = None
 
 
 class RedditChild(_RedditModel):

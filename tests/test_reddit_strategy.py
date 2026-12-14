@@ -705,3 +705,121 @@ def test_reddit_names_only_outside_domains(domain: str, *, shown: bool) -> None:
 
     # Then
     assert ("Domain" in metrics) is shown
+
+
+def make_crosspost(parent: dict[str, object], **overrides: object) -> RedditPost:
+    values: dict[str, object] = {
+        "subreddit": "mkd",
+        "permalink": "/r/mkd/comments/orig1/original/",
+        "title": "Original title",
+        "author": "original-author",
+        "created_utc": 1_699_000_000.0,
+        **parent,
+    }
+    return make_post(
+        "t3_cross1",
+        permalink="/r/skopje/comments/cross1/crossposted/",
+        title="Crossposted title",
+        url="https://www.reddit.com/r/mkd/comments/orig1/original/",
+        domain="self.mkd",
+        crosspost_parent_list=[values],
+        **overrides,
+    )
+
+
+def test_crosspost_of_a_text_post_shows_the_original_body() -> None:
+    # Given a crosspost whose own body is empty
+    strategy = RedditStrategy(client=FakeListingClient([]))
+    entry = make_crosspost({"is_self": True, "selftext": "Original body"})
+
+    # When
+    data = strategy.get_entry_data(entry)
+
+    # Then the card shows the original text and links this subreddit's thread
+    assert data.title == "Crossposted title"
+    assert data.description == "Original body"
+    assert data.link == "https://www.reddit.com/r/skopje/comments/cross1/crossposted/"
+    assert data.discussion_url == (
+        "https://www.reddit.com/r/mkd/comments/orig1/original/"
+    )
+    assert data.discussion_label == "r/mkd"
+
+
+def test_crosspost_of_an_image_post_shows_the_original_image() -> None:
+    # Given
+    strategy = RedditStrategy(client=FakeListingClient([]))
+    entry = make_crosspost(
+        {
+            "post_hint": "image",
+            "url": "https://i.redd.it/picture.jpg",
+            "preview": {
+                "images": [
+                    {"source": {"url": "https://preview.redd.it/a.jpg?s=1&amp;w=2"}},
+                ],
+            },
+        },
+    )
+
+    # When
+    data = strategy.get_entry_data(entry)
+
+    # Then
+    assert data.image_urls == ("https://preview.redd.it/a.jpg?s=1&w=2",)
+    assert data.link == "https://www.reddit.com/r/skopje/comments/cross1/crossposted/"
+    assert data.discussion_label == "r/mkd"
+
+
+def test_crosspost_of_a_link_post_opens_the_outside_link() -> None:
+    # Given
+    strategy = RedditStrategy(client=FakeListingClient([]))
+    entry = make_crosspost(
+        {"url": "https://example.com/story", "domain": "example.com"},
+    )
+
+    # When
+    data = strategy.get_entry_data(entry)
+
+    # Then the comment thread in this subreddit stays the discussion button
+    assert data.link == "https://example.com/story"
+    assert data.discussion_url == (
+        "https://www.reddit.com/r/skopje/comments/cross1/crossposted/"
+    )
+    assert data.discussion_label is None
+    assert {metric.label: metric.value for metric in data.source_metrics} == {
+        "Domain": "example.com",
+    }
+
+
+@pytest.mark.parametrize(
+    "parent",
+    [
+        {"is_self": True, "selftext": "[removed]"},
+        {"is_self": True, "title": 5, "selftext": ["not", "text"]},
+    ],
+    ids=["removed", "malformed"],
+)
+def test_crosspost_falls_back_to_its_own_content(parent: dict[str, object]) -> None:
+    # Given an original that was removed or cannot be parsed
+    strategy = RedditStrategy(client=FakeListingClient([]))
+    entry = make_crosspost(parent)
+
+    # When
+    data = strategy.get_entry_data(entry)
+
+    # Then the card is built from the crosspost alone
+    assert data.description == ""
+    assert data.link == "https://www.reddit.com/r/mkd/comments/orig1/original/"
+    assert data.discussion_label is None
+
+
+@pytest.mark.parametrize("flag", ["over_18", "spoiler"])
+def test_fetch_skips_crossposts_of_nsfw_or_spoiler_posts(flag: str) -> None:
+    # Given a clean crosspost of a flagged original
+    entry = make_crosspost({"is_self": True, "selftext": "body", flag: True})
+    strategy = RedditStrategy(client=FakeListingClient([RedditPage((entry,), None)]))
+
+    # When
+    entries, _ = strategy.fetch_entries("https://www.reddit.com/r/python/new")
+
+    # Then
+    assert entries == []
