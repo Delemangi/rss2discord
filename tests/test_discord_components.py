@@ -3,8 +3,8 @@ from dataclasses import replace
 
 import pytest
 
+from rss2discord.discord.card_spec import MAX_THUMBNAIL_DESCRIPTION_CHARACTERS
 from rss2discord.discord.components import (
-    MAX_THUMBNAIL_DESCRIPTION_CHARACTERS,
     JSONValue,
     build_components_v2_payload,
 )

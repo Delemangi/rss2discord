@@ -4,8 +4,8 @@ from typing import cast
 
 from rss2discord.configuration import FeedConfig
 from rss2discord.discord.attachments import ReportFile
+from rss2discord.discord.card_spec import IS_COMPONENTS_V2
 from rss2discord.discord.components import (
-    IS_COMPONENTS_V2,
     JSONValue,
     build_components_v2_payload,
 )

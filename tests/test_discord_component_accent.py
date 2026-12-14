@@ -2,7 +2,7 @@ from dataclasses import replace
 
 import pytest
 
-from rss2discord.discord.components import (
+from rss2discord.discord.card_spec import (
     DEFAULT_ACCENT_COLOR,
     PRICE_DECREASE_ACCENT_COLOR,
     PRICE_INCREASE_ACCENT_COLOR,

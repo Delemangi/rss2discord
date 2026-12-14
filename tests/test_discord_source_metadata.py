@@ -4,8 +4,8 @@ from typing import Literal
 import pytest
 
 from rss2discord.configuration import FeedStrategyName
+from rss2discord.discord.card_spec import METRICS_GAP
 from rss2discord.discord.client import WebhookMessage
-from rss2discord.discord.components import METRICS_GAP
 from rss2discord.models import EntryData, PriceDirection, SourceMetric
 from tests.discord_components_helpers import (
     build_payload,

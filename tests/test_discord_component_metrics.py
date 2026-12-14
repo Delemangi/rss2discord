@@ -2,12 +2,12 @@ from dataclasses import replace
 
 import pytest
 
-from rss2discord.discord.client import WebhookMessage
-from rss2discord.discord.components import (
+from rss2discord.discord.card_spec import (
     MAX_METRICS_CHARACTERS,
     MAX_RENDERED_METRICS,
     METRICS_GAP,
 )
+from rss2discord.discord.client import WebhookMessage
 from rss2discord.models import (
     EntryData,
     PriceDirection,

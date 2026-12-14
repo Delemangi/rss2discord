@@ -5,7 +5,7 @@ from threading import Event
 from typing import Any, cast
 
 from rss2discord.delivery_store import DeliveryStore
-from rss2discord.discord.components import IS_COMPONENTS_V2
+from rss2discord.discord.card_spec import IS_COMPONENTS_V2
 from rss2discord.health_report import (
     FAILED_ALERT_AFTER_SECONDS,
     FAILED_ALERT_THRESHOLD,
