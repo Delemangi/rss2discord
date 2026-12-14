@@ -1,20 +1,18 @@
 """Footer, attribution and link buttons for entry cards."""
 
+import re
 from collections.abc import Sequence
+from typing import Final
 
 from rss2discord.configuration import FeedConfig
 from rss2discord.discord.card_spec import (
     ACTION_ROW_COMPONENT,
     BUTTON_COMPONENT,
-    DISCUSSION_EMOJI,
-    DISCUSSION_LABEL,
     LINK_BUTTON_STYLE,
     MAX_BUTTON_LABEL_CHARACTERS,
     MAX_BUTTON_URL_CHARACTERS,
     MAX_FOOTER_LINE_CHARACTERS,
-    MAX_FOOTER_TIMESTAMP_CHARACTERS,
     METADATA_SEPARATOR,
-    NON_ALPHANUMERIC,
     SUBTEXT_PREFIX,
     JSONValue,
 )
@@ -29,6 +27,13 @@ from rss2discord.discord.source_labels import source_label
 from rss2discord.models import (
     EntryData,
 )
+
+DISCUSSION_LABEL: Final = "Discussion"
+DISCUSSION_EMOJI: Final = "\N{SPEECH BALLOON}"
+NON_ALPHANUMERIC: Final[re.Pattern[str]] = re.compile(r"[\W_]+")
+# A well-formed <t:...:R> is tiny; this only bounds unparseable timestamps,
+# which fall back to being echoed verbatim.
+MAX_FOOTER_TIMESTAMP_CHARACTERS: Final = 128
 
 
 def build_footer(

@@ -1,6 +1,7 @@
 """Build the Components V2 card payload for one entry."""
 
 import re
+from typing import Final
 
 from rss2discord.configuration import FeedConfig
 from rss2discord.discord.card_footer import (
@@ -13,7 +14,6 @@ from rss2discord.discord.card_metrics import (
     metrics_with_price_details,
 )
 from rss2discord.discord.card_spec import (
-    ATTACHMENT_FILENAMES,
     CONTAINER_COMPONENT,
     DEFAULT_ACCENT_COLOR,
     ELLIPSIS,
@@ -22,15 +22,12 @@ from rss2discord.discord.card_spec import (
     MAX_DESCRIPTION_CHARACTERS,
     MAX_HEADING_CHARACTERS,
     MAX_HEADING_TITLE_CHARACTERS,
-    MAX_MEDIA_GALLERY_ITEMS,
     MAX_TEXT_DISPLAY_CHARACTERS,
     MEDIA_GALLERY_COMPONENT,
-    MIN_REPEATED_TITLE_CHARACTERS,
     PRICE_DECREASE_ACCENT_COLOR,
     PRICE_INCREASE_ACCENT_COLOR,
     SECTION_COMPONENT,
     SEPARATOR_COMPONENT,
-    SEPARATOR_SPACING_COMPACT,
     TEXT_DISPLAY_COMPONENT,
     THUMBNAIL_COMPONENT,
     UNTITLED_ENTRY,
@@ -53,6 +50,19 @@ from rss2discord.discord.pwn_watch import (
 from rss2discord.models import (
     EntryData,
     PriceDirection,
+)
+
+# A shorter title, such as "v1" or "Sale", may open a description by chance.
+MIN_REPEATED_TITLE_CHARACTERS: Final = 12
+MAX_MEDIA_GALLERY_ITEMS: Final = 10
+SEPARATOR_SPACING_COMPACT: Final = 1
+ATTACHMENT_FILENAMES: Final = frozenset(
+    {
+        "product-image.gif",
+        "product-image.jpg",
+        "product-image.png",
+        "product-image.webp",
+    },
 )
 
 __all__ = ["JSONValue", "build_components_v2_payload"]

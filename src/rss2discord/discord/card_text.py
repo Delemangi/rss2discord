@@ -3,10 +3,10 @@
 import re
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
+from typing import Final
 from urllib.parse import quote
 
 from rss2discord.discord.card_spec import (
-    BARE_LINK_PREFIX,
     ELLIPSIS,
     LINE_BREAK,
     MAX_THUMBNAIL_DESCRIPTION_CHARACTERS,
@@ -18,6 +18,11 @@ from rss2discord.url_normalization import (
     MAX_HTTP_URL_LENGTH,
     normalize_http_url,
     normalize_remote_media_url,
+)
+
+BARE_LINK_PREFIX: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:https?://|www\.)",
+    re.IGNORECASE,
 )
 
 

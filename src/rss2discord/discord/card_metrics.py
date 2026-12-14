@@ -1,16 +1,14 @@
 """Price and source metric lines for entry cards."""
 
+import re
+from typing import Final
+
 from rss2discord.defaults import RESTOCK_HISTORY_WINDOW_DAYS
 from rss2discord.discord.card_spec import (
-    HEADLINE_BADGE_SEPARATOR,
-    MAX_METRIC_LABEL_CHARACTERS,
-    MAX_METRIC_VALUE_CHARACTERS,
     MAX_METRICS_CHARACTERS,
     MAX_RENDERED_METRICS,
     METRICS_GAP,
-    MIN_RESTOCK_OUTAGE_SECONDS,
     SUBTEXT_PREFIX,
-    TIMESTAMP_TOKEN,
 )
 from rss2discord.discord.card_text import (
     bounded_join,
@@ -23,6 +21,13 @@ from rss2discord.models import (
     PriceHistoryWindow,
     SourceMetric,
 )
+
+MAX_METRIC_LABEL_CHARACTERS: Final = 48
+MAX_METRIC_VALUE_CHARACTERS: Final = 64
+# Brief stock flickers are not worth a card line; only a real outage is.
+MIN_RESTOCK_OUTAGE_SECONDS: Final = 86_400
+HEADLINE_BADGE_SEPARATOR: Final = " · "
+TIMESTAMP_TOKEN: Final[re.Pattern[str]] = re.compile(r"<t:\d+:[RrFfTtDd]>")
 
 
 def _format_discount_percentage(percentage: str) -> str:
