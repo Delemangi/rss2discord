@@ -5,6 +5,8 @@ from html import unescape
 from typing import Final, Protocol, final, override
 from urllib.parse import urlsplit
 
+from pydantic import ValidationError
+
 from rss2discord.models import EntryData, EntryId, SourceMetric
 from rss2discord.providers.reddit.bounds import (
     MAX_REDDIT_PAGES,
@@ -30,6 +32,22 @@ REMOVED_TITLE_SENTINELS: Final = frozenset(
 REMOVED_BODY_SENTINELS: Final = frozenset({"[removed]", DELETED_SENTINEL})
 REMOVED_AUTHOR_SENTINELS: Final = frozenset({DELETED_SENTINEL, "[removed]"})
 DIRECT_IMAGE_HOSTS: Final = frozenset({"i.redd.it", "preview.redd.it"})
+# A crosspost carries no body or media of its own. The card shows the original
+# post's content, while the crosspost keeps its title, author, flair, score and
+# comment thread, since that is what this subreddit saw and discusses.
+CROSSPOST_CONTENT_FIELDS: Final = (
+    "selftext",
+    "url",
+    "url_overridden_by_dest",
+    "post_hint",
+    "is_self",
+    "is_gallery",
+    "domain",
+    "thumbnail",
+    "preview",
+    "gallery_data",
+    "media_metadata",
+)
 
 
 class RedditListingClient(Protocol):
@@ -120,13 +138,25 @@ class RedditStrategy(ScraperStrategy):
 
     @override
     def get_entry_data(self, entry: RedditPost) -> EntryData:
+        parent = _crosspost_parent(entry)
+        if parent is not None and not _is_removed(parent):
+            entry = _with_crosspost_content(entry, parent)
+        else:
+            parent = None
         discussion = _discussion_url(entry)
         image_urls = _image_urls(entry)
         is_image = entry.is_gallery or entry.post_hint == "image"
         outbound = entry.url_overridden_by_dest or entry.url
+        discussion_label: str | None = None
         if entry.is_self or is_image:
             link = discussion or outbound or ""
             discussion_url = None
+            # The card opens this subreddit's thread; the spare button leads
+            # to the original post and its own discussion.
+            original = _discussion_url(parent) if parent is not None else None
+            if original is not None and parent is not None and parent.subreddit:
+                discussion_url = original
+                discussion_label = f"r/{parent.subreddit}"
         else:
             link = outbound or discussion or ""
             discussion_url = discussion
@@ -138,6 +168,7 @@ class RedditStrategy(ScraperStrategy):
             author=entry.author or "",
             timestamp=_timestamp(entry.created_utc),
             discussion_url=discussion_url,
+            discussion_label=discussion_label,
             image_url=image_urls[0] if image_urls else None,
             image_urls=image_urls,
             categories=(entry.link_flair_text,) if entry.link_flair_text else (),
@@ -151,7 +182,29 @@ class RedditStrategy(ScraperStrategy):
 def _is_excluded(post: RedditPost, *, allow_nsfw: bool = False) -> bool:
     if post.stickied or post.pinned or post.spoiler:
         return True
-    return post.over_18 and not allow_nsfw
+    parent = _crosspost_parent(post)
+    if parent is not None and parent.spoiler:
+        return True
+    over_18 = post.over_18 or (parent is not None and parent.over_18)
+    return over_18 and not allow_nsfw
+
+
+def _crosspost_parent(post: RedditPost) -> RedditPost | None:
+    if not post.crosspost_parent_list:
+        return None
+    raw_parent = post.crosspost_parent_list[0]
+    if not isinstance(raw_parent, dict):
+        return None
+    try:
+        return RedditPost.model_validate(raw_parent)
+    except ValidationError:
+        return None
+
+
+def _with_crosspost_content(post: RedditPost, parent: RedditPost) -> RedditPost:
+    return post.model_copy(
+        update={field: getattr(parent, field) for field in CROSSPOST_CONTENT_FIELDS},
+    )
 
 
 def _remember_entry_key(post: RedditPost, seen_entries: set[str]) -> bool:
