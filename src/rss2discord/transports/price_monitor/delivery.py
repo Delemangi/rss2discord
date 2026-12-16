@@ -1,5 +1,6 @@
 """Delivery stage for source-neutral price monitoring."""
 
+import logging
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import replace
@@ -32,6 +33,8 @@ from .planning import (
     record_price_health,
     requires_digest,
 )
+
+logger = logging.getLogger(__name__)
 
 # A catalog-wide sale can hold hundreds of qualifying drops; copy only the best.
 MAX_DIGEST_DEALS: Final = 10
@@ -409,7 +412,11 @@ def _deliver_digest(
         _record_attempt(dependencies, records)
         return PriceNotificationDeliveryResult.FAILED
     _mark_sent(dependencies, (record.notification_id for record in records))
-    _send_digest_deals(dependencies, feed, records)
+    try:
+        _send_digest_deals(dependencies, feed, records)
+    except Exception:  # noqa: RUF100  # noqa: BROAD_EXCEPT_OK
+        # The digest is delivered; a failed best-effort copy must not undo that.
+        logger.exception("Deal copies for feed %s failed", feed.id)
     return PriceNotificationDeliveryResult.DRAINED
 
 

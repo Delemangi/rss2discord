@@ -224,6 +224,22 @@ class DealsConfig(BaseModel):
     ] = {"MKD": Decimal(1000), "EUR": Decimal(15)}
     exclude_feeds: tuple[FeedIdValue, ...] = ()
 
+    @field_validator("min_savings")
+    @classmethod
+    def normalize_currencies(
+        cls,
+        value: Mapping[str, Decimal],
+    ) -> dict[str, Decimal]:
+        # Providers report upper-case codes, so ``mkd`` would never match.
+        normalized: dict[str, Decimal] = {}
+        for currency, amount in value.items():
+            key = currency.strip().upper()
+            if key in normalized:
+                msg = f"duplicate min_savings currency: {key}"
+                raise ValueError(msg)
+            normalized[key] = amount
+        return normalized
+
 
 class AppConfig(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(

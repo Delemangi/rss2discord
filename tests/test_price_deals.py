@@ -284,7 +284,7 @@ def test_low_recorded_by_the_drop_itself_is_still_a_new_low(
 
 def dependencies(
     history: PriceHistoryContext | None,
-    results: list[DiscordDeliveryResult],
+    results: list[DiscordDeliveryResult | Exception],
     *,
     deals: DealsConfig | None = RULE,
 ) -> Mock:
@@ -491,3 +491,38 @@ def test_invalid_deals_config_is_rejected(
 ) -> None:
     with pytest.raises(ValidationError, match=message):
         app_config(deals)
+
+
+def test_min_savings_currencies_are_case_insensitive() -> None:
+    rule = DealsConfig(webhook=DEALS_WEBHOOK, min_savings={"mkd": Decimal(500)})
+
+    assert rule.min_savings == {"MKD": Decimal(500)}
+
+
+def test_deal_copy_error_does_not_fail_the_delivered_card(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    deps = dependencies(
+        context(),
+        [DiscordDeliveryResult.DELIVERED, RuntimeError("boom")],
+    )
+
+    assert deliver_inline(deps) is price_monitor.PriceDeliveryOutcome.DELIVERED
+    assert "Deal copy from feed shop failed" in caplog.text
+
+
+def test_digest_deal_error_keeps_the_digest_delivered(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def explode(*_args: object) -> None:
+        raise sqlite3.OperationalError("busy")
+
+    monkeypatch.setattr(delivery, "_send_digest_deals", explode)
+    monkeypatch.setattr(delivery, "build_digest_messages", lambda *_a, **_k: [])
+    deps = dependencies(None, [])
+
+    result = delivery._deliver_digest(deps, feed(), (outbox_record(1, "1"),))
+
+    assert result is PriceNotificationDeliveryResult.DRAINED
+    assert "Deal copies for feed shop failed" in caplog.text

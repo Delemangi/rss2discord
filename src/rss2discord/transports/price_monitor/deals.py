@@ -97,7 +97,12 @@ def send_deal_copy(
         entry=message.entry,
         source_title=message.source_title,
     )
-    result = sender.send(copy, delivery.sleep)
+    try:
+        result = sender.send(copy, delivery.sleep)
+    except Exception:  # noqa: RUF100  # noqa: BROAD_EXCEPT_OK
+        # The source card is delivered; a failed copy must not fail the feed.
+        logger.exception("Deal copy from feed %s failed", message.feed.id)
+        return
     if result is DiscordDeliveryResult.DELIVERED:
         logger.info("Posted deal from feed %s to the deals channel", message.feed.id)
     elif result is not DiscordDeliveryResult.INTERRUPTED:
