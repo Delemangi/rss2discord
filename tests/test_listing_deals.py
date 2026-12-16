@@ -578,7 +578,7 @@ def test_missing_api_key_disables_listing_deals(
     app, store = make_listing_app(tmp_path, FakeSender([]), monkeypatch, api_key=None)
     with store:
         assert app._listing_deals is None
-    assert "environment variable OPENCODE_API_KEY is not set" in caplog.text
+    assert "listing_deals.api_key_env is not set" in caplog.text
 
 
 def test_delivered_entries_reach_the_listing_observer(

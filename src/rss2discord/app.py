@@ -67,8 +67,8 @@ class RSSToDiscord:
         api_key = os.environ.get(rule.api_key_env, "").strip()
         if not api_key:
             logger.warning(
-                "Listing deals disabled: environment variable %s is not set",
-                rule.api_key_env,
+                "Listing deals disabled: the variable named by "
+                "listing_deals.api_key_env is not set",
             )
             return None
         return ListingDealWorker(
