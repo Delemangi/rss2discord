@@ -10,11 +10,14 @@ MKD_PER_EUR: Final = Decimal("61.5")
 # real asks for the electronics these feeds cover.
 MIN_REAL_PRICE_MKD: Final = 500
 
+# The amount must stand alone: "12.5 €" is a decimal this parser does not
+# read, so it must not be mistaken for "5 €".
 _PRICE: Final = re.compile(
-    r"(?P<amount>\d{1,3}(?:[ . ]\d{3})+|\d+)(?:,\d{1,2})?\s*"
-    r"(?P<currency>€|eur|еур|евр[оа]?|ден\.?|мкд|mkd|den\.?)",
+    r"(?<![\d.,])(?P<amount>\d{1,3}(?:[ . ]\d{3})+|\d+)(?:,\d{1,2})?(?![\d.])\s*"
+    r"(?P<currency>€|(?:eur|еур|евр[оа]?|ден|мкд|mkd|den)(?!\w))",
     re.IGNORECASE,
 )
+_SEPARATORS: Final = re.compile(r"[ . ]")
 _EURO_TOKENS: Final = frozenset({"€", "eur", "еур", "евр", "евра", "евро"})
 
 
@@ -23,9 +26,8 @@ def parse_listing_price(text: str) -> int | None:
     match = _PRICE.search(text)
     if match is None:
         return None
-    amount = Decimal(re.sub(r"[ . ]", "", match.group("amount")))
-    currency = match.group("currency").casefold().rstrip(".")
-    if currency in _EURO_TOKENS:
+    amount = Decimal(_SEPARATORS.sub("", match.group("amount")))
+    if match.group("currency").casefold() in _EURO_TOKENS:
         amount *= MKD_PER_EUR
     denars = int(amount)
     return denars if denars > MIN_REAL_PRICE_MKD else None

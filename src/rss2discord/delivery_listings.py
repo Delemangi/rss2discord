@@ -66,11 +66,15 @@ class ListingObservationRepository:
         *,
         since: int,
     ) -> TypicalPrice | None:
-        """Return the median price of other listings of the same item."""
+        """Return the median of the distinct prices other listings asked.
+
+        Sellers repost one ad under new IDs, so identical prices count once;
+        otherwise a single reposted ad could supply every sample on its own.
+        """
         amounts = [
             int(row[0])
             for row in self._connection.execute(
-                "SELECT amount_mkd FROM listing_observations "
+                "SELECT DISTINCT amount_mkd FROM listing_observations "
                 "WHERE item_key = ? AND condition = ? AND observed_at >= ? "
                 "AND NOT (feed_id = ? AND entry_id = ?)",
                 (
