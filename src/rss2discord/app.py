@@ -1,6 +1,7 @@
 """Application wiring for discovery feeds and the scheduler runtime."""
 
 import logging
+import os
 import time
 from typing import Any
 
@@ -14,6 +15,7 @@ from .configuration import AppConfig, FeedConfig
 from .delivery_store import DeliveryStore
 from .discord.client import DiscordSender
 from .discovery import DiscoveryProcessor
+from .listing_deals.worker import ListingDealWorker
 from .models import EntryId
 from .providers.registry import build_discovery_strategies
 from .runtime.application import ApplicationRuntime
@@ -46,12 +48,38 @@ class RSSToDiscord:
             ),
             "reddit": RedditAdapter(),
         }
+        self._listing_deals = self._build_listing_deals()
         self._discovery = DiscoveryProcessor(
             config=self._config,
             store=self._store,
             sender=self._sender,
             adapters=self._adapters,
             runtime=self._runtime,
+            listing_observer=(
+                self._listing_deals.submit if self._listing_deals is not None else None
+            ),
+        )
+
+    def _build_listing_deals(self) -> ListingDealWorker | None:
+        rule = self._config.listing_deals
+        if rule is None:
+            return None
+        api_key = os.environ.get(rule.api_key_env, "").strip()
+        if not api_key:
+            logger.warning(
+                "Listing deals disabled: the variable named by "
+                "listing_deals.api_key_env is not set",
+            )
+            return None
+        return ListingDealWorker(
+            rule=rule,
+            api_key=api_key,
+            feed_ids=self._config.listing_deal_feed_ids(),
+            database_path=self._store.database_path,
+            deals_webhook=(
+                self._config.deals.webhook if self._config.deals is not None else None
+            ),
+            is_shutdown_requested=self.is_shutdown_requested,
         )
 
     def request_shutdown(self) -> None:
@@ -77,7 +105,18 @@ class RSSToDiscord:
         return JobOutcome.ATTEMPTED
 
     def run(self) -> None:
-        self._runtime.run(self._config, self._store, self._sender, self.process_feed)
+        if self._listing_deals is not None:
+            self._listing_deals.start()
+        try:
+            self._runtime.run(
+                self._config,
+                self._store,
+                self._sender,
+                self.process_feed,
+            )
+        finally:
+            if self._listing_deals is not None:
+                self._listing_deals.close()
 
     # Compatibility delegates for tests and callers that exercise the
     # discovery primitives directly.

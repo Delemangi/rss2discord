@@ -69,6 +69,27 @@ log_file_count: 5
 #     EUR: 15
 #   exclude_feeds: [] # Feed IDs that never post deals.
 
+# Optional AI deals for Pazar3 and Reklama5. Each delivered listing is sent to
+# an OpenAI-compatible chat model (OpenCode Go by default), which identifies
+# the product and rejects wanted ads, swaps, replicas, broken items, dealer
+# lists, and placeholder prices. Listings are recorded with their price, and
+# one priced well below the median of other recent listings of the same
+# product (same condition, last 90 days) counts as a deal. The API key is read
+# from the environment variable named by api_key_env, never from this file.
+# Start with post_deals: false to build history and review the logged
+# candidates; posting requires the deals section above. A repost of a posted
+# deal at the same price is not posted again for 30 days.
+# listing_deals:
+#   feeds: [] # Empty means every Pazar3 and Reklama5 feed.
+#   post_deals: false
+#   base_url: https://opencode.ai/inference/go/openai/v1
+#   model: deepseek-v4.1-flash
+#   api_key_env: OPENCODE_API_KEY
+#   min_below_typical_percentage: 25
+#   max_below_typical_percentage: 60 # Lower prices are usually scams or typos.
+#   min_samples: 5 # Other listings of the product needed first.
+#   min_savings_mkd: 1000
+
 # List of feeds to monitor
 feeds:
   # Example RSS feed
