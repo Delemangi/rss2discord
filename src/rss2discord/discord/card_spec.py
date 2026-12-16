@@ -13,6 +13,8 @@ DEFAULT_ACCENT_COLOR: Final = 5814783
 # side: cheaper is good news.
 PRICE_DECREASE_ACCENT_COLOR: Final = 0x3BA55D
 PRICE_INCREASE_ACCENT_COLOR: Final = 0xED4245
+# Gold sets an exceptional drop apart from the ordinary green price drops.
+DEAL_ACCENT_COLOR: Final = 0xF1C40F
 IS_COMPONENTS_V2: Final = 1 << 15
 TEXT_DISPLAY_COMPONENT: Final = 10
 SECTION_COMPONENT: Final = 9

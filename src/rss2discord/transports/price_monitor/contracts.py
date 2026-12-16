@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol
 
+from rss2discord.configuration import DealsConfig
 from rss2discord.defaults import PRICE_HISTORY_WINDOW_DAYS
 from rss2discord.discord.client import DiscordSender, SleepCallback
 from rss2discord.models import (
@@ -128,6 +129,8 @@ class PriceAlertDelivery:
     sleep: SleepCallback
     delay_between_posts: float
     is_shutdown_requested: Callable[[], bool]
+    # Where exceptional drops are copied; ``None`` disables deal detection.
+    deals: DealsConfig | None = None
 
 
 @dataclass(frozen=True, slots=True)

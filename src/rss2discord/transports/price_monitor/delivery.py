@@ -1,17 +1,18 @@
 """Delivery stage for source-neutral price monitoring."""
 
+import logging
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import replace
 from functools import partial
-from typing import assert_never
+from typing import Final, assert_never
 from uuid import uuid4
 
 from rss2discord.configuration import FeedConfig
 from rss2discord.defaults import PRICE_HISTORY_WINDOW_DAYS
 from rss2discord.discord.client import DiscordDeliveryResult
 from rss2discord.discord.message import WebhookMessage
-from rss2discord.models import PriceHistoryContext, PriceSnapshot
+from rss2discord.models import PriceDirection, PriceHistoryContext, PriceSnapshot
 from rss2discord.price_notifications import (
     PriceNotification,
     PriceNotificationDeliveryResult,
@@ -25,12 +26,18 @@ from .contracts import (
     PriceDeliveryOutcome,
     PriceDeliveryPlan,
 )
+from .deals import Deal, as_deal, find_deal, send_deal_copy
 from .digest import build_digest_messages
 from .planning import (
     finish_price_delivery,
     record_price_health,
     requires_digest,
 )
+
+logger = logging.getLogger(__name__)
+
+# A catalog-wide sale can hold hundreds of qualifying drops; copy only the best.
+MAX_DIGEST_DEALS: Final = 10
 
 
 def deliver_price_changes[PriceChangeT: DeliverablePriceChange](
@@ -137,6 +144,7 @@ def _deliver_inline_change[PriceChangeT: DeliverablePriceChange](
     result = dependencies.sender.send(message, dependencies.delivery.sleep)
     if result is DiscordDeliveryResult.DELIVERED:
         _persist_delivered_snapshot(change, dependencies)
+        send_deal_copy(message, dependencies.sender, dependencies.delivery)
         return PriceDeliveryOutcome.DELIVERED, history_contexts, True
     if result is DiscordDeliveryResult.INTERRUPTED:
         return PriceDeliveryOutcome.INTERRUPTED, history_contexts, False
@@ -163,14 +171,50 @@ def _price_change_message[PriceChangeT: DeliverablePriceChange](
             dependencies,
             (candidate.current for candidate in candidates),
         )
+    context = history_contexts.get(
+        (change.current.feed_id, change.current.product_id),
+    )
     return (
-        _with_price_history(
-            message,
-            history_contexts.get(
-                (change.current.feed_id, change.current.product_id),
-            ),
+        _with_deal(
+            _with_price_history(message, context),
+            change.current,
+            context,
+            dependencies.delivery,
         ),
         history_contexts,
+    )
+
+
+def _with_deal(
+    message: WebhookMessage,
+    current: PriceSnapshot,
+    context: PriceHistoryContext | None,
+    delivery: PriceAlertDelivery,
+) -> WebhookMessage:
+    """Restyle an exceptional drop as a deal; other cards pass unchanged."""
+    deal = _deal_for(message, current, context, delivery)
+    return message if deal is None else as_deal(message, deal)
+
+
+def _deal_for(
+    message: WebhookMessage,
+    current: PriceSnapshot,
+    context: PriceHistoryContext | None,
+    delivery: PriceAlertDelivery,
+) -> Deal | None:
+    if delivery.deals is None:
+        return None
+    return find_deal(message.entry, current, context, delivery.deals)
+
+
+def _record_snapshot(record: PriceNotificationRecord) -> PriceSnapshot:
+    return PriceSnapshot(
+        feed_id=record.feed_id,
+        product_id=record.product_id,
+        amount=record.current_amount,
+        formatted=record.current_price,
+        currency=record.currency,
+        available=True if record.entry.restocked else None,
     )
 
 
@@ -301,14 +345,7 @@ def _deliver_inline_cards(
     contexts = _load_price_history_contexts(
         dependencies,
         (
-            PriceSnapshot(
-                feed_id=record.feed_id,
-                product_id=record.product_id,
-                amount=record.current_amount,
-                formatted=record.current_price,
-                currency=record.currency,
-                available=True if record.entry.restocked else None,
-            )
+            _record_snapshot(record)
             for record in records
             if record.entry.price_change_percentage is not None
             or record.entry.restocked
@@ -321,17 +358,24 @@ def _deliver_inline_cards(
         if not _wait_before_next(dependencies, delay_before_next):
             return PriceNotificationDeliveryResult.INTERRUPTED
         delay_before_next = False
-        message = _with_price_history(
-            WebhookMessage(
-                feed=feed,
-                entry=record.entry,
-                source_title=record.source_title,
+        context = contexts.get((record.feed_id, record.product_id))
+        message = _with_deal(
+            _with_price_history(
+                WebhookMessage(
+                    feed=feed,
+                    entry=record.entry,
+                    source_title=record.source_title,
+                ),
+                context,
             ),
-            contexts.get((record.feed_id, record.product_id)),
+            _record_snapshot(record),
+            context,
+            dependencies.delivery,
         )
         result = dependencies.sender.send(message, dependencies.delivery.sleep)
         if result is DiscordDeliveryResult.DELIVERED:
             _mark_sent(dependencies, (record.notification_id,))
+            send_deal_copy(message, dependencies.sender, dependencies.delivery)
             delay_before_next = True
             continue
         if result is DiscordDeliveryResult.INTERRUPTED:
@@ -368,7 +412,63 @@ def _deliver_digest(
         _record_attempt(dependencies, records)
         return PriceNotificationDeliveryResult.FAILED
     _mark_sent(dependencies, (record.notification_id for record in records))
+    try:
+        _send_digest_deals(dependencies, feed, records)
+    except Exception:  # noqa: RUF100  # noqa: BROAD_EXCEPT_OK
+        # The digest is delivered; a failed best-effort copy must not undo that.
+        logger.exception("Deal copies for feed %s failed", feed.id)
     return PriceNotificationDeliveryResult.DRAINED
+
+
+def _send_digest_deals(
+    dependencies: PriceChangeDeliveryDependencies,
+    feed: FeedConfig,
+    records: Sequence[PriceNotificationRecord],
+) -> None:
+    """Copy the best deals hidden in a digest to the deals channel.
+
+    The digest already reached the source channel, so these copies are best
+    effort and capped: a catalog-wide sale should not flood the deals channel.
+    """
+    if dependencies.delivery.deals is None:
+        return
+    drops = tuple(
+        record
+        for record in records
+        if record.entry.price_direction is PriceDirection.DECREASE
+    )
+    if not drops:
+        return
+    contexts = _load_price_history_contexts(
+        dependencies,
+        (_record_snapshot(record) for record in drops),
+    )
+    found: list[tuple[Deal, WebhookMessage]] = []
+    for record in drops:
+        context = contexts.get((record.feed_id, record.product_id))
+        message = _with_price_history(
+            WebhookMessage(
+                feed=feed,
+                entry=record.entry,
+                source_title=record.source_title,
+            ),
+            context,
+        )
+        deal = _deal_for(
+            message,
+            _record_snapshot(record),
+            context,
+            dependencies.delivery,
+        )
+        if deal is not None:
+            found.append((deal, as_deal(message, deal)))
+    found.sort(key=lambda item: item[0].below_usual_percentage, reverse=True)
+    for index, (_deal, message) in enumerate(found[:MAX_DIGEST_DEALS]):
+        if dependencies.delivery.is_shutdown_requested():
+            return
+        if index and not _wait_before_next(dependencies, True):
+            return
+        send_deal_copy(message, dependencies.sender, dependencies.delivery)
 
 
 def _digest_history_loader(
