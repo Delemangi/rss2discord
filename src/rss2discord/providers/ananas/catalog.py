@@ -28,6 +28,7 @@ from rss2discord.providers.ananas.bounds import (
     ANANAS_ATTRIBUTES_TO_RETRIEVE,
     ANANAS_CATEGORY_PATH_PREFIX,
     ANANAS_COMPONENTS_FEED_URL,
+    ANANAS_COVERAGE_WARNING_RATIO,
     ANANAS_FEED_URL,
     ANANAS_GRAPHQL_ENDPOINT,
     ANANAS_GRAPHQL_MARKET,
@@ -274,7 +275,10 @@ class AnanasCatalogClient:
         )
         coverage = len(seen_inventory) / total
         if coverage < 1.0:
-            logger.warning(
+            logger.log(
+                logging.WARNING
+                if coverage < ANANAS_COVERAGE_WARNING_RATIO
+                else logging.DEBUG,
                 "Ananas catalog coverage %.4f (%s of %s inventory observations)",
                 coverage,
                 len(seen_inventory),

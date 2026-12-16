@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -469,6 +470,7 @@ def test_ananas_rejects_inconsistent_page_metadata(
 
 def test_ananas_accepts_ninety_nine_percent_coverage(
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     fake = FakeAlgolia(
         {
@@ -489,9 +491,38 @@ def test_ananas_accepts_ninety_nine_percent_coverage(
     )
     monkeypatch.setattr(ananas_catalog, "_perform_request", fake)
 
-    products = AnanasCatalogClient().fetch_catalog(ANANAS_FEED_URL)
+    with caplog.at_level(logging.WARNING, logger=ananas_catalog.__name__):
+        products = AnanasCatalogClient().fetch_catalog(ANANAS_FEED_URL)
 
     assert len(products) == 99
+    assert not caplog.records
+
+
+def test_ananas_warns_on_accepted_coverage_gap(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    fake = FakeAlgolia(
+        {
+            0: _page([_hit(index) for index in range(48)], total=100, pages=3),
+            1: _page(
+                [_hit(index) for index in range(48, 96)],
+                total=100,
+                pages=3,
+                page=1,
+            ),
+            2: _page([], total=100, pages=3, page=2),
+        },
+    )
+    monkeypatch.setattr(ananas_catalog, "_perform_request", fake)
+
+    with caplog.at_level(logging.WARNING, logger=ananas_catalog.__name__):
+        products = AnanasCatalogClient().fetch_catalog(ANANAS_FEED_URL)
+
+    assert len(products) == 96
+    assert [record.getMessage() for record in caplog.records] == [
+        "Ananas catalog coverage 0.9600 (96 of 100 inventory observations)",
+    ]
 
 
 def test_ananas_rejects_low_coverage(
