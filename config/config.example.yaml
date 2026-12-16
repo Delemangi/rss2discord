@@ -51,6 +51,24 @@ log_file_count: 5
 # health_webhook: "https://discord.com/api/webhooks/YOUR_WEBHOOK_ID/YOUR_WEBHOOK_TOKEN"
 # health_summary_interval: 86400
 
+# Optional deals channel. Every price feed checks each delivered price drop;
+# an exceptional one is posted in its own channel as a gold "Great deal" card
+# and copied to this webhook. A drop qualifies when it is the lowest price the
+# product has had since tracking began, at least min_below_usual_percentage
+# below its usual price (the time-weighted median over the previous 90 days),
+# tracked for at least min_tracked_days, saving at least min_savings in its own
+# currency, and not reported out of stock. A currency missing from min_savings
+# never qualifies. Digests copy at most their 10 best deals. Copies are best
+# effort: a failed copy is logged and not retried.
+# deals:
+#   webhook_ref: deals # Or webhook: "https://discord.com/api/webhooks/..."
+#   min_below_usual_percentage: 25
+#   min_tracked_days: 30
+#   min_savings:
+#     MKD: 1000
+#     EUR: 15
+#   exclude_feeds: [] # Feed IDs that never post deals.
+
 # List of feeds to monitor
 feeds:
   # Example RSS feed

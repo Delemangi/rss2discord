@@ -12,6 +12,7 @@ from rss2discord.defaults import (
     PRICE_HISTORY_WINDOW_DAYS,
     PRICE_HISTORY_WINDOWS,
     RESTOCK_HISTORY_WINDOW_DAYS,
+    USUAL_PRICE_WINDOW_DAYS,
 )
 from rss2discord.models import PriceHistoryContext, PriceHistoryWindow, PriceSnapshot
 
@@ -122,6 +123,75 @@ def _last_cheap_at(
     if not candidates:
         return None
     return max(row.observed_at for row in candidates)
+
+
+@dataclass(frozen=True, slots=True)
+class _DealHistory:
+    usual: _HistoryRow | None
+    is_new_low: bool
+
+
+def _deal_history(
+    observation: PriceSnapshot,
+    rows: Sequence[_HistoryRow],
+    extreme: _ExtremeRow | None,
+    now: int,
+) -> _DealHistory:
+    """Judge a drop against the history before its current run of prices.
+
+    Trailing rows at the current amount belong to the drop being judged (a
+    bulk scan records them before its outbox is delivered), so they and their
+    time are left out of both answers.
+    """
+    earlier = sorted(
+        (row for row in rows if row.currency == observation.currency),
+        key=lambda row: row.observed_at,
+    )
+    run_start = now
+    while earlier and earlier[-1].amount == observation.amount:
+        run_start = earlier.pop().observed_at
+    if not earlier:
+        return _DealHistory(usual=None, is_new_low=False)
+    # Pruned rows survive only in the extremes summary; its low counts when it
+    # was set before this run rather than by the run itself.
+    beaten_by_summary = (
+        extreme is not None
+        and extreme.low_amount <= observation.amount
+        and extreme.low_observed_at < run_start
+    )
+    return _DealHistory(
+        usual=_usual_price(earlier, run_start),
+        is_new_low=not beaten_by_summary
+        and all(row.amount > observation.amount for row in earlier),
+    )
+
+
+def _usual_price(
+    earlier: Sequence[_HistoryRow],
+    end: int,
+) -> _HistoryRow | None:
+    """Return the price in effect for most of the window before ``end``.
+
+    Each row's price lasts until the next row, so a short flash sale weighs
+    less than a price that held for weeks.
+    """
+    start = end - USUAL_PRICE_WINDOW_DAYS * _SECONDS_PER_DAY
+    weighted: list[tuple[_HistoryRow, int]] = []
+    for index, row in enumerate(earlier):
+        until = earlier[index + 1].observed_at if index + 1 < len(earlier) else end
+        duration = min(until, end) - max(row.observed_at, start)
+        if duration > 0:
+            weighted.append((row, duration))
+    if not weighted:
+        return None
+    weighted.sort(key=lambda item: item[0].amount)
+    half = sum(duration for _, duration in weighted) / 2
+    elapsed = 0
+    for row, duration in weighted:
+        elapsed += duration
+        if elapsed >= half:
+            return row
+    return weighted[-1][0]
 
 
 def _restock_context(
@@ -319,6 +389,13 @@ class PriceHistoryRepository:
                 )
                 if all_time is not None:
                     windows.append(all_time)
+                deal_history = _deal_history(
+                    observation,
+                    currency_rows,
+                    extreme,
+                    effective_now,
+                )
+                usual = deal_history.usual
                 outage_seconds, restock_count = _restock_context(
                     observation,
                     availability_by_product.get(product_id, ()),
@@ -338,6 +415,10 @@ class PriceHistoryRepository:
                     ),
                     restock_outage_seconds=outage_seconds,
                     restock_count_90d=restock_count,
+                    usual_amount=None if usual is None else usual.amount,
+                    usual_formatted=None if usual is None else usual.formatted,
+                    tracked_days=tracked_days,
+                    is_new_low=deal_history.is_new_low,
                 )
         return contexts
 

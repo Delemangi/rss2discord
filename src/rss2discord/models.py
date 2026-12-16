@@ -85,6 +85,9 @@ class EntryData:
     # Source-assigned accent bar colour, such as a warning's level; a price
     # move's direction still wins, and the feed's colour applies otherwise.
     accent_color: int | None = None
+    # Why a price drop counts as a great deal; set at delivery time only, so it
+    # is never persisted with the outbox entry.
+    deal_reason: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,6 +103,12 @@ class PriceHistoryContext:
     last_cheap_at: int | None = None
     restock_outage_seconds: int | None = None
     restock_count_90d: int | None = None
+    # Deal context: the time-weighted median price before the current run of
+    # this price, and whether the price is below every earlier one.
+    usual_amount: Decimal | None = None
+    usual_formatted: str | None = None
+    tracked_days: int | None = None
+    is_new_low: bool = False
 
 
 @dataclass(frozen=True, slots=True)

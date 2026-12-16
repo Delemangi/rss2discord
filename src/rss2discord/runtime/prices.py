@@ -11,7 +11,7 @@ from functools import partial
 from typing import Protocol, runtime_checkable
 from urllib.parse import urlsplit
 
-from rss2discord.configuration import AppConfig, FeedConfig
+from rss2discord.configuration import AppConfig, DealsConfig, FeedConfig
 from rss2discord.delivery_store import DeliveryStore
 from rss2discord.discord.client import DiscordSender, SleepCallback
 from rss2discord.fetch_errors import FeedFetchError, safe_error_cause
@@ -85,6 +85,7 @@ def build_price_jobs(
             retry_sleep,
             pazar3_pacer,
             cooldown_peer_ids(feed, config.feeds),
+            deals=_deals_for(feed, config.deals),
         )
         monitor = build_provider_price_monitor(feed, shared_dependencies)
         if monitor is None:
@@ -109,6 +110,12 @@ def build_price_jobs(
     return tuple(jobs)
 
 
+def _deals_for(feed: FeedConfig, deals: DealsConfig | None) -> DealsConfig | None:
+    if deals is None or feed.id in deals.exclude_feeds:
+        return None
+    return deals
+
+
 def _feed_host(feed: FeedConfig) -> str:
     return (urlsplit(feed.url).hostname or "").casefold()
 
@@ -119,6 +126,8 @@ def _shared_monitor_dependencies(
     retry_sleep: _RetrySleepAdapter,
     pazar3_pacer: Pazar3RequestPacer,
     cooldown_peer_feed_ids: tuple[str, ...],
+    *,
+    deals: DealsConfig | None,
 ) -> SharedPriceMonitorDependencies:
     return SharedPriceMonitorDependencies(
         snapshots=dependencies.store,
@@ -136,6 +145,7 @@ def _shared_monitor_dependencies(
             sleep=dependencies.sleep,
             delay_between_posts=dependencies.delay_between_posts,
             is_shutdown_requested=dependencies.is_shutdown_requested,
+            deals=deals,
         ),
         pazar3_pacer=pazar3_pacer,
         cooldown_peer_feed_ids=cooldown_peer_feed_ids,

@@ -15,6 +15,7 @@ from rss2discord.discord.card_metrics import (
 )
 from rss2discord.discord.card_spec import (
     CONTAINER_COMPONENT,
+    DEAL_ACCENT_COLOR,
     DEFAULT_ACCENT_COLOR,
     ELLIPSIS,
     IS_COMPONENTS_V2,
@@ -91,13 +92,15 @@ def build_components_v2_payload(
     title = entry.title
     if presentation is not None:
         title = presentation.title
+    elif entry.deal_reason is not None:
+        title = f"Great deal: {entry.title}"
     elif entry.price_direction is PriceDirection.DECREASE:
         title = f"Price drop: {entry.title}"
     elif entry.price_direction is PriceDirection.INCREASE:
         title = f"Price rise: {entry.title}"
     heading = _build_heading(title, link)
     severity = presentation.severity if presentation is not None else None
-    badge = f"**{severity.upper()} SEVERITY**" if severity else None
+    badge = _badge(severity, entry.deal_reason)
     metrics_with_details, headline_discount_badge = metrics_with_price_details(entry)
     metrics = build_metrics(
         metrics_with_details,
@@ -243,9 +246,20 @@ def _text_display(content: str) -> dict[str, JSONValue]:
     return {"content": content, "type": TEXT_DISPLAY_COMPONENT}
 
 
+def _badge(severity: str | None, deal_reason: str | None) -> str | None:
+    if severity:
+        return f"**{severity.upper()} SEVERITY**"
+    if deal_reason is not None:
+        return f"🔥 **{deal_reason}**"
+    return None
+
+
 def _accent_color(feed: FeedConfig, entry: EntryData) -> int:
     """Direction wins over the feed's colour: which way the price moved is the
-    whole point of the alert, and matters more than per-feed branding."""
+    whole point of the alert, and matters more than per-feed branding. A deal
+    outranks both, since it is the rarest and most actionable alert."""
+    if entry.deal_reason is not None:
+        return DEAL_ACCENT_COLOR
     match entry.price_direction:
         case PriceDirection.DECREASE:
             return PRICE_DECREASE_ACCENT_COLOR

@@ -176,6 +176,55 @@ class FeedConfig(BaseModel):
             raise ValueError(msg)
 
 
+def _resolve_webhook_ref(
+    section: dict[object, object],
+    webhooks: Mapping[object, object],
+    owner: str,
+) -> dict[object, object]:
+    if "webhook_ref" not in section:
+        return section
+    resolved = dict(section)
+    ref = resolved.pop("webhook_ref")
+    if "webhook" in resolved:
+        msg = f"{owner} must set only one of webhook or webhook_ref"
+        raise ValueError(msg)
+    if not isinstance(ref, str) or not ref:
+        msg = f"{owner} webhook_ref must be a non-empty string"
+        raise ValueError(msg)
+    webhook = webhooks.get(ref)
+    if not isinstance(webhook, str) or not webhook:
+        msg = f"unknown webhook_ref: {ref}"
+        raise ValueError(msg)
+    resolved["webhook"] = webhook
+    return resolved
+
+
+class DealsConfig(BaseModel):
+    """Repost exceptional price drops from every price feed to one channel."""
+
+    model_config: ClassVar[ConfigDict] = ConfigDict(
+        extra="forbid",
+        frozen=True,
+        hide_input_in_errors=True,
+        str_strip_whitespace=True,
+    )
+
+    webhook: NonEmptyString
+    # How far below the product's usual price the new price must be.
+    min_below_usual_percentage: Annotated[
+        float,
+        Field(gt=0, lt=100, allow_inf_nan=False),
+    ] = 25
+    # History needed before a product's usual price is trusted.
+    min_tracked_days: Annotated[int, Field(ge=1)] = 30
+    # Smallest saving per currency; a currency missing here never qualifies.
+    min_savings: Mapping[
+        Annotated[str, Field(min_length=1)],
+        Annotated[Decimal, Field(ge=0)],
+    ] = {"MKD": Decimal(1000), "EUR": Decimal(15)}
+    exclude_feeds: tuple[FeedIdValue, ...] = ()
+
+
 class AppConfig(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(
         extra="forbid",
@@ -197,6 +246,7 @@ class AppConfig(BaseModel):
     log_file_count: Annotated[int, Field(ge=0)] = 5
     health_webhook: NonEmptyString | None = None
     health_summary_interval: Annotated[float, Field(ge=1, allow_inf_nan=False)] = 86_400
+    deals: DealsConfig | None = None
     feeds: tuple[FeedConfig, ...] = ()
 
     @model_validator(mode="before")
@@ -207,29 +257,30 @@ class AppConfig(BaseModel):
         webhooks = data.get("webhooks")
         if not isinstance(webhooks, Mapping):
             webhooks = {}
+        resolved_data = dict(data)
+        deals = data.get("deals")
+        if isinstance(deals, dict):
+            resolved_data["deals"] = _resolve_webhook_ref(deals, webhooks, "deals")
         feeds = data.get("feeds")
-        if not isinstance(feeds, (list, tuple)):
-            return data
-        resolved: list[object] = []
-        for feed in feeds:
-            if not isinstance(feed, dict) or "webhook_ref" not in feed:
-                resolved.append(feed)
-                continue
-            feed_data = dict(feed)
-            ref = feed_data.pop("webhook_ref")
-            if "webhook" in feed_data:
-                msg = "feed must set only one of webhook or webhook_ref"
-                raise ValueError(msg)
-            if not isinstance(ref, str) or not ref:
-                msg = "feed webhook_ref must be a non-empty string"
-                raise ValueError(msg)
-            webhook = webhooks.get(ref)
-            if not isinstance(webhook, str) or not webhook:
-                msg = f"unknown webhook_ref: {ref}"
-                raise ValueError(msg)
-            feed_data["webhook"] = webhook
-            resolved.append(feed_data)
-        return {**data, "feeds": tuple(resolved)}
+        if isinstance(feeds, (list, tuple)):
+            resolved_data["feeds"] = tuple(
+                _resolve_webhook_ref(feed, webhooks, "feed")
+                if isinstance(feed, dict)
+                else feed
+                for feed in feeds
+            )
+        return resolved_data
+
+    @model_validator(mode="after")
+    def require_known_deal_feeds(self) -> Self:
+        if self.deals is None:
+            return self
+        feed_ids = {feed.id for feed in self.feeds}
+        unknown = sorted(set(self.deals.exclude_feeds) - feed_ids)
+        if unknown:
+            msg = f"deals exclude_feeds lists unknown feeds: {', '.join(unknown)}"
+            raise ValueError(msg)
+        return self
 
     @model_validator(mode="after")
     def require_unique_feed_ids(self) -> Self:
