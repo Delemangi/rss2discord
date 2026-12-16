@@ -7,6 +7,8 @@ PRICE_HISTORY_WINDOW_DAYS: Final = 30
 # Raw observations back the finite windows; older rows are pruned while the
 # per-product extremes table keeps all-time comparisons available.
 PRICE_HISTORY_RETENTION_DAYS: Final = 730
+# Classified listings back typical prices for this long.
+LISTING_HISTORY_RETENTION_DAYS: Final = 180
 # A deal is judged against the typical price over this window.
 USUAL_PRICE_WINDOW_DAYS: Final = 90
 # Restock context counts transitions inside this recent window.

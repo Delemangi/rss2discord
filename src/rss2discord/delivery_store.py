@@ -11,12 +11,14 @@ from types import TracebackType
 from typing import Final, Self
 
 from rss2discord.defaults import (
+    LISTING_HISTORY_RETENTION_DAYS,
     PRICE_HISTORY_RETENTION_DAYS,
     PRICE_HISTORY_WINDOW_DAYS,
 )
 from rss2discord.delivery_discovery import DiscoveryStateRepository
 from rss2discord.delivery_health import HealthRepository
 from rss2discord.delivery_history import PriceHistoryRepository
+from rss2discord.delivery_listings import ListingObservationRepository
 from rss2discord.delivery_notifications import PriceNotificationRepository
 from rss2discord.delivery_prices import PriceSnapshotRepository
 from rss2discord.delivery_schema import initialize_schema
@@ -53,6 +55,7 @@ class RetentionResult:
     price_snapshots: int = 0
     price_extremes: int = 0
     availability_history: int = 0
+    listing_observations: int = 0
 
     @property
     def total(self) -> int:
@@ -63,6 +66,7 @@ class RetentionResult:
             + self.price_snapshots
             + self.price_extremes
             + self.availability_history
+            + self.listing_observations
         )
 
 
@@ -106,6 +110,7 @@ class DeliveryStore:
         self._history = PriceHistoryRepository(self._connection)
         self._notifications = PriceNotificationRepository(self._connection)
         self._health = HealthRepository(self._connection)
+        self._listings = ListingObservationRepository(self._connection)
 
     def _initialize_with_retry(self) -> None:
         """Retry a transient lock; a real schema or I/O failure still escapes."""
@@ -118,6 +123,10 @@ class DeliveryStore:
                 time.sleep(0.5 * (attempt + 1))
             else:
                 return
+
+    @property
+    def listings(self) -> ListingObservationRepository:
+        return self._listings
 
     @property
     def database_path(self) -> Path:
@@ -420,6 +429,9 @@ class DeliveryStore:
             price_snapshots=max(0, snapshots),
             price_extremes=max(0, extremes),
             availability_history=max(0, availability + evicted_availability),
+            listing_observations=self._listings.prune(
+                now - LISTING_HISTORY_RETENTION_DAYS * 86_400,
+            ),
         )
 
     def vacuum(self) -> bool:

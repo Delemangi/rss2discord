@@ -40,6 +40,7 @@ def initialize_schema(connection: sqlite3.Connection) -> None:
         _migrate_legacy_price_cursors(connection)
         _drop_legacy_tables(connection)
         _create_health_state(connection)
+        _create_listing_observations(connection)
     connection.execute("PRAGMA foreign_keys = ON")
 
 
@@ -353,4 +354,20 @@ def _create_health_state(connection: sqlite3.Connection) -> None:
         "UPDATE health_state SET state = 'failed', "
         "cause = COALESCE(cause, 'LegacyState') "
         "WHERE state IN ('unknown', 'quarantined', 'recovery_required')",
+    )
+
+
+def _create_listing_observations(connection: sqlite3.Connection) -> None:
+    """Classified marketplace listings, the history behind listing deals."""
+    connection.execute(
+        "CREATE TABLE IF NOT EXISTS listing_observations ("
+        "feed_id TEXT NOT NULL, entry_id TEXT NOT NULL, item TEXT NOT NULL, "
+        "item_key TEXT NOT NULL, "
+        "condition TEXT NOT NULL, amount_mkd INTEGER NOT NULL, "
+        "observed_at INTEGER NOT NULL, deal_posted_at INTEGER, "
+        "PRIMARY KEY(feed_id, entry_id)) WITHOUT ROWID",
+    )
+    connection.execute(
+        "CREATE INDEX IF NOT EXISTS listing_observations_item "
+        "ON listing_observations (item_key, condition, observed_at)",
     )

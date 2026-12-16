@@ -1,5 +1,6 @@
 import logging
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -73,6 +74,10 @@ class DiscoveryRuntime(Protocol):
     def is_shutdown_requested(self) -> bool: ...
 
 
+# Receives each delivered entry, for example to classify marketplace listings.
+ListingObserver = Callable[[FeedConfig, EntryId, EntryData, str], None]
+
+
 class DiscoveryProcessor:
     """Run one feed's discovery, baseline, dedupe, delivery, and health flow."""
 
@@ -83,12 +88,15 @@ class DiscoveryProcessor:
         sender: DiscordSender,
         adapters: dict[str, SourceAdapter],
         runtime: DiscoveryRuntime,
+        *,
+        listing_observer: ListingObserver | None = None,
     ) -> None:
         self._config = config
         self._store = store
         self._sender = sender
         self._adapters = adapters
         self._runtime = runtime
+        self._listing_observer = listing_observer
 
     def is_shutdown_requested(self) -> bool:
         return self._runtime.is_shutdown_requested()
@@ -568,6 +576,8 @@ class DiscoveryProcessor:
             tuple(entry_id for entry_id, _ in pending),
         ):
             return EntryProcessingOutcome.INTERRUPTED
+        for entry_id, entry in pending:
+            self._observe_listing(feed, entry_id, entry, source_title)
         if not self._runtime.sleep(self._config.delay_between_posts):
             return EntryProcessingOutcome.INTERRUPTED
         return EntryProcessingOutcome.COMPLETED
@@ -591,9 +601,20 @@ class DiscoveryProcessor:
             return EntryProcessingOutcome.DELIVERY_FAILED
         if not self.persist_delivery(feed.id, entry_id):
             return EntryProcessingOutcome.INTERRUPTED
+        self._observe_listing(feed, entry_id, entry, source_title)
         if not self._runtime.sleep(self._config.delay_between_posts):
             return EntryProcessingOutcome.INTERRUPTED
         return EntryProcessingOutcome.COMPLETED
+
+    def _observe_listing(
+        self,
+        feed: FeedConfig,
+        entry_id: EntryId,
+        entry: EntryData,
+        source_title: str,
+    ) -> None:
+        if self._listing_observer is not None:
+            self._listing_observer(feed, entry_id, entry, source_title)
 
     @staticmethod
     def _adapt_entry[EntryT](

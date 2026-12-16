@@ -241,6 +241,50 @@ class DealsConfig(BaseModel):
         return normalized
 
 
+LISTING_DEAL_STRATEGIES: Final = frozenset({"pazar3", "reklama5"})
+
+
+class ListingDealsConfig(BaseModel):
+    """Classify new marketplace listings with an LLM and spot underpriced ones."""
+
+    model_config: ClassVar[ConfigDict] = ConfigDict(
+        extra="forbid",
+        frozen=True,
+        hide_input_in_errors=True,
+        str_strip_whitespace=True,
+    )
+
+    # Feeds to classify; empty means every Pazar3 and Reklama5 feed.
+    feeds: tuple[FeedIdValue, ...] = ()
+    # Post deals to the deals channel; otherwise only record and log them.
+    post_deals: bool = False
+    base_url: NonEmptyString = "https://opencode.ai/inference/go/openai/v1"
+    model: NonEmptyString = "deepseek-v4.1-flash"
+    # Environment variable holding the API key, so the key stays out of config.
+    api_key_env: NonEmptyString = "OPENCODE_API_KEY"
+    min_below_typical_percentage: Annotated[
+        float,
+        Field(gt=0, lt=100, allow_inf_nan=False),
+    ] = 25
+    # Far below the typical price usually means a scam, a typo, or a fake.
+    max_below_typical_percentage: Annotated[
+        float,
+        Field(gt=0, lt=100, allow_inf_nan=False),
+    ] = 60
+    min_samples: Annotated[int, Field(ge=2)] = 5
+    min_savings_mkd: Annotated[int, Field(ge=0)] = 1000
+
+    @model_validator(mode="after")
+    def require_ordered_bounds(self) -> Self:
+        if self.max_below_typical_percentage <= self.min_below_typical_percentage:
+            msg = (
+                "listing_deals max_below_typical_percentage must exceed "
+                "min_below_typical_percentage"
+            )
+            raise ValueError(msg)
+        return self
+
+
 class AppConfig(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(
         extra="forbid",
@@ -263,6 +307,7 @@ class AppConfig(BaseModel):
     health_webhook: NonEmptyString | None = None
     health_summary_interval: Annotated[float, Field(ge=1, allow_inf_nan=False)] = 86_400
     deals: DealsConfig | None = None
+    listing_deals: ListingDealsConfig | None = None
     feeds: tuple[FeedConfig, ...] = ()
 
     @model_validator(mode="before")
@@ -297,6 +342,38 @@ class AppConfig(BaseModel):
             msg = f"deals exclude_feeds lists unknown feeds: {', '.join(unknown)}"
             raise ValueError(msg)
         return self
+
+    @model_validator(mode="after")
+    def require_valid_listing_deals(self) -> Self:
+        listing_deals = self.listing_deals
+        if listing_deals is None:
+            return self
+        if listing_deals.post_deals and self.deals is None:
+            msg = "listing_deals post_deals requires the deals section"
+            raise ValueError(msg)
+        strategies = {feed.id: feed.strategy for feed in self.feeds}
+        invalid = sorted(
+            feed_id
+            for feed_id in listing_deals.feeds
+            if strategies.get(feed_id) not in LISTING_DEAL_STRATEGIES
+        )
+        if invalid:
+            msg = (
+                "listing_deals feeds must be Pazar3 or Reklama5 feeds: "
+                f"{', '.join(invalid)}"
+            )
+            raise ValueError(msg)
+        return self
+
+    def listing_deal_feed_ids(self) -> frozenset[str]:
+        """Return the feeds whose new listings are classified."""
+        if self.listing_deals is None:
+            return frozenset()
+        if self.listing_deals.feeds:
+            return frozenset(self.listing_deals.feeds)
+        return frozenset(
+            feed.id for feed in self.feeds if feed.strategy in LISTING_DEAL_STRATEGIES
+        )
 
     @model_validator(mode="after")
     def require_unique_feed_ids(self) -> Self:
