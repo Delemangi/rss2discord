@@ -232,6 +232,9 @@ class DeliveryStore:
             now=now,
         )
 
+    def record_deal_post(self, snapshot: PriceSnapshot, posted_at: int) -> None:
+        self._history.record_deal_post(snapshot, posted_at)
+
     # Durable price-notification outbox ----------------------------------
 
     def record_price_scan(

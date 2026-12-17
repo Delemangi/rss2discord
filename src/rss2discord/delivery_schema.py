@@ -41,6 +41,7 @@ def initialize_schema(connection: sqlite3.Connection) -> None:
         _drop_legacy_tables(connection)
         _create_health_state(connection)
         _create_listing_observations(connection)
+        _create_price_deal_posts(connection)
     connection.execute("PRAGMA foreign_keys = ON")
 
 
@@ -354,6 +355,16 @@ def _create_health_state(connection: sqlite3.Connection) -> None:
         "UPDATE health_state SET state = 'failed', "
         "cause = COALESCE(cause, 'LegacyState') "
         "WHERE state IN ('unknown', 'quarantined', 'recovery_required')",
+    )
+
+
+def _create_price_deal_posts(connection: sqlite3.Connection) -> None:
+    """The last price posted to the deals channel for each product."""
+    connection.execute(
+        "CREATE TABLE IF NOT EXISTS price_deal_posts ("
+        "feed_id TEXT NOT NULL, product_id TEXT NOT NULL, currency TEXT NOT NULL, "
+        "amount TEXT NOT NULL, posted_at INTEGER NOT NULL, "
+        "PRIMARY KEY (feed_id, product_id, currency)) WITHOUT ROWID",
     )
 
 

@@ -25,7 +25,18 @@ def test_anhoch_catalog_client_rejects_response_too_large_by_declared_bytes(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # Given
-    get = RecordingGet([StubResponse(b"{}", headers={"Content-Length": "2097153"})])
+    get = RecordingGet(
+        [
+            StubResponse(
+                b"{}",
+                headers={
+                    "Content-Length": str(
+                        anhoch_catalog.MAX_ANHOCH_CATALOG_RESPONSE_BYTES + 1,
+                    ),
+                },
+            ),
+        ],
+    )
     monkeypatch.setattr(requests, "get", get)
 
     # When / Then
@@ -47,7 +58,11 @@ def test_anhoch_catalog_client_rejects_response_too_large_by_streamed_bytes(
         [
             StubResponse(
                 b"{}",
-                chunks=(b"x" * 1_048_576, b"y" * 1_048_576, b"z"),
+                chunks=(
+                    b"x" * (anhoch_catalog.MAX_ANHOCH_CATALOG_RESPONSE_BYTES // 2),
+                    b"y" * (anhoch_catalog.MAX_ANHOCH_CATALOG_RESPONSE_BYTES // 2),
+                    b"z",
+                ),
             ),
         ],
     )

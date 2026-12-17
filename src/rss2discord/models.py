@@ -109,6 +109,9 @@ class PriceHistoryContext:
     usual_formatted: str | None = None
     tracked_days: int | None = None
     is_new_low: bool = False
+    # The price this product was last posted at as a deal, so a price inching
+    # below it is not announced again.
+    last_deal_amount: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)

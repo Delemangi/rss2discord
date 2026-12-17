@@ -5,6 +5,7 @@ import pytest
 import requests
 
 from rss2discord.models import SourceMetric
+from rss2discord.providers.anhoch.catalog import MAX_ANHOCH_LATEST_RESPONSE_BYTES
 from rss2discord.providers.anhoch.strategy import AnhochStrategy
 from rss2discord.transports import FeedFetchError
 from tests.anhoch_helpers import (
@@ -146,7 +147,7 @@ def test_anhoch_strategy_rejects_oversized_response(
         [
             StubResponse(
                 b"{}",
-                headers={"Content-Length": "1048577"},
+                headers={"Content-Length": str(MAX_ANHOCH_LATEST_RESPONSE_BYTES + 1)},
             ),
         ],
     )
@@ -196,7 +197,10 @@ def test_anhoch_strategy_rejects_oversized_redirect_response(
     redirect = StubResponse(
         b"ignored",
         status_code=302,
-        headers={"Content-Length": "1048577", "Location": "/products"},
+        headers={
+            "Content-Length": str(MAX_ANHOCH_LATEST_RESPONSE_BYTES + 1),
+            "Location": "/products",
+        },
     )
     final = StubResponse(page_payload(1, 1, []))
     monkeypatch.setattr(requests, "get", RedirectingGet(redirect, final))

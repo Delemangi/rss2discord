@@ -57,6 +57,7 @@ def context(
     usual: str | None = "10000",
     tracked_days: int | None = 60,
     is_new_low: bool = True,
+    last_deal: str | None = None,
 ) -> PriceHistoryContext:
     return PriceHistoryContext(
         low=Decimal(6000),
@@ -68,6 +69,7 @@ def context(
         usual_formatted=None if usual is None else f"{usual} MKD",
         tracked_days=tracked_days,
         is_new_low=is_new_low,
+        last_deal_amount=None if last_deal is None else Decimal(last_deal),
     )
 
 
@@ -128,6 +130,12 @@ def test_lowest_price_far_below_the_usual_price_is_a_deal() -> None:
         (drop_entry(), snapshot("6000"), context(usual=None), "no usual price"),
         (drop_entry(), snapshot("8000"), context(), "only 20% below usual"),
         (drop_entry(), snapshot("2000"), context(usual="2900"), "saves 900 MKD"),
+        (
+            drop_entry(),
+            snapshot("6000"),
+            context(last_deal="6900"),
+            "only 900 MKD under the last posted deal",
+        ),
     ],
 )
 def test_ordinary_drops_are_not_deals(
@@ -232,6 +240,34 @@ def test_usual_price_needs_prior_history(connection: sqlite3.Connection) -> None
     )
 
     assert "1" not in contexts or contexts["1"].usual_amount is None
+
+
+def test_price_inching_below_a_posted_deal_is_not_a_new_deal(
+    connection: sqlite3.Connection,
+) -> None:
+    record(connection, "10000", NOW - 60 * DAY)
+    record(connection, "6000", NOW - 2 * DAY)
+    PriceHistoryRepository(connection).record_deal_post(snapshot("6000"), NOW - 2 * DAY)
+
+    loaded = load_context(connection, "5900")
+
+    assert loaded.is_new_low
+    assert loaded.last_deal_amount == Decimal(6000)
+    assert find_deal(drop_entry(), snapshot("5900"), loaded, RULE) is None
+
+
+def test_slow_slide_after_a_deal_is_posted_once_it_adds_up(
+    connection: sqlite3.Connection,
+) -> None:
+    record(connection, "10000", NOW - 60 * DAY)
+    PriceHistoryRepository(connection).record_deal_post(snapshot("6000"), NOW - 9 * DAY)
+    for step, amount in enumerate(("6000", "5800", "5600", "5400", "5200")):
+        record(connection, amount, NOW - (9 - step) * DAY)
+
+    loaded = load_context(connection, "5000")
+
+    assert loaded.last_deal_amount == Decimal(6000)
+    assert find_deal(drop_entry(), snapshot("5000"), loaded, RULE) is not None
 
 
 def test_returning_to_an_earlier_low_is_not_a_new_low(
@@ -386,6 +422,26 @@ def outbox_record(notification_id: int, product_id: str) -> PriceNotificationRec
         observed_at=NOW,
         attempts=0,
     )
+
+
+def test_posted_deal_price_is_recorded() -> None:
+    deps = dependencies(context(), [DiscordDeliveryResult.DELIVERED] * 2)
+
+    deliver_inline(deps)
+
+    (call,) = deps.snapshots.record_deal_post.call_args_list
+    assert call.args[0].amount == Decimal(6000)
+
+
+def test_failed_deal_copy_is_not_recorded() -> None:
+    deps = dependencies(
+        context(),
+        [DiscordDeliveryResult.DELIVERED, DiscordDeliveryResult.FAILED],
+    )
+
+    deliver_inline(deps)
+
+    deps.snapshots.record_deal_post.assert_not_called()
 
 
 def test_outbox_inline_card_copies_a_deal() -> None:

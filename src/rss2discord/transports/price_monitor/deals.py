@@ -37,7 +37,10 @@ def find_deal(
     A deal must set a new low for the product since tracking began, sit far
     enough below its usual price, and save a meaningful amount. Prices that
     flip between two values never pass, because their usual price already
-    includes the low, and returning to an earlier low is not a new low.
+    includes the low, and returning to an earlier low is not a new low. After
+    a deal is posted, the next one must undercut it by the minimum saving
+    too, so a price inching down does not repost it, while a slow slide
+    still reposts once its total drop counts.
     """
     if (
         context is None
@@ -54,6 +57,9 @@ def find_deal(
     min_saving = rule.min_savings.get(current.currency)
     saving = context.usual_amount - current.amount
     if min_saving is None or saving <= 0 or saving < min_saving:
+        return None
+    last_deal = context.last_deal_amount
+    if last_deal is not None and last_deal - current.amount < min_saving:
         return None
     below = saving / context.usual_amount * 100
     if below < Decimal(str(rule.min_below_usual_percentage)):
@@ -80,7 +86,7 @@ def send_deal_copy(
     message: WebhookMessage,
     sender: DiscordSender,
     delivery: PriceAlertDelivery,
-) -> None:
+) -> bool:
     """Repost a delivered deal card to the deals channel, best effort.
 
     The source channel already has the alert, so a failed copy is logged and
@@ -88,7 +94,7 @@ def send_deal_copy(
     """
     rule = delivery.deals
     if rule is None or message.entry.deal_reason is None:
-        return
+        return False
     copy = WebhookMessage(
         feed=cast(
             FeedConfig,
@@ -102,12 +108,14 @@ def send_deal_copy(
     except Exception:  # noqa: RUF100  # noqa: BROAD_EXCEPT_OK
         # The source card is delivered; a failed copy must not fail the feed.
         logger.exception("Deal copy from feed %s failed", message.feed.id)
-        return
+        return False
     if result is DiscordDeliveryResult.DELIVERED:
         logger.info("Posted deal from feed %s to the deals channel", message.feed.id)
-    elif result is not DiscordDeliveryResult.INTERRUPTED:
+        return True
+    if result is not DiscordDeliveryResult.INTERRUPTED:
         logger.warning(
             "Deal copy from feed %s failed: %s",
             message.feed.id,
             result.name,
         )
+    return False
