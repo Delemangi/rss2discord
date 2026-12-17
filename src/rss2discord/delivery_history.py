@@ -129,7 +129,6 @@ def _last_cheap_at(
 class _DealHistory:
     usual: _HistoryRow | None
     is_new_low: bool
-    previous_low: Decimal | None = None
 
 
 def _deal_history(
@@ -161,7 +160,6 @@ def _deal_history(
     return _DealHistory(
         usual=_usual_price(earlier, run_start),
         is_new_low=previous_low > observation.amount,
-        previous_low=previous_low,
     )
 
 
@@ -332,6 +330,7 @@ class PriceHistoryRepository:
         for chunk in _chunks(tuple(observations), _HISTORY_CHUNK_SIZE):
             rows_by_product = self._rows_by_product(feed_id, chunk, effective_now)
             extremes = self._extremes_by_product(feed_id, chunk)
+            deal_posts = self._deal_posts_by_product(feed_id, chunk)
             availability_by_product = self._availability_by_product(
                 feed_id,
                 tuple(
@@ -418,7 +417,9 @@ class PriceHistoryRepository:
                     usual_formatted=None if usual is None else usual.formatted,
                     tracked_days=tracked_days,
                     is_new_low=deal_history.is_new_low,
-                    previous_low_amount=deal_history.previous_low,
+                    last_deal_amount=deal_posts.get(
+                        (product_id, observation.currency),
+                    ),
                 )
         return contexts
 
@@ -452,6 +453,43 @@ class PriceHistoryRepository:
             product_id: tuple(product_rows)
             for product_id, product_rows in grouped.items()
         }
+
+    def record_deal_post(self, snapshot: PriceSnapshot, posted_at: int) -> None:
+        """Remember the price a product was last posted at as a deal."""
+        with self._connection:
+            self._connection.execute(
+                "INSERT INTO price_deal_posts "
+                "(feed_id, product_id, currency, amount, posted_at) "
+                "VALUES (?, ?, ?, ?, ?) "
+                "ON CONFLICT (feed_id, product_id, currency) DO UPDATE SET "
+                "amount = excluded.amount, posted_at = excluded.posted_at",
+                (
+                    snapshot.feed_id,
+                    snapshot.product_id,
+                    snapshot.currency,
+                    str(snapshot.amount),
+                    posted_at,
+                ),
+            )
+
+    def _deal_posts_by_product(
+        self,
+        feed_id: str,
+        product_ids: tuple[str, ...],
+    ) -> dict[tuple[str, str], Decimal]:
+        placeholders = ", ".join("?" for _ in product_ids)
+        rows = self._connection.execute(
+            "SELECT product_id, currency, amount FROM price_deal_posts "  # noqa: S608
+            f"WHERE feed_id = ? AND product_id IN ({placeholders})",
+            (feed_id, *product_ids),
+        )
+        result: dict[tuple[str, str], Decimal] = {}
+        for product_id, currency, amount in rows:
+            try:
+                result[str(product_id), str(currency)] = Decimal(str(amount))
+            except InvalidOperation:
+                continue
+        return result
 
     def _extremes_by_product(
         self,

@@ -58,8 +58,9 @@ log_file_count: 5
 # below its usual price (the time-weighted median over the previous 90 days),
 # tracked for at least min_tracked_days, saving at least min_savings in its own
 # currency, and not reported out of stock. A currency missing from min_savings
-# never qualifies. Digests copy at most their 10 best deals. Copies are best
-# effort: a failed copy is logged and not retried.
+# never qualifies. Once a product is posted, its next deal must also be at
+# least min_savings below the posted price. Digests copy at most their 10 best
+# deals. Copies are best effort: a failed copy is logged and not retried.
 # deals:
 #   webhook_ref: deals # Or webhook: "https://discord.com/api/webhooks/..."
 #   min_below_usual_percentage: 25

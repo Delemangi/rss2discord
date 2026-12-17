@@ -83,6 +83,8 @@ class PriceRecoveryStore(PriceSnapshotStore, Protocol):
         now: int | None = None,
     ) -> Mapping[str, PriceHistoryContext]: ...
 
+    def record_deal_post(self, snapshot: PriceSnapshot, posted_at: int) -> None: ...
+
     def select_price_confirmation_subset(
         self,
         *,

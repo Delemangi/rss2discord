@@ -144,7 +144,7 @@ def _deliver_inline_change[PriceChangeT: DeliverablePriceChange](
     result = dependencies.sender.send(message, dependencies.delivery.sleep)
     if result is DiscordDeliveryResult.DELIVERED:
         _persist_delivered_snapshot(change, dependencies)
-        send_deal_copy(message, dependencies.sender, dependencies.delivery)
+        _copy_deal(dependencies, message, change.current)
         return PriceDeliveryOutcome.DELIVERED, history_contexts, True
     if result is DiscordDeliveryResult.INTERRUPTED:
         return PriceDeliveryOutcome.INTERRUPTED, history_contexts, False
@@ -375,7 +375,7 @@ def _deliver_inline_cards(
         result = dependencies.sender.send(message, dependencies.delivery.sleep)
         if result is DiscordDeliveryResult.DELIVERED:
             _mark_sent(dependencies, (record.notification_id,))
-            send_deal_copy(message, dependencies.sender, dependencies.delivery)
+            _copy_deal(dependencies, message, _record_snapshot(record))
             delay_before_next = True
             continue
         if result is DiscordDeliveryResult.INTERRUPTED:
@@ -443,7 +443,7 @@ def _send_digest_deals(
         dependencies,
         (_record_snapshot(record) for record in drops),
     )
-    found: list[tuple[Deal, WebhookMessage]] = []
+    found: list[tuple[Deal, WebhookMessage, PriceSnapshot]] = []
     for record in drops:
         context = contexts.get((record.feed_id, record.product_id))
         message = _with_price_history(
@@ -461,14 +461,31 @@ def _send_digest_deals(
             dependencies.delivery,
         )
         if deal is not None:
-            found.append((deal, as_deal(message, deal)))
+            found.append((deal, as_deal(message, deal), _record_snapshot(record)))
     found.sort(key=lambda item: item[0].below_usual_percentage, reverse=True)
-    for index, (_deal, message) in enumerate(found[:MAX_DIGEST_DEALS]):
+    for index, (_deal, message, current) in enumerate(found[:MAX_DIGEST_DEALS]):
         if dependencies.delivery.is_shutdown_requested():
             return
         if index and not _wait_before_next(dependencies, True):
             return
-        send_deal_copy(message, dependencies.sender, dependencies.delivery)
+        _copy_deal(dependencies, message, current)
+
+
+def _copy_deal(
+    dependencies: PriceChangeDeliveryDependencies,
+    message: WebhookMessage,
+    current: PriceSnapshot,
+) -> None:
+    """Copy a deal card and remember its price so smaller drops skip it."""
+    if not send_deal_copy(message, dependencies.sender, dependencies.delivery):
+        return
+    try:
+        dependencies.sqlite_retry_policy.execute(
+            partial(dependencies.snapshots.record_deal_post, current, int(time.time())),
+        )
+    except Exception:  # noqa: RUF100  # noqa: BROAD_EXCEPT_OK
+        # The copy is posted; losing the record only risks one extra repost.
+        logger.exception("Recording the deal from feed %s failed", message.feed.id)
 
 
 def _digest_history_loader(

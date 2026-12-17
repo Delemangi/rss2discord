@@ -109,9 +109,9 @@ class PriceHistoryContext:
     usual_formatted: str | None = None
     tracked_days: int | None = None
     is_new_low: bool = False
-    # The lowest price before the current run, so a drop that barely undercuts
-    # an earlier low is not announced as a fresh deal.
-    previous_low_amount: Decimal | None = None
+    # The price this product was last posted at as a deal, so a price inching
+    # below it is not announced again.
+    last_deal_amount: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)
