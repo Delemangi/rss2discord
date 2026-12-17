@@ -129,6 +129,7 @@ def _last_cheap_at(
 class _DealHistory:
     usual: _HistoryRow | None
     is_new_low: bool
+    previous_low: Decimal | None = None
 
 
 def _deal_history(
@@ -154,15 +155,13 @@ def _deal_history(
         return _DealHistory(usual=None, is_new_low=False)
     # Pruned rows survive only in the extremes summary; its low counts when it
     # was set before this run rather than by the run itself.
-    beaten_by_summary = (
-        extreme is not None
-        and extreme.low_amount <= observation.amount
-        and extreme.low_observed_at < run_start
-    )
+    previous_low = min(row.amount for row in earlier)
+    if extreme is not None and extreme.low_observed_at < run_start:
+        previous_low = min(previous_low, extreme.low_amount)
     return _DealHistory(
         usual=_usual_price(earlier, run_start),
-        is_new_low=not beaten_by_summary
-        and all(row.amount > observation.amount for row in earlier),
+        is_new_low=previous_low > observation.amount,
+        previous_low=previous_low,
     )
 
 
@@ -419,6 +418,7 @@ class PriceHistoryRepository:
                     usual_formatted=None if usual is None else usual.formatted,
                     tracked_days=tracked_days,
                     is_new_low=deal_history.is_new_low,
+                    previous_low_amount=deal_history.previous_low,
                 )
         return contexts
 

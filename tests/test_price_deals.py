@@ -57,6 +57,7 @@ def context(
     usual: str | None = "10000",
     tracked_days: int | None = 60,
     is_new_low: bool = True,
+    previous_low: str | None = None,
 ) -> PriceHistoryContext:
     return PriceHistoryContext(
         low=Decimal(6000),
@@ -68,6 +69,7 @@ def context(
         usual_formatted=None if usual is None else f"{usual} MKD",
         tracked_days=tracked_days,
         is_new_low=is_new_low,
+        previous_low_amount=None if previous_low is None else Decimal(previous_low),
     )
 
 
@@ -128,6 +130,12 @@ def test_lowest_price_far_below_the_usual_price_is_a_deal() -> None:
         (drop_entry(), snapshot("6000"), context(usual=None), "no usual price"),
         (drop_entry(), snapshot("8000"), context(), "only 20% below usual"),
         (drop_entry(), snapshot("2000"), context(usual="2900"), "saves 900 MKD"),
+        (
+            drop_entry(),
+            snapshot("6000"),
+            context(previous_low="6900"),
+            "only 900 MKD under the previous low",
+        ),
     ],
 )
 def test_ordinary_drops_are_not_deals(
@@ -232,6 +240,35 @@ def test_usual_price_needs_prior_history(connection: sqlite3.Connection) -> None
     )
 
     assert "1" not in contexts or contexts["1"].usual_amount is None
+
+
+def test_price_inching_below_a_posted_deal_is_not_a_new_deal(
+    connection: sqlite3.Connection,
+) -> None:
+    record(connection, "10000", NOW - 60 * DAY)
+    record(connection, "6000", NOW - 2 * DAY)
+
+    loaded = load_context(connection, "5900")
+
+    assert loaded.is_new_low
+    assert loaded.previous_low_amount == Decimal(6000)
+    assert find_deal(drop_entry(), snapshot("5900"), loaded, RULE) is None
+    assert find_deal(
+        drop_entry(),
+        snapshot("4900"),
+        load_context(connection, "4900"),
+        RULE,
+    )
+
+
+def test_previous_low_includes_a_pruned_low(connection: sqlite3.Connection) -> None:
+    record(connection, "10000", NOW - 60 * DAY)
+    record_extreme(connection, "5000", NOW - 300 * DAY)
+
+    loaded = load_context(connection, "6000")
+
+    assert not loaded.is_new_low
+    assert loaded.previous_low_amount == Decimal(5000)
 
 
 def test_returning_to_an_earlier_low_is_not_a_new_low(
