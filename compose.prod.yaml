@@ -14,6 +14,10 @@ services:
     volumes:
       - ./config:/app/config:ro
       - ./data:/app/data
+    # Optional secrets such as OPENCODE_API_KEY for listing_deals.
+    env_file:
+      - path: ./opencode.env
+        required: false
     environment:
       CONFIG_PATH: /app/config/config.yaml
       STATE_DB_PATH: /app/data/state.db
