@@ -320,11 +320,14 @@ class HealthSummaryReporter:
         check_interval = min(HEALTH_CHECK_INTERVAL_SECONDS, self._interval)
         sent_key = self._check(None, force=True)
         next_summary = time.monotonic() + self._interval
-        while not self._stop.wait(check_interval):
+        # Wake for whichever comes first, the next check or the next summary.
+        while not self._stop.wait(
+            max(0.0, min(check_interval, next_summary - time.monotonic())),
+        ):
             due = time.monotonic() >= next_summary
             sent_key = self._check(sent_key, force=due)
             if due:
-                next_summary = time.monotonic() + self._interval
+                next_summary += self._interval
 
     def _check(
         self,

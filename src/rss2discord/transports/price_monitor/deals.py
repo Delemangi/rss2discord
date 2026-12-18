@@ -76,8 +76,6 @@ _NAME_NOISE_WORDS: Final = frozenset(
         "headset",
         "headphones",
         "microphone",
-        "game",
-        "the",
     },
 )
 _NAME_WORD: Final = re.compile(r"\w+")
@@ -138,12 +136,19 @@ def find_deal(
 
 
 def deal_name_key(title: str) -> str:
-    """Name a product the same way across colour variants and shops."""
+    """Name a product the same way across colour variants and shops.
+
+    Only names with a model number qualify: without one, a dropped colour
+    word could merge different products such as "Blue Yeti" and "Yeti", so an
+    empty key is returned and the deal is never skipped as a repeat.
+    """
     words = {
         word
         for word in _NAME_WORD.findall(title.casefold())
         if word not in _NAME_NOISE_WORDS
     }
+    if len(words) < 3 or not any(char.isdigit() for word in words for char in word):
+        return ""
     return " ".join(sorted(words))
 
 

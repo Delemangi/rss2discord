@@ -17,6 +17,8 @@ from rss2discord.defaults import (
 from rss2discord.models import PriceHistoryContext, PriceHistoryWindow, PriceSnapshot
 
 _HISTORY_CHUNK_SIZE = 400
+# Deal names are read back for a day; keep a week for inspection.
+_DEAL_TITLE_RETENTION_SECONDS = 7 * 86_400
 _SECONDS_PER_DAY = 86_400
 
 
@@ -478,8 +480,12 @@ class PriceHistoryRepository:
         snapshot: PriceSnapshot,
         posted_at: int,
     ) -> None:
-        """Remember a posted deal by product name."""
+        """Remember a posted deal by product name, forgetting week-old ones."""
         with self._connection:
+            self._connection.execute(
+                "DELETE FROM price_deal_titles WHERE posted_at < ?",
+                (posted_at - _DEAL_TITLE_RETENTION_SECONDS,),
+            )
             self._connection.execute(
                 "INSERT INTO price_deal_titles (title_key, currency, amount, posted_at) "
                 "VALUES (?, ?, ?, ?) ON CONFLICT (title_key, currency) DO UPDATE SET "

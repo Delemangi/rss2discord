@@ -659,3 +659,17 @@ def test_cheaper_copy_of_a_posted_deal_is_still_copied(tmp_path: Path) -> None:
         deliver_titled(deps, "HyperX Pulsefire Haste 2 Core Wireless White", "5500")
 
     assert [message.feed.webhook for message in sent(deps)].count(DEALS_WEBHOOK) == 2
+
+
+def test_names_without_a_model_number_are_never_merged() -> None:
+    assert deal_name_key("Blue Yeti") == ""
+    assert deal_name_key("Razer Kraken Headset") == ""
+
+
+def test_old_deal_names_are_pruned(tmp_path: Path) -> None:
+    with DeliveryStore(tmp_path / "state.db") as store:
+        store.record_deal_title("a 1 b", snapshot("6000"), NOW - 8 * DAY)
+        store.record_deal_title("c 2 d", snapshot("6000"), NOW)
+
+        assert store.recent_deal_title("a 1 b", "MKD", since=0) is None
+        assert store.recent_deal_title("c 2 d", "MKD", since=0) == Decimal(6000)
