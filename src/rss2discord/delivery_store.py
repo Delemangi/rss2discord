@@ -6,6 +6,7 @@ import sqlite3
 import time
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from decimal import Decimal
 from pathlib import Path
 from types import TracebackType
 from typing import Final, Self
@@ -234,6 +235,23 @@ class DeliveryStore:
 
     def record_deal_post(self, snapshot: PriceSnapshot, posted_at: int) -> None:
         self._history.record_deal_post(snapshot, posted_at)
+
+    def record_deal_title(
+        self,
+        title_key: str,
+        snapshot: PriceSnapshot,
+        posted_at: int,
+    ) -> None:
+        self._history.record_deal_title(title_key, snapshot, posted_at)
+
+    def recent_deal_title(
+        self,
+        title_key: str,
+        currency: str,
+        *,
+        since: int,
+    ) -> Decimal | None:
+        return self._history.recent_deal_title(title_key, currency, since=since)
 
     # Durable price-notification outbox ----------------------------------
 

@@ -42,6 +42,7 @@ def initialize_schema(connection: sqlite3.Connection) -> None:
         _create_health_state(connection)
         _create_listing_observations(connection)
         _create_price_deal_posts(connection)
+        _create_price_deal_titles(connection)
     connection.execute("PRAGMA foreign_keys = ON")
 
 
@@ -365,6 +366,16 @@ def _create_price_deal_posts(connection: sqlite3.Connection) -> None:
         "feed_id TEXT NOT NULL, product_id TEXT NOT NULL, currency TEXT NOT NULL, "
         "amount TEXT NOT NULL, posted_at INTEGER NOT NULL, "
         "PRIMARY KEY (feed_id, product_id, currency)) WITHOUT ROWID",
+    )
+
+
+def _create_price_deal_titles(connection: sqlite3.Connection) -> None:
+    """Recently posted deals by product name, to skip variants and other shops."""
+    connection.execute(
+        "CREATE TABLE IF NOT EXISTS price_deal_titles ("
+        "title_key TEXT NOT NULL, currency TEXT NOT NULL, amount TEXT NOT NULL, "
+        "posted_at INTEGER NOT NULL, PRIMARY KEY (title_key, currency)) "
+        "WITHOUT ROWID",
     )
 
 
