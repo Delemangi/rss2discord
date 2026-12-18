@@ -190,6 +190,7 @@ class ListingDealWorker:
         text = listing_text(job)
         amount = parse_listing_price(text.price)
         if amount is None:
+            _log_outcome(job, "no-price")
             return
         try:
             classification = classifier.classify(text)
@@ -201,6 +202,7 @@ class ListingDealWorker:
             )
             return
         if not classification.offer or classification.item is None:
+            _log_outcome(job, "rejected")
             return
         now = int(time.time())
         observation = ListingObservation(
@@ -216,6 +218,17 @@ class ListingDealWorker:
         typical = listings.typical_price(
             observation,
             since=now - TYPICAL_PRICE_WINDOW_DAYS * _SECONDS_PER_DAY,
+        )
+        _log_outcome(
+            job,
+            "recorded",
+            f"item={observation.item!r} condition={observation.condition} "
+            f"price={observation.amount_mkd} "
+            + (
+                "typical=none"
+                if typical is None
+                else f"typical={typical.median_mkd} samples={typical.samples}"
+            ),
         )
         deal = find_listing_deal(observation, typical, self._rule)
         if deal is None:
@@ -253,3 +266,14 @@ class ListingDealWorker:
         while not self._stopping() and time.monotonic() < deadline:
             time.sleep(min(0.5, max(0.0, deadline - time.monotonic())))
         return not self._stopping()
+
+
+def _log_outcome(job: ListingJob, outcome: str, detail: str = "") -> None:
+    """Log what the classifier made of each listing, so its use can be audited."""
+    logger.info(
+        "Listing classified feed=%s entry=%s outcome=%s%s",
+        job.feed.id,
+        job.entry_id,
+        outcome,
+        f" {detail}" if detail else "",
+    )
