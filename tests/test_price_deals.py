@@ -14,6 +14,7 @@ from pydantic import ValidationError
 from rss2discord.configuration import AppConfig, DealsConfig, FeedConfig
 from rss2discord.delivery_history import PriceHistoryRepository
 from rss2discord.delivery_schema import initialize_schema
+from rss2discord.delivery_store import DeliveryStore
 from rss2discord.discord.card_spec import DEAL_ACCENT_COLOR
 from rss2discord.discord.client import DiscordDeliveryResult
 from rss2discord.discord.message import WebhookMessage
@@ -31,7 +32,12 @@ from rss2discord.price_notifications import (
 from rss2discord.runtime.prices import _deals_for
 from rss2discord.transports import price_monitor
 from rss2discord.transports.price_monitor import delivery
-from rss2discord.transports.price_monitor.deals import Deal, as_deal, find_deal
+from rss2discord.transports.price_monitor.deals import (
+    Deal,
+    as_deal,
+    deal_name_key,
+    find_deal,
+)
 from tests.discord_components_helpers import get_container, make_message
 
 NOW = 2_000_000_000
@@ -582,3 +588,88 @@ def test_digest_deal_error_keeps_the_digest_delivered(
 
     assert result is PriceNotificationDeliveryResult.DRAINED
     assert "Deal copies for feed shop failed" in caplog.text
+
+
+# Repeats across variants and shops ------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "HyperX Pulsefire Haste 2 Core Wireless Black",
+        "HyperX Pulsefire Haste 2 Core Wireless Gaming Mouse – White",
+        "Mouse HyperX Pulsefire Haste 2 Core Wireless White",
+    ],
+)
+def test_colour_variants_and_shops_share_a_deal_name(title: str) -> None:
+    assert deal_name_key(title) == deal_name_key(
+        "HyperX Pulsefire Haste 2 Core Wireless White",
+    )
+
+
+def test_different_models_keep_different_deal_names() -> None:
+    assert deal_name_key("Apple iPhone 16 128GB Black") != deal_name_key(
+        "Apple iPhone 16 Pro 128GB Black",
+    )
+
+
+def test_suspiciously_deep_drop_is_flagged_as_a_possible_error() -> None:
+    deal = find_deal(drop_entry(), snapshot("1500"), context(), RULE)
+
+    assert deal is not None
+    assert deal.reason.startswith("Possible pricing error · 85% below the usual")
+
+
+def stored_dependencies(
+    tmp_path: Path,
+    results: list[DiscordDeliveryResult | Exception],
+) -> tuple[Mock, DeliveryStore]:
+    store = DeliveryStore(tmp_path / "state.db")
+    deps = dependencies(context(), results)
+    deps.snapshots.recent_deal_title.side_effect = store.recent_deal_title
+    deps.snapshots.record_deal_title.side_effect = store.record_deal_title
+    return deps, store
+
+
+def deliver_titled(deps: Mock, title: str, amount: str) -> None:
+    entry = replace(drop_entry(), title=title)
+    message = WebhookMessage(feed=feed(), entry=entry, source_title="Shop")
+    price_monitor.deliver_price_changes(
+        [PriceChangeRecord("1", snapshot("10000"), snapshot(amount))],
+        deps,
+        lambda _change: message,
+        plan=price_monitor.PriceDeliveryPlan(("1",)),
+    )
+
+
+def test_second_colour_of_a_posted_deal_is_not_copied(tmp_path: Path) -> None:
+    deps, store = stored_dependencies(tmp_path, [DiscordDeliveryResult.DELIVERED] * 3)
+    with store:
+        deliver_titled(deps, "HyperX Pulsefire Haste 2 Core Wireless Black", "6000")
+        deliver_titled(deps, "HyperX Pulsefire Haste 2 Core Wireless White", "6000")
+
+    webhooks = [message.feed.webhook for message in sent(deps)]
+    assert webhooks == [SOURCE_WEBHOOK, DEALS_WEBHOOK, SOURCE_WEBHOOK]
+
+
+def test_cheaper_copy_of_a_posted_deal_is_still_copied(tmp_path: Path) -> None:
+    deps, store = stored_dependencies(tmp_path, [DiscordDeliveryResult.DELIVERED] * 4)
+    with store:
+        deliver_titled(deps, "HyperX Pulsefire Haste 2 Core Wireless Black", "6000")
+        deliver_titled(deps, "HyperX Pulsefire Haste 2 Core Wireless White", "5500")
+
+    assert [message.feed.webhook for message in sent(deps)].count(DEALS_WEBHOOK) == 2
+
+
+def test_names_without_a_model_number_are_never_merged() -> None:
+    assert deal_name_key("Blue Yeti") == ""
+    assert deal_name_key("Razer Kraken Headset") == ""
+
+
+def test_old_deal_names_are_pruned(tmp_path: Path) -> None:
+    with DeliveryStore(tmp_path / "state.db") as store:
+        store.record_deal_title("a 1 b", snapshot("6000"), NOW - 8 * DAY)
+        store.record_deal_title("c 2 d", snapshot("6000"), NOW)
+
+        assert store.recent_deal_title("a 1 b", "MKD", since=0) is None
+        assert store.recent_deal_title("c 2 d", "MKD", since=0) == Decimal(6000)

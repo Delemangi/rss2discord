@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
+from decimal import Decimal
 from enum import StrEnum
 from typing import Protocol
 
@@ -84,6 +85,21 @@ class PriceRecoveryStore(PriceSnapshotStore, Protocol):
     ) -> Mapping[str, PriceHistoryContext]: ...
 
     def record_deal_post(self, snapshot: PriceSnapshot, posted_at: int) -> None: ...
+
+    def record_deal_title(
+        self,
+        title_key: str,
+        snapshot: PriceSnapshot,
+        posted_at: int,
+    ) -> None: ...
+
+    def recent_deal_title(
+        self,
+        title_key: str,
+        currency: str,
+        *,
+        since: int,
+    ) -> Decimal | None: ...
 
     def select_price_confirmation_subset(
         self,

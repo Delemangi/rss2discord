@@ -338,3 +338,59 @@ def test_health_card_colour_follows_the_worst_state(tmp_path: Path) -> None:
 
     assert health_accent_color(healthy) == HEALTHY_ACCENT_COLOR
     assert health_accent_color(failing) == FAILING_ACCENT_COLOR
+
+
+def reporter_for(
+    database: Path,
+    messages: list[dict[str, object]],
+    *,
+    accept: bool = True,
+) -> HealthSummaryReporter:
+    def sender(payload: dict[str, object]) -> bool:
+        messages.append(payload)
+        return accept
+
+    return HealthSummaryReporter(
+        webhook="https://discord.test/webhooks/id/token",
+        database_path=database,
+        interval=86_400,
+        sender=sender,
+    )
+
+
+def test_new_failure_is_reported_between_daily_summaries(tmp_path: Path) -> None:
+    database = tmp_path / "state.db"
+    with DeliveryStore(database) as store:
+        _health(store, "shop", "healthy")
+    messages: list[dict[str, object]] = []
+    reporter = reporter_for(database, messages)
+    sent = reporter._check(None, force=True)
+
+    assert reporter._check(sent, force=False) == sent
+    assert len(messages) == 1
+
+    with DeliveryStore(database) as store:
+        _health(store, "shop", "failed", cause="ResponseTooLarge")
+    sent = reporter._check(sent, force=False)
+
+    assert len(messages) == 2
+    assert sent == frozenset({("shop", "ordinary", "failed")})
+
+    with DeliveryStore(database) as store:
+        _health(store, "shop", "healthy")
+    reporter._check(sent, force=False)
+
+    assert len(messages) == 3
+
+
+def test_failed_health_send_is_retried_at_the_next_check(tmp_path: Path) -> None:
+    database = tmp_path / "state.db"
+    with DeliveryStore(database) as store:
+        _health(store, "shop", "healthy")
+    messages: list[dict[str, object]] = []
+
+    sent = reporter_for(database, messages, accept=False)._check(None, force=True)
+
+    assert sent is None
+    reporter_for(database, messages)._check(sent, force=False)
+    assert len(messages) == 2

@@ -1,8 +1,9 @@
-"""Health summary rendering and optional daily Discord reporting."""
+"""Health summary rendering and Discord reporting: daily and on new failures."""
 
 from __future__ import annotations
 
 import logging
+import time
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -41,6 +42,10 @@ STATE_ORDER: Final = {
 # comes first, so long-interval jobs are not hidden for days.
 FAILED_ALERT_THRESHOLD: Final = 3
 FAILED_ALERT_AFTER_SECONDS: Final = 6 * 3_600
+# Between daily summaries, health is checked this often and a summary is sent
+# as soon as the set of failed or blocked feeds changes, in either direction.
+HEALTH_CHECK_INTERVAL_SECONDS: Final = 900.0
+_ALERT_STATES: Final = frozenset({"failed", "blocked"})
 # The summary is sent as a Components V2 card whose accent bar shows the
 # overall state at a glance: green when all is well, amber when something needs
 # a look, red when a feed has failed or is blocked.
@@ -260,8 +265,17 @@ def _file_bytes(path: Path) -> int:
         return 0
 
 
+def alert_key(summary: HealthSummary) -> frozenset[tuple[str, str, str]]:
+    """Identify the failures a summary reports, to notice when they change."""
+    return frozenset(
+        (record.feed_id, record.job_kind, record.state)
+        for record in summary.problems
+        if record.state in _ALERT_STATES
+    )
+
+
 class HealthSummaryReporter:
-    """Send a startup summary and repeat it on an interval."""
+    """Send a startup summary, repeat it on an interval, and on new failures."""
 
     def __init__(
         self,
@@ -296,28 +310,47 @@ class HealthSummaryReporter:
             self._thread.join()
 
     def send_now(self) -> bool:
+        return self._sender(build_health_payload(self._summary()))
+
+    def _summary(self) -> HealthSummary:
         with DeliveryStore(self._database_path, read_only=True) as store:
-            summary = build_health_summary(store, self._database_path)
-        return self._sender(build_health_payload(summary))
+            return build_health_summary(store, self._database_path)
 
     def _run(self) -> None:
+        check_interval = min(HEALTH_CHECK_INTERVAL_SECONDS, self._interval)
+        sent_key = self._check(None, force=True)
+        next_summary = time.monotonic() + self._interval
+        # Wake for whichever comes first, the next check or the next summary.
+        while not self._stop.wait(
+            max(0.0, min(check_interval, next_summary - time.monotonic())),
+        ):
+            due = time.monotonic() >= next_summary
+            sent_key = self._check(sent_key, force=due)
+            if due:
+                next_summary += self._interval
+
+    def _check(
+        self,
+        sent_key: frozenset[tuple[str, str, str]] | None,
+        *,
+        force: bool,
+    ) -> frozenset[tuple[str, str, str]] | None:
+        """Send when due or when failures changed; return what was last sent."""
         try:
-            self.send_now()
+            summary = self._summary()
+            key = alert_key(summary)
+            if not force and key == sent_key:
+                return sent_key
+            if self._sender(build_health_payload(summary)):
+                return key
         except Exception as error:  # noqa: RUF100  # noqa: BROAD_EXCEPT_OK
             logger.log(
                 logging.ERROR,
                 "Health summary failed (%s)",
                 type(error).__name__,
             )
-        while not self._stop.wait(self._interval):
-            try:
-                self.send_now()
-            except Exception as error:  # noqa: RUF100  # noqa: BROAD_EXCEPT_OK
-                logger.log(
-                    logging.ERROR,
-                    "Health summary failed (%s)",
-                    type(error).__name__,
-                )
+        # A failed send is retried at the next check.
+        return None
 
     def _post(self, payload: dict[str, object]) -> bool:
         response = requests.post(

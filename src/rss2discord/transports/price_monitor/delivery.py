@@ -4,6 +4,7 @@ import logging
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import replace
+from decimal import Decimal
 from functools import partial
 from typing import Final, assert_never
 from uuid import uuid4
@@ -26,7 +27,7 @@ from .contracts import (
     PriceDeliveryOutcome,
     PriceDeliveryPlan,
 )
-from .deals import Deal, as_deal, find_deal, send_deal_copy
+from .deals import Deal, as_deal, deal_name_key, find_deal, send_deal_copy
 from .digest import build_digest_messages
 from .planning import (
     finish_price_delivery,
@@ -38,6 +39,9 @@ logger = logging.getLogger(__name__)
 
 # A catalog-wide sale can hold hundreds of qualifying drops; copy only the best.
 MAX_DIGEST_DEALS: Final = 10
+# One product is posted once per day however many colours or shops drop it,
+# unless a later copy is cheaper.
+SAME_NAME_DEAL_WINDOW_SECONDS: Final = 86_400
 
 
 def deliver_price_changes[PriceChangeT: DeliverablePriceChange](
@@ -463,29 +467,79 @@ def _send_digest_deals(
         if deal is not None:
             found.append((deal, as_deal(message, deal), _record_snapshot(record)))
     found.sort(key=lambda item: item[0].below_usual_percentage, reverse=True)
-    for index, (_deal, message, current) in enumerate(found[:MAX_DIGEST_DEALS]):
-        if dependencies.delivery.is_shutdown_requested():
+    copied = 0
+    for _deal, message, current in found:
+        if copied >= MAX_DIGEST_DEALS or dependencies.delivery.is_shutdown_requested():
             return
-        if index and not _wait_before_next(dependencies, True):
+        if copied and not _wait_before_next(dependencies, True):
             return
-        _copy_deal(dependencies, message, current)
+        # Repeats of a just-posted product are skipped without using a slot.
+        if _copy_deal(dependencies, message, current):
+            copied += 1
 
 
 def _copy_deal(
     dependencies: PriceChangeDeliveryDependencies,
     message: WebhookMessage,
     current: PriceSnapshot,
-) -> None:
-    """Copy a deal card and remember its price so smaller drops skip it."""
+) -> bool:
+    """Copy a deal card and remember its price so smaller drops skip it.
+
+    Return whether a copy was attempted; a skipped repeat returns ``False``.
+    """
+    if dependencies.delivery.deals is None or message.entry.deal_reason is None:
+        return False
+    now = int(time.time())
+    name_key = deal_name_key(message.entry.title)
+    if _same_name_deal_posted(dependencies, name_key, current, now):
+        logger.info(
+            "Skipped deal from feed %s: the same product was just posted",
+            message.feed.id,
+        )
+        return False
     if not send_deal_copy(message, dependencies.sender, dependencies.delivery):
-        return
+        return True
     try:
         dependencies.sqlite_retry_policy.execute(
-            partial(dependencies.snapshots.record_deal_post, current, int(time.time())),
+            partial(dependencies.snapshots.record_deal_post, current, now),
         )
+        if name_key:
+            dependencies.sqlite_retry_policy.execute(
+                partial(
+                    dependencies.snapshots.record_deal_title,
+                    name_key,
+                    current,
+                    now,
+                ),
+            )
     except Exception:  # noqa: RUF100  # noqa: BROAD_EXCEPT_OK
         # The copy is posted; losing the record only risks one extra repost.
         logger.exception("Recording the deal from feed %s failed", message.feed.id)
+    return True
+
+
+def _same_name_deal_posted(
+    dependencies: PriceChangeDeliveryDependencies,
+    name_key: str,
+    current: PriceSnapshot,
+    now: int,
+) -> bool:
+    """Report a same-named deal posted recently at this price or lower."""
+    if not name_key:
+        return False
+    try:
+        posted = dependencies.sqlite_retry_policy.execute(
+            partial(
+                dependencies.snapshots.recent_deal_title,
+                name_key,
+                current.currency,
+                since=now - SAME_NAME_DEAL_WINDOW_SECONDS,
+            ),
+        )
+    except Exception:  # noqa: RUF100  # noqa: BROAD_EXCEPT_OK
+        logger.exception("Checking recent deals for feed %s failed", current.feed_id)
+        return False
+    return isinstance(posted, Decimal) and posted <= current.amount
 
 
 def _digest_history_loader(

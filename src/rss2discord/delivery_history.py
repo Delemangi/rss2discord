@@ -17,6 +17,8 @@ from rss2discord.defaults import (
 from rss2discord.models import PriceHistoryContext, PriceHistoryWindow, PriceSnapshot
 
 _HISTORY_CHUNK_SIZE = 400
+# Deal names are read back for a day; keep a week for inspection.
+_DEAL_TITLE_RETENTION_SECONDS = 7 * 86_400
 _SECONDS_PER_DAY = 86_400
 
 
@@ -471,6 +473,45 @@ class PriceHistoryRepository:
                     posted_at,
                 ),
             )
+
+    def record_deal_title(
+        self,
+        title_key: str,
+        snapshot: PriceSnapshot,
+        posted_at: int,
+    ) -> None:
+        """Remember a posted deal by product name, forgetting week-old ones."""
+        with self._connection:
+            self._connection.execute(
+                "DELETE FROM price_deal_titles WHERE posted_at < ?",
+                (posted_at - _DEAL_TITLE_RETENTION_SECONDS,),
+            )
+            self._connection.execute(
+                "INSERT INTO price_deal_titles (title_key, currency, amount, posted_at) "
+                "VALUES (?, ?, ?, ?) ON CONFLICT (title_key, currency) DO UPDATE SET "
+                "amount = excluded.amount, posted_at = excluded.posted_at",
+                (title_key, snapshot.currency, str(snapshot.amount), posted_at),
+            )
+
+    def recent_deal_title(
+        self,
+        title_key: str,
+        currency: str,
+        *,
+        since: int,
+    ) -> Decimal | None:
+        """Return the price a same-named deal was posted at since ``since``."""
+        row = self._connection.execute(
+            "SELECT amount FROM price_deal_titles "
+            "WHERE title_key = ? AND currency = ? AND posted_at >= ?",
+            (title_key, currency, since),
+        ).fetchone()
+        if row is None:
+            return None
+        try:
+            return Decimal(str(row[0]))
+        except InvalidOperation:
+            return None
 
     def _deal_posts_by_product(
         self,
