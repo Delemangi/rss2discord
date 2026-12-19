@@ -1,8 +1,10 @@
 """LLM-classified marketplace listings and the deals found among them."""
 
 import json
+import sqlite3
 import time
 from collections.abc import Iterator
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -58,6 +60,8 @@ RULE = ListingDealsConfig(post_deals=True)
     [
         ("12.000 МКД", 12_000),
         ("25 000 МКД", 25_000),
+        ("25 000 МКД", 25_000),
+        ("1 069 €", 65_743),
         ("9.900 ден.", 9_900),
         ("650 €", 39_975),
         ("1 069 ЕУР", 65_743),
@@ -73,6 +77,26 @@ RULE = ListingDealsConfig(post_deals=True)
 )
 def test_listing_prices_are_read_as_denars(text: str, expected: int | None) -> None:
     assert parse_listing_price(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("price", "description", "expected"),
+    [
+        ("6.000 €", "Гаранција од Анхоч. Цена: 6.000 денари.", 6_000),
+        ("39.000 €", "Исправно. Цена: 41 000 ден, може замена", 41_000),
+        ("300 €", "Испорака 150 ден. Нов, во кутија.", 18_450),
+        ("300 €", "Со полнач од 800 ден. и достава 600 ден.", 18_450),
+        ("300 €", "Нова чини 60.000 ден.", 18_450),
+        ("300 €", "Нов, во кутија.", 18_450),
+        ("12.000 МКД", "Или 200 €", 12_000),
+    ],
+)
+def test_denar_price_in_the_text_beats_a_euro_price_field(
+    price: str,
+    description: str,
+    expected: int,
+) -> None:
+    assert parse_listing_price(price, description) == expected
 
 
 # Classification -------------------------------------------------------------
@@ -268,6 +292,29 @@ def test_item_keys_ignore_word_order_and_noise() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        ("samsung galaxy a17 5g 4gb 128gb", "samsung galaxy a17 128gb"),
+        ("samsung galaxy s25 12gb 512gb", "samsung galaxy s25 512gb"),
+        ("xiaomi redmi note 17 pro 8+6gb 512gb", "xiaomi redmi note 17 pro 512gb"),
+        ("apple iphone 16 128gb esim", "apple iphone 16 128gb"),
+        ("sony playstation 5 disc edition", "sony playstation 5 disc"),
+    ],
+)
+def test_item_keys_ignore_network_ram_and_edition(first: str, second: str) -> None:
+    assert listing_item_key(first) == listing_item_key(second)
+
+
+def test_item_keys_keep_storage_apart() -> None:
+    assert listing_item_key("apple iphone 15 pro 128gb") != (
+        listing_item_key("apple iphone 15 pro 256gb")
+    )
+    assert listing_item_key("seagate ironwolf 8tb") != (
+        listing_item_key("seagate ironwolf 512gb")
+    )
+
+
 @pytest.fixture
 def store(tmp_path: Path) -> Iterator[DeliveryStore]:
     with DeliveryStore(tmp_path / "state.db") as opened:
@@ -317,6 +364,34 @@ def test_reposts_at_one_price_count_as_one_sample(store: DeliveryStore) -> None:
     typical = store.listings.typical_price(current, since=0)
 
     assert typical == TypicalPrice(median_mkd=43_000, samples=1)
+
+
+def test_typical_price_leaves_out_wrong_currency_prices(
+    store: DeliveryStore,
+) -> None:
+    for index, amount in enumerate((8_500, 9_000, 9_500, 553_500, 2_500)):
+        store.listings.record(observation(str(index), amount))
+    current = observation("current", 6_000)
+
+    typical = store.listings.typical_price(current, since=0)
+
+    assert typical == TypicalPrice(median_mkd=9_000, samples=3)
+
+
+def test_stored_item_keys_follow_the_current_rules(tmp_path: Path) -> None:
+    path = tmp_path / "state.db"
+    with DeliveryStore(path) as first:
+        first.listings.record(observation("1", 9_000, item="samsung galaxy a17 5g"))
+    with closing(sqlite3.connect(path)) as connection, connection:
+        connection.execute("UPDATE listing_observations SET item_key = 'stale'")
+
+    with DeliveryStore(path) as reopened:
+        typical = reopened.listings.typical_price(
+            observation("2", 8_000, item="samsung galaxy a17"),
+            since=0,
+        )
+
+    assert typical == TypicalPrice(median_mkd=9_000, samples=1)
 
 
 def test_listing_is_recorded_once(store: DeliveryStore) -> None:

@@ -188,7 +188,7 @@ class ListingDealWorker:
         sender: DiscordWebhookClient,
     ) -> None:
         text = listing_text(job)
-        amount = parse_listing_price(text.price)
+        amount = parse_listing_price(text.price, text.description)
         if amount is None:
             _log_outcome(job, "no-price")
             return

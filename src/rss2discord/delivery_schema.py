@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Final
 
+from rss2discord.delivery_listings import listing_item_key
+
 # Children before parents: SQLite enforces the legacy foreign keys during DROP.
 LEGACY_TABLES: Final = (
     "price_reconciliation_items",
@@ -392,4 +394,21 @@ def _create_listing_observations(connection: sqlite3.Connection) -> None:
     connection.execute(
         "CREATE INDEX IF NOT EXISTS listing_observations_item "
         "ON listing_observations (item_key, condition, observed_at)",
+    )
+    _rekey_listing_observations(connection)
+
+
+def _rekey_listing_observations(connection: sqlite3.Connection) -> None:
+    """Bring stored item keys in line with the current matching rules."""
+    stale = [
+        (key, feed_id, entry_id)
+        for feed_id, entry_id, item, stored in connection.execute(
+            "SELECT feed_id, entry_id, item, item_key FROM listing_observations",
+        )
+        if (key := listing_item_key(item)) != stored
+    ]
+    connection.executemany(
+        "UPDATE listing_observations SET item_key = ? "
+        "WHERE feed_id = ? AND entry_id = ?",
+        stale,
     )
