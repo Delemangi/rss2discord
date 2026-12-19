@@ -1,8 +1,9 @@
+import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from time import monotonic
 from typing import Final, Literal, Protocol, final
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 from curl_cffi import CurlOpt
 from curl_cffi import requests as curl_requests
@@ -14,6 +15,8 @@ from rss2discord.discord.image_retries import (
     is_retryable_image_request_error,
 )
 from rss2discord.discord.image_urls import ImageSource, canonical_product_image_url
+
+logger = logging.getLogger(__name__)
 
 MAX_IMAGE_BYTES: Final = 8 * 1024 * 1024
 MAX_IMAGE_REDIRECTS: Final = 3
@@ -65,6 +68,14 @@ class ImageSession(Protocol):
 
 class ImageDownloader(Protocol):
     def download(self, url: str) -> DownloadedImage | None: ...
+
+
+class _ImageUnavailableError(Exception):
+    """Why one product image could not be used, for the delivery log."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
 
 
 class _BoundedImageContent:
@@ -150,26 +161,36 @@ class ProductImageDownloader:
         self._source: ImageSource = source
 
     def download(self, url: str) -> DownloadedImage | None:
+        try:
+            return self._download(url)
+        except _ImageUnavailableError as error:
+            # The host and reason explain a missing thumbnail without logging
+            # the full product URL.
+            logger.info(
+                "Product image unavailable host=%s reason=%s",
+                _host(url),
+                error.reason,
+            )
+            return None
+
+    def _download(self, url: str) -> DownloadedImage:
         current_url = canonical_product_image_url(url, self._source)
         if current_url is None:
-            return None
+            raise _ImageUnavailableError("unsupported URL")
 
         retry_budget = ImageRetryBudget(self._sleep, self._monotonic)
         response_content = _BoundedImageContent()
         redirects_remaining = MAX_IMAGE_REDIRECTS
         while True:
-            request_result = self._request_current_url(
+            response, content = self._request_current_url(
                 current_url,
                 retry_budget,
                 response_content,
             )
-            if request_result is None:
-                return None
-            response, content = request_result
             if response.status_code in {408, 429} or 500 <= response.status_code < 600:
                 retry_after = _header(response.headers, "retry-after")
                 if not retry_budget.wait_for_retry(retry_after):
-                    return None
+                    raise _ImageUnavailableError(f"HTTP {response.status_code}")
                 continue
             if not 300 <= response.status_code < 400:
                 return _read_image(response, content, self._source)
@@ -179,7 +200,7 @@ class ProductImageDownloader:
                 redirects_remaining,
             )
             if redirected_url is None:
-                return None
+                raise _ImageUnavailableError(f"redirect HTTP {response.status_code}")
             current_url = redirected_url
             redirects_remaining -= 1
 
@@ -204,11 +225,11 @@ class ProductImageDownloader:
         current_url: str,
         retry_budget: ImageRetryBudget,
         content: _BoundedImageContent,
-    ) -> tuple[ImageResponse, bytes] | None:
+    ) -> tuple[ImageResponse, bytes]:
         while True:
             timeout_ms = retry_budget.transfer_timeout_ms()
             if timeout_ms is None:
-                return None
+                raise _ImageUnavailableError("timed out")
             content.start_response()
             try:
                 response = self._session.get(
@@ -220,20 +241,20 @@ class ProductImageDownloader:
                     curl_options={CurlOpt.TIMEOUT_MS: timeout_ms},
                 )
             except curl_requests.RequestsError as error:
+                if content.exceeded_limit:
+                    raise _ImageUnavailableError("too large") from None
                 if (
-                    content.exceeded_limit
-                    or not is_retryable_image_request_error(error)
+                    not is_retryable_image_request_error(error)
                     or not retry_budget.wait_for_retry()
                 ):
-                    return None
+                    raise _ImageUnavailableError(type(error).__name__) from None
                 continue
-            if (
-                not retry_budget.has_time_remaining()
-                or content.exceeded_limit
-                or canonical_product_image_url(response.url, self._source)
-                != current_url
-            ):
-                return None
+            if not retry_budget.has_time_remaining():
+                raise _ImageUnavailableError("timed out")
+            if content.exceeded_limit:
+                raise _ImageUnavailableError("too large")
+            if canonical_product_image_url(response.url, self._source) != current_url:
+                raise _ImageUnavailableError("unexpected final URL")
             return response, bytes(content.content)
 
 
@@ -241,28 +262,30 @@ def _read_image(
     response: ImageResponse,
     content: bytes,
     source: ImageSource,
-) -> DownloadedImage | None:
-    if (
-        response.status_code != 200
-        or canonical_product_image_url(response.url, source) is None
-    ):
-        return None
+) -> DownloadedImage:
+    if response.status_code != 200:
+        raise _ImageUnavailableError(f"HTTP {response.status_code}")
+    if canonical_product_image_url(response.url, source) is None:
+        raise _ImageUnavailableError("unexpected final URL")
     content_type = (
         (_header(response.headers, "content-type") or "").partition(";")[0].lower()
     )
     extension = IMAGE_EXTENSIONS.get(content_type)
     if extension is None:
-        return None
+        raise _ImageUnavailableError(f"content type {content_type or 'missing'}")
     declared_length = _header(response.headers, "content-length")
     if declared_length is not None:
         try:
-            if int(declared_length) > MAX_IMAGE_BYTES:
-                return None
+            too_large = int(declared_length) > MAX_IMAGE_BYTES
         except ValueError:
-            return None
+            raise _ImageUnavailableError("invalid content length") from None
+        if too_large:
+            raise _ImageUnavailableError("too large")
 
-    if not content or not _has_image_signature(content_type, content):
-        return None
+    if not content:
+        raise _ImageUnavailableError("empty body")
+    if not _has_image_signature(content_type, content):
+        raise _ImageUnavailableError("not an image")
     return DownloadedImage(
         filename=f"product-image.{extension}",
         content_type=content_type,
@@ -275,6 +298,13 @@ def _has_image_signature(content_type: str, content: bytes) -> bool:
         return content.startswith(b"RIFF") and content[8:12] == b"WEBP"
     signatures = IMAGE_SIGNATURES.get(content_type, ())
     return any(content.startswith(signature) for signature in signatures)
+
+
+def _host(url: str) -> str:
+    try:
+        return urlsplit(url).hostname or "unknown"
+    except ValueError:
+        return "unknown"
 
 
 def _header(headers: Mapping[str, str], name: str) -> str | None:

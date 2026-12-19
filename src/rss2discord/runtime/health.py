@@ -2,7 +2,9 @@
 
 import logging
 import sqlite3
-from typing import Literal
+import traceback
+from pathlib import Path
+from typing import Final, Literal
 from urllib.parse import urlsplit
 
 from rss2discord.configuration import FeedConfig
@@ -11,6 +13,9 @@ from rss2discord.fetch_errors import FeedFetchError, safe_error_cause
 from rss2discord.models import HealthUpdate
 
 logger = logging.getLogger("rss2discord.price_runtime")
+
+# Enough frames to see the parser line and the adapter call that reached it.
+MAX_ERROR_FRAMES: Final = 4
 
 
 def _origin(url: str) -> tuple[str, str | None, int | None] | None:
@@ -89,6 +94,18 @@ def record_runtime_health(store: DeliveryStore, update: HealthUpdate) -> None:
         )
 
 
+def error_location(error: BaseException) -> str:
+    """Name where an error was raised, innermost frame first."""
+    frames = traceback.extract_tb(error.__traceback__)[-MAX_ERROR_FRAMES:]
+    return (
+        " <- ".join(
+            f"{Path(frame.filename).name}:{frame.lineno} {frame.name}"
+            for frame in reversed(frames)
+        )
+        or "unknown"
+    )
+
+
 def record_fetch_failure(
     store: DeliveryStore,
     feed_id: str,
@@ -99,6 +116,17 @@ def record_fetch_failure(
     duration_ms: int,
 ) -> None:
     cause = safe_error_cause(error)
+    if not isinstance(error, FeedFetchError):
+        # Fetch errors are expected and named by their cause; anything else is
+        # a bug in a parser or adapter. Its message may quote a secret URL, so
+        # only the code locations are logged.
+        logger.error(
+            "Unexpected %s in %s job for feed %s at %s",
+            cause,
+            job_kind,
+            feed_id,
+            error_location(error),
+        )
     blocked = isinstance(error, FeedFetchError) and (
         error.cause_type in {"BotChallenge", "AccessChallenge"}
         or error.status_code == 403
