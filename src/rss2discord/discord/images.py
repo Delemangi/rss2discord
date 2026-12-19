@@ -1,4 +1,5 @@
 import logging
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from time import monotonic
@@ -17,6 +18,8 @@ from rss2discord.discord.image_retries import (
 from rss2discord.discord.image_urls import ImageSource, canonical_product_image_url
 
 logger = logging.getLogger(__name__)
+_UNLOGGABLE: Final = re.compile(r"[^\w/.+-]", re.ASCII)
+MAX_LOGGED_VALUE_CHARACTERS: Final = 64
 
 MAX_IMAGE_BYTES: Final = 8 * 1024 * 1024
 MAX_IMAGE_REDIRECTS: Final = 3
@@ -272,7 +275,7 @@ def _read_image(
     )
     extension = IMAGE_EXTENSIONS.get(content_type)
     if extension is None:
-        raise _ImageUnavailableError(f"content type {content_type or 'missing'}")
+        raise _ImageUnavailableError(f"content type {_loggable(content_type)}")
     declared_length = _header(response.headers, "content-length")
     if declared_length is not None:
         try:
@@ -298,6 +301,11 @@ def _has_image_signature(content_type: str, content: bytes) -> bool:
         return content.startswith(b"RIFF") and content[8:12] == b"WEBP"
     signatures = IMAGE_SIGNATURES.get(content_type, ())
     return any(content.startswith(signature) for signature in signatures)
+
+
+def _loggable(value: str) -> str:
+    """Bound a server-chosen value before it reaches the log."""
+    return _UNLOGGABLE.sub("", value)[:MAX_LOGGED_VALUE_CHARACTERS] or "missing"
 
 
 def _host(url: str) -> str:

@@ -309,6 +309,13 @@ def test_anhoch_image_downloader_rejects_mismatched_image_signature() -> None:
             ),
             "content type text/html",
         ),
+        (
+            StubImageResponse(
+                chunks=(b"x",),
+                headers={"Content-Type": "text/html\u202e<script>" + "a" * 100},
+            ),
+            "content type text/htmlscript" + "a" * 49,
+        ),
         (StubImageResponse(chunks=(b"",), status_code=404), "HTTP 404"),
         (StubImageResponse(chunks=(b"not-a-jpeg",)), "not an image"),
     ],
