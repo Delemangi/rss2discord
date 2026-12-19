@@ -2,7 +2,9 @@
 
 import logging
 import sqlite3
-from typing import Literal
+import traceback
+from pathlib import Path
+from typing import Final, Literal
 from urllib.parse import urlsplit
 
 from rss2discord.configuration import FeedConfig
@@ -11,6 +13,9 @@ from rss2discord.fetch_errors import FeedFetchError, safe_error_cause
 from rss2discord.models import HealthUpdate
 
 logger = logging.getLogger("rss2discord.price_runtime")
+
+# Enough frames to see the parser line and the adapter call that reached it.
+MAX_ERROR_FRAMES: Final = 4
 
 
 def _origin(url: str) -> tuple[str, str | None, int | None] | None:
@@ -59,8 +64,12 @@ def cooldown_peer_ids(
     )
 
 
-def record_runtime_health(store: DeliveryStore, update: HealthUpdate) -> None:
-    """Only transitions/reminders log; diagnostic payloads contain no URLs."""
+def record_runtime_health(store: DeliveryStore, update: HealthUpdate) -> bool:
+    """Only transitions/reminders log; diagnostic payloads contain no URLs.
+
+    Return whether anything was logged, so callers can add detail to the
+    same throttled log entry.
+    """
     try:
         notice = store.record_health(update, reminder_seconds=21600)
     except sqlite3.Error as error:
@@ -70,23 +79,37 @@ def record_runtime_health(store: DeliveryStore, update: HealthUpdate) -> None:
             update.feed_id,
             type(error).__name__,
         )
-        return
-    if notice.should_log:
-        if update.state in {"failed", "blocked"}:
-            level = logging.ERROR
-        elif update.state == "stale":
-            level = logging.WARNING
-        else:
-            level = logging.INFO
-        logger.log(
-            level,
-            "Feed %s %s health=%s cause=%s recovered=%s",
-            update.feed_id,
-            update.job_kind,
-            update.state,
-            update.cause,
-            notice.recovered,
+        return True
+    if not notice.should_log:
+        return False
+    if update.state in {"failed", "blocked"}:
+        level = logging.ERROR
+    elif update.state == "stale":
+        level = logging.WARNING
+    else:
+        level = logging.INFO
+    logger.log(
+        level,
+        "Feed %s %s health=%s cause=%s recovered=%s",
+        update.feed_id,
+        update.job_kind,
+        update.state,
+        update.cause,
+        notice.recovered,
+    )
+    return True
+
+
+def error_location(error: BaseException) -> str:
+    """Name where an error was raised, innermost frame first."""
+    frames = traceback.extract_tb(error.__traceback__)[-MAX_ERROR_FRAMES:]
+    return (
+        " <- ".join(
+            f"{Path(frame.filename).name}:{frame.lineno} {frame.name}"
+            for frame in reversed(frames)
         )
+        or "unknown"
+    )
 
 
 def record_fetch_failure(
@@ -103,7 +126,7 @@ def record_fetch_failure(
         error.cause_type in {"BotChallenge", "AccessChallenge"}
         or error.status_code == 403
     )
-    record_runtime_health(
+    logged = record_runtime_health(
         store,
         HealthUpdate(
             feed_id=feed_id,
@@ -118,3 +141,14 @@ def record_fetch_failure(
             scheduler_lag_ms=0,
         ),
     )
+    if logged and not isinstance(error, FeedFetchError):
+        # Fetch errors are expected and named by their cause; anything else is
+        # a bug in a parser or adapter. Its message may quote a secret URL, so
+        # only the code locations are logged, as often as the health line.
+        logger.error(
+            "Unexpected %s in %s job for feed %s at %s",
+            cause,
+            job_kind,
+            feed_id,
+            error_location(error),
+        )

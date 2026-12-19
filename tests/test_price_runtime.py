@@ -125,3 +125,9 @@ def test_price_job_failure_is_sanitized_and_does_not_stop_later_jobs(
     assert feed_id in caplog.text
     assert "feed_secret" not in caplog.text
     assert "hidden" not in caplog.text
+    unexpected = "Unexpected RuntimeError in price job"
+    if feed_id == "unexpected-failed":
+        assert unexpected in caplog.text
+        assert "test_price_runtime.py:" in caplog.text
+    else:
+        assert unexpected not in caplog.text

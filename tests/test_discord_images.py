@@ -1,6 +1,8 @@
+import logging
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
+import pytest
 from curl_cffi import CurlOpt
 from curl_cffi.curl import CURL_WRITEFUNC_ERROR
 
@@ -295,3 +297,45 @@ def test_anhoch_image_downloader_rejects_mismatched_image_signature() -> None:
 
     # Then
     assert image is None
+
+
+@pytest.mark.parametrize(
+    ("response", "reason"),
+    [
+        (
+            StubImageResponse(
+                chunks=(b"blocked",),
+                headers={"Content-Type": "text/html"},
+            ),
+            "content type text/html",
+        ),
+        (
+            StubImageResponse(
+                chunks=(b"x",),
+                headers={"Content-Type": "text/html\u202e<script>" + "a" * 100},
+            ),
+            "content type text/htmlscript" + "a" * 49,
+        ),
+        (StubImageResponse(chunks=(b"",), status_code=404), "HTTP 404"),
+        (StubImageResponse(chunks=(b"not-a-jpeg",)), "not an image"),
+    ],
+)
+def test_unavailable_image_logs_its_host_and_reason(
+    caplog: pytest.LogCaptureFixture,
+    response: StubImageResponse,
+    reason: str,
+) -> None:
+    # Given
+    caplog.set_level(logging.INFO, logger="rss2discord.discord.images")
+
+    # When
+    image = ProductImageDownloader(
+        RecordingImageSession(response),
+        source="anhoch",
+    ).download(IMAGE_URL)
+
+    # Then
+    assert image is None
+    assert caplog.messages == [
+        f"Product image unavailable host=www.anhoch.com reason={reason}",
+    ]
