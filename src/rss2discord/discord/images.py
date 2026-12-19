@@ -218,10 +218,11 @@ class ProductImageDownloader:
         location = _header(response.headers, "location")
         if location is None:
             return None
-        return canonical_product_image_url(
-            urljoin(current_url, location),
-            self._source,
-        )
+        try:
+            redirected_url = urljoin(current_url, location)
+        except ValueError:
+            return None
+        return canonical_product_image_url(redirected_url, self._source)
 
     def _request_current_url(
         self,

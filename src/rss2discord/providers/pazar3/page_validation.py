@@ -100,7 +100,10 @@ def _validate_paginator_link(link: Tag, request: Pazar3PageRequest) -> int:
     page_number = _positive_decimal(_attribute(link, "page-no"))
     if href is None or page_number is None or "#" in href:
         raise FeedFetchError(PAZAR3_LABEL, "InvalidPaginator")
-    parsed = urlsplit(urljoin(request.url, href))
+    try:
+        parsed = urlsplit(urljoin(request.url, href))
+    except ValueError:
+        raise FeedFetchError(PAZAR3_LABEL, "InvalidPaginator") from None
     query = parse_qsl(parsed.query, keep_blank_values=True)
     page_values = [value for key, value in query if key.casefold() == "page"]
     if not page_values and page_number == 1:

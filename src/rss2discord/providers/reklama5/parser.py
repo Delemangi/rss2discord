@@ -228,12 +228,12 @@ def _image_url(card: Tag, request: Reklama5PageRequest) -> str | None:
     if style is None or (match := _IMAGE_PATTERN.search(style)) is None:
         return None
     raw_url = match.group("url").strip()
-    candidate = (
-        urljoin(f"https://{request.scope.host}/", raw_url)
-        if raw_url.startswith("//")
-        else raw_url
-    )
     try:
+        candidate = (
+            urljoin(f"https://{request.scope.host}/", raw_url)
+            if raw_url.startswith("//")
+            else raw_url
+        )
         parsed = urlsplit(candidate)
         host, _ = parsed.hostname, parsed.port
     except ValueError:

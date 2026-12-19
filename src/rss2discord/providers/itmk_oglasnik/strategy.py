@@ -147,7 +147,10 @@ class ITMkOglasnikStrategy(ScraperStrategy):
             image_node,
             "data-src",
         )
-        image_url = urljoin(base_url, image_path) if image_path else None
+        try:
+            image_url = urljoin(base_url, image_path) if image_path else None
+        except ValueError:
+            image_url = None
         if image_url and urlsplit(image_url).path.endswith(PLACEHOLDER_IMAGE_NAME):
             image_url = None
 
@@ -172,7 +175,10 @@ class ITMkOglasnikStrategy(ScraperStrategy):
             href = self._attribute(candidate, "href")
             if href is None:
                 continue
-            candidate_url = urljoin(base_url, href)
+            try:
+                candidate_url = urljoin(base_url, href)
+            except ValueError:
+                continue
             listing_match = LISTING_PATH_PATTERN.fullmatch(
                 urlsplit(candidate_url).path,
             )

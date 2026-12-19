@@ -265,8 +265,8 @@ def _same_origin_redirect_url(
     location: str,
     hostname: str,
 ) -> str:
-    redirected_url = urljoin(current_url, location)
     try:
+        redirected_url = urljoin(current_url, location)
         redirected = urlsplit(redirected_url)
         port = redirected.port
     except ValueError:
