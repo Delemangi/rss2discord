@@ -33,7 +33,6 @@ from rss2discord.providers.setec.models import (
     SetecPriceEntry,
     SetecPriceIndexResponse,
     SetecProduct,
-    SetecProductResponse,
     SetecRawHitsResponse,
 )
 from rss2discord.providers.setec.public_config import (
@@ -119,10 +118,19 @@ class SetecCatalogClient:
                 ),
             ),
         )
-        response = _validate(SetecProductResponse, fetched.content)
-        if len(response.hits) > SETEC_WINDOW_SIZE:
+        hits = _validate(SetecRawHitsResponse, fetched.content).hits
+        if len(hits) > SETEC_WINDOW_SIZE:
             raise FeedFetchError(SETEC_LABEL, "PageCardinalityExceeded")
-        return tuple(reversed(response.hits))
+        products = tuple(
+            product
+            for product in (_validate_latest_product(hit) for hit in reversed(hits))
+            if product is not None
+        )
+        # An all-skipped window must not pass as an empty catalog, which a
+        # first scan would record as its baseline.
+        if hits and not products:
+            raise FeedFetchError(SETEC_LABEL, "InvalidResponse")
+        return products
 
     def fetch_price_index(
         self,
@@ -434,6 +442,24 @@ def _validate[ModelT: BaseModel](model: type[ModelT], content: bytes) -> ModelT:
     try:
         return model.model_validate_json(content)
     except ValidationError:
+        raise FeedFetchError(SETEC_LABEL, "InvalidResponse") from None
+
+
+def _validate_latest_product(hit: JsonValue) -> SetecProduct | None:
+    """Validate one product of the latest window.
+
+    A product whose only fault is an unsafe handle is skipped, so it cannot
+    hold back the rest of the window; any other invalid field still fails the
+    whole response.
+    """
+    try:
+        return SetecProduct.model_validate(hit)
+    except ValidationError as error:
+        if all(
+            detail["loc"] == ("handle",) and detail["type"] == "string_pattern_mismatch"
+            for detail in error.errors()
+        ):
+            return None
         raise FeedFetchError(SETEC_LABEL, "InvalidResponse") from None
 
 

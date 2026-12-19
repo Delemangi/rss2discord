@@ -151,11 +151,3 @@ def test_image_downloader_ignores_malformed_redirect() -> None:
 )
 def test_setec_product_with_unsafe_handle_is_skipped(handle: str) -> None:
     assert setec_catalog._validate_product(product_payload("1", handle)) is None
-
-
-def test_setec_product_with_slug_handle_is_kept() -> None:
-    product = setec_catalog._validate_product(
-        product_payload("1", "bosch-tsm6a013b-1"),
-    )
-
-    assert product is not None

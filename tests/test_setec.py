@@ -129,6 +129,48 @@ def test_setec_strategy_fetches_latest_window_and_maps_products(
     )
 
 
+def test_setec_strategy_skips_only_a_product_with_an_unsafe_handle(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Given
+    newest_first_hits = [
+        dated_product_payload("prod-unsafe", "//[unsafe", NEWEST_CREATED_AT),
+        dated_product_payload("prod-safe", "safe-product", OLDEST_CREATED_AT),
+    ]
+    post = RecordingPost([StubResponse(search_payload(newest_first_hits))])
+    monkeypatch.setattr(requests, "post", post)
+    strategy = SetecStrategy()
+
+    # When
+    entries, _ = strategy.fetch_entries(CATALOG_URL)
+
+    # Then
+    assert [strategy.get_entry_id(entry) for entry in entries] == ["prod-safe"]
+    assert (
+        strategy.get_entry_data(entries[0]).link
+        == "https://setec.mk/products/safe-product"
+    )
+
+
+def test_setec_strategy_rejects_a_window_of_only_unsafe_handles(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Given
+    hits = [dated_product_payload("prod-unsafe", "//[unsafe", NEWEST_CREATED_AT)]
+    monkeypatch.setattr(
+        requests,
+        "post",
+        RecordingPost([StubResponse(search_payload(hits))]),
+    )
+
+    # When
+    with pytest.raises(FeedFetchError) as fetch_error:
+        _ = SetecStrategy().fetch_entries(CATALOG_URL)
+
+    # Then
+    assert fetch_error.value.cause_type == "InvalidResponse"
+
+
 def test_setec_strategy_issues_a_single_sorted_discovery_query(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
