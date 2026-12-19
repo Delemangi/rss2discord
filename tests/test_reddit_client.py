@@ -253,6 +253,28 @@ def test_500_is_retryable(
     assert error.value.retryable is True
 
 
+def test_422_is_retryable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Given
+    set_reddit_environment(monkeypatch)
+    session = FakeSession(
+        [
+            FakeResponse(200, fixture_bytes("token_success.json")),
+            FakeResponse(422, fixture_bytes("error_500.json")),
+        ],
+    )
+    client = make_reddit_client(session)
+
+    # When
+    with pytest.raises(FeedFetchError) as error:
+        client.fetch_listing(REDDIT_SCOPE)
+
+    # Then
+    assert error.value.status_code == 422
+    assert error.value.retryable is True
+
+
 def test_connection_error_is_retryable(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

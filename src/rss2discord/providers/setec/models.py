@@ -60,7 +60,9 @@ class SetecProduct(BaseModel):
 
     id: Annotated[str, Field(min_length=1)]
     title: Annotated[str, Field(min_length=1)]
-    handle: Annotated[str, Field(min_length=1)]
+    # A product page slug under /products/. Anything else could make the card
+    # link leave setec.mk or fail to join, so such a product is skipped.
+    handle: Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._~%-]*$")]
     thumbnail: str | None = None
     created_at: datetime
     variants: tuple[_SetecVariant, ...]
@@ -157,19 +159,11 @@ class SetecPriceIndexResponse(BaseModel):
     hits: tuple[SetecPriceEntry, ...]
 
 
-class SetecProductResponse(BaseModel):
-    """Search response carrying the full display projection."""
-
-    model_config: ClassVar[ConfigDict] = ConfigDict(extra="ignore", frozen=True)
-
-    hits: tuple[SetecProduct, ...]
-
-
 class SetecRawHitsResponse(BaseModel):
     """Search response whose hits are validated one at a time by the caller.
 
-    Used for the product lookup, where one unusable document must be skipped like
-    an absent one rather than discarding every other product in its batch.
+    Used for the product lookup and the latest window; each caller decides
+    which unusable documents are skipped and which fail the whole response.
     """
 
     model_config: ClassVar[ConfigDict] = ConfigDict(extra="ignore", frozen=True)

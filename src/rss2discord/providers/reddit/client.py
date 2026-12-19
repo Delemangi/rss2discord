@@ -325,7 +325,9 @@ def _http_error(
         REDDIT_LABEL,
         "HTTPError",
         status_code=status_code,
-        retryable=status_code == 429 or 500 <= status_code < 600,
+        # Reddit answers 422 now and then for a request that succeeds when
+        # repeated, so it is retried like a server error.
+        retryable=status_code in {422, 429} or 500 <= status_code < 600,
         retry_after=_retry_after(headers) if status_code == 429 else None,
     )
 
