@@ -60,7 +60,9 @@ class SetecProduct(BaseModel):
 
     id: Annotated[str, Field(min_length=1)]
     title: Annotated[str, Field(min_length=1)]
-    handle: Annotated[str, Field(min_length=1)]
+    # A product page slug under /products/. Anything else could make the card
+    # link leave setec.mk or fail to join, so such a product is skipped.
+    handle: Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._~%-]*$")]
     thumbnail: str | None = None
     created_at: datetime
     variants: tuple[_SetecVariant, ...]

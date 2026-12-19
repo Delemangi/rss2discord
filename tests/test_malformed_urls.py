@@ -19,10 +19,12 @@ from rss2discord.providers.pazar3 import page_validation as pazar3_validation
 from rss2discord.providers.pazar3.scope import Pazar3SearchScope
 from rss2discord.providers.reklama5 import page_validation as reklama5_validation
 from rss2discord.providers.reklama5.scope import Reklama5SearchScope
+from rss2discord.providers.setec import catalog as setec_catalog
 from rss2discord.providers.setec import client as setec_client
 from rss2discord.providers.woocommerce import http as woocommerce_http
 from rss2discord.transports import listing_http
 from rss2discord.transports.base import FeedFetchError
+from tests.setec_helpers import product_payload
 from tests.test_discord_images import (
     IMAGE_URL,
     SequenceImageSession,
@@ -141,3 +143,19 @@ def test_image_downloader_ignores_malformed_redirect() -> None:
     image = ProductImageDownloader(session, source="anhoch").download(IMAGE_URL)
 
     assert image is None
+
+
+@pytest.mark.parametrize(
+    "handle",
+    [MALFORMED, "//[malformed", "https://example.test/x", "..", "a/b", ""],
+)
+def test_setec_product_with_unsafe_handle_is_skipped(handle: str) -> None:
+    assert setec_catalog._validate_product(product_payload("1", handle)) is None
+
+
+def test_setec_product_with_slug_handle_is_kept() -> None:
+    product = setec_catalog._validate_product(
+        product_payload("1", "bosch-tsm6a013b-1"),
+    )
+
+    assert product is not None
