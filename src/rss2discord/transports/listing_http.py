@@ -147,7 +147,10 @@ def _redirect_target(
     location = header_value(response.headers, "location")
     if location is None or "#" in location:
         raise FeedFetchError(config.label, "InvalidRedirect")
-    target_url = urljoin(response.url, location)
+    try:
+        target_url = urljoin(response.url, location)
+    except ValueError:
+        raise FeedFetchError(config.label, "InvalidRedirect") from None
     if not accepts_redirect(target_url):
         raise FeedFetchError(config.label, "InvalidRedirect")
     budget.consume_redirect()

@@ -127,8 +127,8 @@ def static_url(value: str) -> str:
         ord(char) <= 32 for char in value
     ):
         raise FeedFetchError(SETEC_LABEL, "InvalidPublicAsset")
-    url = urljoin(HOMEPAGE, value)
     try:
+        url = urljoin(HOMEPAGE, value)
         parsed = urlsplit(url)
         valid = (
             parsed.scheme == "https"

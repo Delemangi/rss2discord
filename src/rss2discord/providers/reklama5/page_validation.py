@@ -84,8 +84,10 @@ def _validate_paginator_link(
 ) -> int:
     if href is None or "#" in href:
         raise FeedFetchError(REKLAMA5_LABEL, "InvalidPaginator")
-    absolute_url = urljoin(request.url, href)
-    parsed = urlsplit(absolute_url)
+    try:
+        parsed = urlsplit(urljoin(request.url, href))
+    except ValueError:
+        raise FeedFetchError(REKLAMA5_LABEL, "InvalidPaginator") from None
     query = parse_qsl(parsed.query, keep_blank_values=True)
     page_values = [value for key, value in query if key.casefold() == "page"]
     if len(page_values) != 1:

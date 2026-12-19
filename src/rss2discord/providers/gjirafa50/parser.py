@@ -160,9 +160,9 @@ def _price(value: str | None) -> Decimal:
 
 
 def _product_url(href: str, root_url: str) -> str:
-    url = urljoin(root_url, href)
     expected_host = urlsplit(root_url).hostname
     try:
+        url = urljoin(root_url, href)
         parsed = urlsplit(url)
         port = parsed.port
     except ValueError:

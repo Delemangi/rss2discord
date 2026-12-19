@@ -271,8 +271,8 @@ def _same_origin_redirect_url(current_url: str, location: str) -> str:
         or any(part in {".", ".."} for part in location.split("/"))
     ):
         raise FeedFetchError(SETEC_LABEL, "InvalidRedirect")
-    redirected_url = urljoin(current_url, location)
     try:
+        redirected_url = urljoin(current_url, location)
         current = urlsplit(current_url)
         redirected = urlsplit(redirected_url)
         default_port = 443 if current.scheme == "https" else 80

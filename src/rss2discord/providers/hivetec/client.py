@@ -151,8 +151,8 @@ class HivetecHttpClient:
 
 
 def _same_origin_redirect_url(current_url: str, location: str) -> str:
-    redirected_url = urljoin(current_url, location)
     try:
+        redirected_url = urljoin(current_url, location)
         redirected = urlsplit(redirected_url)
         port = 443 if redirected.port is None else redirected.port
     except ValueError:

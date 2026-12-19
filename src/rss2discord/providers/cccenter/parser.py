@@ -168,15 +168,19 @@ def _safe_product_url(url: str) -> str:
 def _safe_image_url(url: str | None) -> str | None:
     if not url:
         return None
-    absolute = urljoin(
-        CCCENTER_ORIGIN + "/",
-        url.split(",", 1)[0].strip().split(" ", 1)[0],
-    )
-    parsed = urlsplit(absolute)
+    try:
+        absolute = urljoin(
+            CCCENTER_ORIGIN + "/",
+            url.split(",", 1)[0].strip().split(" ", 1)[0],
+        )
+        parsed = urlsplit(absolute)
+        port = parsed.port
+    except ValueError:
+        return None
     if (
         parsed.scheme != "https"
         or parsed.hostname != CCCENTER_HOST
-        or parsed.port not in {None, 443}
+        or port not in {None, 443}
     ):
         return None
     return urlunsplit(("https", CCCENTER_HOST, parsed.path, parsed.query, ""))

@@ -55,7 +55,13 @@ def _fetch_page(url: str) -> tuple[bytes, str]:
                         "InvalidRedirect",
                     )
                 _read_bounded(response)
-                current_url = urljoin(response.url, location)
+                try:
+                    current_url = urljoin(response.url, location)
+                except ValueError:
+                    raise FeedFetchError(
+                        ITMK_OGLASNIK_LABEL,
+                        "InvalidRedirect",
+                    ) from None
                 continue
             try:
                 response.raise_for_status()

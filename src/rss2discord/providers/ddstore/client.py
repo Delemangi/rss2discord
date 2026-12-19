@@ -216,8 +216,8 @@ def _check_failed_request(content: _BoundedContent, budget: DDStoreScanBudget) -
 
 
 def _same_origin_redirect_url(current_url: str, location: str) -> str:
-    redirected_url = urljoin(current_url, location)
     try:
+        redirected_url = urljoin(current_url, location)
         redirected = urlsplit(redirected_url)
         port = redirected.port or 443
     except ValueError:
