@@ -10,6 +10,7 @@ from typing import Final
 from bs4 import BeautifulSoup
 
 from rss2discord.fetch_errors import FeedFetchError
+from rss2discord.providers.catalog_dedupe import append_unique_products
 from rss2discord.providers.phones_mk.bounds import (
     MAX_PHONES_MK_PAGES,
     MAX_PHONES_MK_RESPONSE_BYTES,
@@ -88,10 +89,10 @@ class PhonesMkCatalogClient:
     ) -> tuple[PhonesMkModel, ...]:
         observed_at = datetime.now(UTC)
         models: list[PhonesMkModel] = []
-        seen: set[str] = set()
+        seen: dict[str, PhonesMkModel] = {}
         last_page: int | None = None
-        page = 1
-        while last_page is None or page <= min(last_page, max_pages or last_page):
+        stop = page = 1
+        while page <= stop:
             if page > 1:
                 scan.pause(PHONES_MK_PAGE_DELAY_SECONDS)
             document = BeautifulSoup(
@@ -100,30 +101,33 @@ class PhonesMkCatalogClient:
             )
             page_last = max(parse_last_page(document), page)
             if last_page is None:
-                if page_last > MAX_PHONES_MK_PAGES:
-                    raise FeedFetchError(PHONES_MK_LABEL, "PageLimitExceeded")
-                last_page = page_last
+                last_page = _bounded_last_page(page_last)
+                stop = min(last_page, max_pages or last_page)
             elif page_last != last_page:
                 raise FeedFetchError(PHONES_MK_LABEL, "CatalogChanged", retryable=True)
             card_count, page_models = parse_models(document, observed_at=observed_at)
-            # Every page but the last is full; a short page means a lost card.
-            if card_count == 0 or (
-                page < last_page and card_count != PHONES_MK_PAGE_SIZE
-            ):
-                raise FeedFetchError(
-                    PHONES_MK_LABEL,
-                    "IncompleteCatalog",
-                    retryable=True,
-                )
-            for model in page_models:
-                if model.model_id in seen:
-                    # The listing shifted between pages during the scan.
-                    raise FeedFetchError(
-                        PHONES_MK_LABEL,
-                        "CatalogChanged",
-                        retryable=True,
-                    )
-                seen.add(model.model_id)
-                models.append(model)
+            _check_card_count(card_count, page=page, last_page=last_page)
+            # A repeated model means the listing shifted during the scan.
+            append_unique_products(
+                models,
+                seen,
+                page_models,
+                key=lambda model: model.model_id,
+                label=PHONES_MK_LABEL,
+                cause="CatalogChanged",
+                retryable=True,
+            )
             page += 1
         return tuple(models)
+
+
+def _bounded_last_page(last_page: int) -> int:
+    if last_page > MAX_PHONES_MK_PAGES:
+        raise FeedFetchError(PHONES_MK_LABEL, "PageLimitExceeded")
+    return last_page
+
+
+def _check_card_count(card_count: int, *, page: int, last_page: int) -> None:
+    """Every page but the last is full; a short page means a lost card."""
+    if card_count == 0 or (page < last_page and card_count != PHONES_MK_PAGE_SIZE):
+        raise FeedFetchError(PHONES_MK_LABEL, "IncompleteCatalog", retryable=True)

@@ -11,6 +11,7 @@ from typing import Final
 from bs4 import BeautifulSoup
 
 from rss2discord.fetch_errors import FeedFetchError
+from rss2discord.providers.catalog_dedupe import append_unique_products
 from rss2discord.providers.riversoft.bounds import (
     MAX_RIVERSOFT_PRODUCTS,
     MAX_RIVERSOFT_RESPONSE_BYTES,
@@ -85,53 +86,53 @@ class RiverSoftCatalogClient:
     ) -> tuple[RiverSoftProduct, ...]:
         observed_at = datetime.now(UTC)
         products: list[RiverSoftProduct] = []
-        seen: set[str] = set()
+        seen: dict[str, RiverSoftProduct] = {}
         total: int | None = None
-        page_count = 1
-        page = 1
-        while page <= page_count:
+        stop = page = 1
+        while page <= stop:
             if page > 1:
                 scan.pause(RIVERSOFT_PAGE_DELAY_SECONDS)
             document = BeautifulSoup(
                 scan.fetch(listing_page_url(root, page, sort=sort)),
                 HTML_PARSER,
             )
-            page_total = parse_total_products(document)
-            if page_total is None:
-                raise FeedFetchError(RIVERSOFT_LABEL, "NotAListing")
+            page_total = _required_total(document)
             if total is None:
-                if page_total > MAX_RIVERSOFT_PRODUCTS:
-                    raise FeedFetchError(RIVERSOFT_LABEL, "ProductLimitExceeded")
                 total = page_total
-                page_count = min(
-                    ceil(total / RIVERSOFT_PAGE_SIZE),
-                    max_pages or ceil(total / RIVERSOFT_PAGE_SIZE),
-                )
+                page_count = ceil(total / RIVERSOFT_PAGE_SIZE)
+                stop = min(page_count, max_pages or page_count)
             elif page_total != total:
                 raise FeedFetchError(RIVERSOFT_LABEL, "CatalogChanged", retryable=True)
             tile_count, page_products = parse_products(
                 document,
                 observed_at=observed_at,
             )
-            expected = min(
-                RIVERSOFT_PAGE_SIZE,
-                total - (page - 1) * RIVERSOFT_PAGE_SIZE,
+            _check_tile_count(tile_count, page=page, total=total)
+            # A repeated product means the listing shifted during the scan.
+            append_unique_products(
+                products,
+                seen,
+                page_products,
+                key=lambda product: product.product_id,
+                label=RIVERSOFT_LABEL,
+                cause="CatalogChanged",
+                retryable=True,
             )
-            if tile_count != expected:
-                raise FeedFetchError(
-                    RIVERSOFT_LABEL,
-                    "IncompleteCatalog",
-                    retryable=True,
-                )
-            for product in page_products:
-                if product.product_id in seen:
-                    # The listing shifted between pages during the scan.
-                    raise FeedFetchError(
-                        RIVERSOFT_LABEL,
-                        "CatalogChanged",
-                        retryable=True,
-                    )
-                seen.add(product.product_id)
-                products.append(product)
             page += 1
         return tuple(products)
+
+
+def _required_total(document: BeautifulSoup) -> int:
+    total = parse_total_products(document)
+    if total is None:
+        raise FeedFetchError(RIVERSOFT_LABEL, "NotAListing")
+    if total > MAX_RIVERSOFT_PRODUCTS:
+        raise FeedFetchError(RIVERSOFT_LABEL, "ProductLimitExceeded")
+    return total
+
+
+def _check_tile_count(tile_count: int, *, page: int, total: int) -> None:
+    """Each page holds a full page of tiles, or the remainder on the last."""
+    expected = min(RIVERSOFT_PAGE_SIZE, total - (page - 1) * RIVERSOFT_PAGE_SIZE)
+    if tile_count != expected:
+        raise FeedFetchError(RIVERSOFT_LABEL, "IncompleteCatalog", retryable=True)

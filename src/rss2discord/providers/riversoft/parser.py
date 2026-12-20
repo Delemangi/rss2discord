@@ -91,9 +91,11 @@ def parse_product_tile(
 ) -> RiverSoftProduct | None:
     """Parse one tile; None when it shows no usable price."""
     link = tile.select_one("a.tile__name[href]")
-    href = link.get("href") if link is not None else None
+    if link is None:
+        raise FeedFetchError(RIVERSOFT_LABEL, "InvalidProduct")
+    href = link.get("href")
     match = _PRODUCT_PATH_RE.fullmatch(href) if isinstance(href, str) else None
-    name = " ".join(link.get_text().split()) if link is not None else ""
+    name = " ".join(link.get_text().split())
     if match is None or not name:
         raise FeedFetchError(RIVERSOFT_LABEL, "InvalidProduct")
     price = _amount(tile.select_one(".tile__prices .price"))
@@ -140,7 +142,9 @@ def _availability(tile: Tag) -> bool | None:
 
 def _image_url(tile: Tag) -> str | None:
     image = tile.select_one(".tile__img img[src]")
-    src = image.get("src") if image is not None else None
+    if image is None:
+        return None
+    src = image.get("src")
     if not isinstance(src, str) or not src.startswith("/media/"):
         return None
     if "\\" in src or ".." in src or "?" in src or "#" in src or "//" in src:

@@ -278,14 +278,12 @@ def test_riversoft_retries_a_category_that_changes_during_the_scan(
         {"?sort=name": page(61, *tiles(1, 60)), "?sort=name&page=2": second_page},
     )
     catalog_client = client()
+    policy = retry_policy()
 
     with pytest.raises(FeedFetchError, match=cause) as error:
         catalog_client.fetch_catalog(
             ROOT,
-            retry_policy=FetchRetryPolicy(
-                sleep=lambda _: True,
-                on_retry=lambda *_: None,
-            ),
+            retry_policy=policy,
             is_shutdown_requested=lambda: False,
         )
 

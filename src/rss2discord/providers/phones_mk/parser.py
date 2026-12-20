@@ -89,8 +89,7 @@ def parse_model_card(card: Tag, *, observed_at: datetime) -> PhonesMkModel | Non
     """Parse one model card; None when it shows no usable price."""
     href = card.get("href")
     match = _MODEL_PATH_RE.fullmatch(href) if isinstance(href, str) else None
-    name_tag = card.select_one(".product-name")
-    name = " ".join(name_tag.get_text().split()) if name_tag is not None else ""
+    name = _text(card, ".product-name")
     if match is None or match.group(2) in {".", ".."} or not name:
         raise FeedFetchError(PHONES_MK_LABEL, "InvalidModel")
     price = _price(card)
@@ -108,17 +107,23 @@ def parse_model_card(card: Tag, *, observed_at: datetime) -> PhonesMkModel | Non
 
 
 def _price(card: Tag) -> Decimal | None:
-    tag = card.select_one(".product-price")
-    text = tag.get_text(strip=True) if tag is not None else ""
+    text = _text(card, ".product-price")
     if not _PRICE_RE.fullmatch(text):
         return None
     return Decimal(text.replace(".", ""))
 
 
 def _offers(card: Tag) -> int:
-    tag = card.select_one(".product-offers")
-    match = _OFFERS_RE.fullmatch(" ".join(tag.get_text().split())) if tag else None
+    match = _OFFERS_RE.fullmatch(_text(card, ".product-offers"))
     return int(match.group(1)) if match else 0
+
+
+def _text(card: Tag, selector: str) -> str:
+    """Return the whitespace-normalized text of a child, or "" without one."""
+    tag = card.select_one(selector)
+    if tag is None:
+        return ""
+    return " ".join(tag.get_text().split())
 
 
 def _image_url(card: Tag) -> str | None:

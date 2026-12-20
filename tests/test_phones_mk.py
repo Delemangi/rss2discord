@@ -239,11 +239,12 @@ def test_phones_mk_retries_a_listing_that_changes_during_the_scan(
         },
     )
     catalog_client = client()
+    policy = retry_policy()
 
     with pytest.raises(FeedFetchError, match=cause) as error:
         catalog_client.fetch_catalog(
             ROOT,
-            retry_policy=retry_policy(),
+            retry_policy=policy,
             is_shutdown_requested=lambda: False,
         )
 
