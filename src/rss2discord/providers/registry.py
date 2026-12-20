@@ -67,6 +67,9 @@ from rss2discord.providers.pazar3.catalog import Pazar3CatalogClient
 from rss2discord.providers.pazar3.pacing import Pazar3RequestPacer
 from rss2discord.providers.pazar3.prices import Pazar3PriceMonitor
 from rss2discord.providers.pazar3.strategy import Pazar3Strategy
+from rss2discord.providers.phones_mk.catalog import PhonesMkCatalogClient
+from rss2discord.providers.phones_mk.prices import PhonesMkPriceMonitor
+from rss2discord.providers.phones_mk.strategy import PhonesMkStrategy
 from rss2discord.providers.proxnet.catalog import ProxnetCatalogClient
 from rss2discord.providers.proxnet.prices import ProxnetPriceMonitor
 from rss2discord.providers.proxnet.strategy import ProxnetStrategy
@@ -74,6 +77,9 @@ from rss2discord.providers.reddit.strategy import RedditStrategy
 from rss2discord.providers.reklama5.catalog import Reklama5CatalogClient
 from rss2discord.providers.reklama5.prices import Reklama5PriceMonitor
 from rss2discord.providers.reklama5.strategy import Reklama5Strategy
+from rss2discord.providers.riversoft.catalog import RiverSoftCatalogClient
+from rss2discord.providers.riversoft.prices import RiverSoftPriceMonitor
+from rss2discord.providers.riversoft.strategy import RiverSoftStrategy
 from rss2discord.providers.setec.catalog import SetecCatalogClient
 from rss2discord.providers.setec.prices import SetecPriceMonitor
 from rss2discord.providers.setec.strategy import SetecStrategy
@@ -329,6 +335,24 @@ _STRATEGY_SPECS: Final[dict[str, StrategySpec]] = {
         price_monitor=lambda feed, dependencies: SetecPriceMonitor(
             feed,
             _monitor_dependencies(SetecCatalogClient(), dependencies),
+        ),
+    ),
+    "phones_mk": StrategySpec(
+        discovery=lambda dependencies: PhonesMkStrategy(
+            dependencies.is_shutdown_requested,
+        ),
+        price_monitor=lambda feed, dependencies: PhonesMkPriceMonitor(
+            feed,
+            _monitor_dependencies(PhonesMkCatalogClient(), dependencies),
+        ),
+    ),
+    "riversoft": StrategySpec(
+        discovery=lambda dependencies: RiverSoftStrategy(
+            dependencies.is_shutdown_requested,
+        ),
+        price_monitor=lambda feed, dependencies: RiverSoftPriceMonitor(
+            feed,
+            _monitor_dependencies(RiverSoftCatalogClient(), dependencies),
         ),
     ),
     "shopify": StrategySpec(

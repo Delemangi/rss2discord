@@ -9,7 +9,6 @@ from ipaddress import ip_address
 from typing import Final
 from urllib.parse import urlencode, urlsplit, urlunsplit
 
-import requests
 from pydantic import ValidationError
 
 from rss2discord.providers.catalog_dedupe import append_unique_products
@@ -19,14 +18,10 @@ from rss2discord.providers.shopify.bounds import (
     MAX_SHOPIFY_RESPONSE_SECONDS,
     MAX_SHOPIFY_SCAN_BYTES,
     MAX_SHOPIFY_SCAN_SECONDS,
-    MAX_SHOPIFY_THROTTLE_DELAY_SECONDS,
-    MAX_SHOPIFY_THROTTLE_RETRIES,
     MAX_SHOPIFY_VARIANTS,
     SHOPIFY_LABEL,
     SHOPIFY_PAGE_DELAY_SECONDS,
     SHOPIFY_PAGE_SIZE,
-    SHOPIFY_STREAM_CHUNK_BYTES,
-    SHOPIFY_USER_AGENT,
     ShopifyStore,
 )
 from rss2discord.providers.shopify.models import (
@@ -34,13 +29,9 @@ from rss2discord.providers.shopify.models import (
     ShopifyProduct,
     build_product,
 )
-from rss2discord.retries import (
-    FeedFetchInterruptedError,
-    FetchRetryPolicy,
-    parse_retry_after,
-)
+from rss2discord.retries import FetchRetryPolicy
 from rss2discord.transports.base import FeedFetchError
-from rss2discord.transports.bounded_http import read_bounded_content
+from rss2discord.transports.paced_scan import PacedScan, PacedScanLimits
 
 logger = logging.getLogger(__name__)
 
@@ -177,8 +168,18 @@ def _parse_product(
     return build_product(validated, store, currency)
 
 
-class _Scan:
-    """One bounded scan: shared deadline, byte budget and shutdown checks."""
+_SCAN_LIMITS: Final = PacedScanLimits(
+    label=SHOPIFY_LABEL,
+    max_seconds=MAX_SHOPIFY_SCAN_SECONDS,
+    max_bytes=MAX_SHOPIFY_SCAN_BYTES,
+    max_response_bytes=MAX_SHOPIFY_RESPONSE_BYTES,
+    accept="application/json",
+    response_seconds=MAX_SHOPIFY_RESPONSE_SECONDS,
+)
+
+
+class _Scan(PacedScan):
+    """One bounded storefront scan."""
 
     def __init__(
         self,
@@ -186,11 +187,8 @@ class _Scan:
         is_shutdown_requested: Callable[[], bool],
         sleep: Callable[[float], None],
     ) -> None:
+        super().__init__(_SCAN_LIMITS, is_shutdown_requested, sleep)
         self._store = store
-        self._is_shutdown_requested = is_shutdown_requested
-        self._sleep = sleep
-        self._deadline = time.monotonic() + MAX_SHOPIFY_SCAN_SECONDS
-        self._remaining_bytes = MAX_SHOPIFY_SCAN_BYTES
 
     def fetch_currency(self) -> str:
         document = self._get_json(f"{self._store.origin}/meta.json")
@@ -210,99 +208,10 @@ class _Scan:
         return products
 
     def _get_json(self, url: str) -> object:
-        for attempt in range(MAX_SHOPIFY_THROTTLE_RETRIES + 1):
-            try:
-                content = self._request(url, timeout=self._request_timeout())
-                break
-            except FeedFetchError as error:
-                delay = self._throttle_delay(error, attempt)
-                if delay is None:
-                    raise
-                self.pause(delay)
-        else:  # pragma: no cover - the loop always breaks or raises
-            raise AssertionError
         try:
-            return json.loads(content)
+            return json.loads(self.fetch(url))
         except ValueError:
             raise FeedFetchError(SHOPIFY_LABEL, "InvalidResponse") from None
-
-    def _throttle_delay(self, error: FeedFetchError, attempt: int) -> float | None:
-        """Return how long to wait before retrying a throttled page, if at all."""
-        delay = error.retry_after
-        if error.status_code != 429 or attempt == MAX_SHOPIFY_THROTTLE_RETRIES:
-            return None
-        if delay is None or delay > MAX_SHOPIFY_THROTTLE_DELAY_SECONDS:
-            return None
-        return delay if time.monotonic() + delay < self._deadline else None
-
-    def pause(self, seconds: float) -> None:
-        """Wait in short steps so a shutdown never waits out a long delay."""
-        remaining = seconds
-        while remaining > 0:
-            if self._is_shutdown_requested():
-                raise FeedFetchInterruptedError
-            step = min(1.0, remaining)
-            self._sleep(step)
-            remaining -= step
-
-    def _request_timeout(self) -> float:
-        if self._is_shutdown_requested():
-            raise FeedFetchInterruptedError
-        remaining_seconds = self._deadline - time.monotonic()
-        if remaining_seconds <= 0:
-            raise FeedFetchError(SHOPIFY_LABEL, "ScanTimeLimitExceeded")
-        return min(MAX_SHOPIFY_RESPONSE_SECONDS, remaining_seconds)
-
-    def _request(self, url: str, *, timeout: float) -> bytes:
-        try:
-            with requests.get(
-                url,
-                headers={
-                    "Accept": "application/json",
-                    "User-Agent": SHOPIFY_USER_AGENT,
-                },
-                timeout=timeout,
-                stream=True,
-                allow_redirects=False,
-            ) as response:
-                if 300 <= response.status_code < 400:
-                    raise FeedFetchError(SHOPIFY_LABEL, "InvalidRedirect")
-                _check_response_status(response)
-                content = read_bounded_content(
-                    response,
-                    label=SHOPIFY_LABEL,
-                    max_bytes=MAX_SHOPIFY_RESPONSE_BYTES,
-                    chunk_bytes=SHOPIFY_STREAM_CHUNK_BYTES,
-                    remaining_bytes=self._remaining_bytes,
-                )
-        except (
-            requests.ConnectionError,
-            requests.Timeout,
-            requests.exceptions.ChunkedEncodingError,
-        ) as error:
-            raise FeedFetchError(
-                SHOPIFY_LABEL,
-                type(error).__name__,
-                retryable=True,
-            ) from None
-        except requests.RequestException as error:
-            raise FeedFetchError(SHOPIFY_LABEL, type(error).__name__) from None
-        self._remaining_bytes -= len(content)
-        return content
-
-
-def _check_response_status(response: requests.Response) -> None:
-    try:
-        response.raise_for_status()
-    except requests.HTTPError:
-        status = response.status_code
-        raise FeedFetchError(
-            SHOPIFY_LABEL,
-            "HTTPError",
-            status_code=status,
-            retryable=status in {408, 429} or 500 <= status < 600,
-            retry_after=parse_retry_after(response.headers.get("Retry-After")),
-        ) from None
 
 
 def _is_forbidden_hostname(hostname: str) -> bool:

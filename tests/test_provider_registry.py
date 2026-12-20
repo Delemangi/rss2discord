@@ -48,6 +48,8 @@ from rss2discord.providers.pazar3.catalog import Pazar3CatalogClient
 from rss2discord.providers.pazar3.pacing import Pazar3RequestPacer
 from rss2discord.providers.pazar3.prices import Pazar3PriceMonitor
 from rss2discord.providers.pazar3.strategy import Pazar3Strategy
+from rss2discord.providers.phones_mk.prices import PhonesMkPriceMonitor
+from rss2discord.providers.phones_mk.strategy import PhonesMkStrategy
 from rss2discord.providers.proxnet.prices import ProxnetPriceMonitor
 from rss2discord.providers.proxnet.strategy import ProxnetStrategy
 from rss2discord.providers.reddit.strategy import RedditStrategy
@@ -60,6 +62,8 @@ from rss2discord.providers.registry import (
     build_provider_price_monitor,
 )
 from rss2discord.providers.reklama5.strategy import Reklama5Strategy
+from rss2discord.providers.riversoft.prices import RiverSoftPriceMonitor
+from rss2discord.providers.riversoft.strategy import RiverSoftStrategy
 from rss2discord.providers.setec.prices import SetecPriceMonitor
 from rss2discord.providers.setec.strategy import SetecStrategy
 from rss2discord.providers.shopify.prices import ShopifyPriceMonitor
@@ -112,6 +116,8 @@ EXPECTED_DISCOVERY_TYPES: dict[str, type[object]] = {
     "tweets_retweets": TweetsStrategy,
     "tweets_all": TweetsStrategy,
     "wolfinet": WolfinetStrategy,
+    "phones_mk": PhonesMkStrategy,
+    "riversoft": RiverSoftStrategy,
     "shopify": ShopifyStrategy,
     "woocommerce": WooCommerceStrategy,
     "xenforo": XenForoStrategy,
@@ -134,6 +140,8 @@ EXPECTED_MONITOR_TYPES: dict[str, type[object]] = {
     "technomarket": TechnomarketPriceMonitor,
     "ekupi": EkupiPriceMonitor,
     "wolfinet": WolfinetPriceMonitor,
+    "phones_mk": PhonesMkPriceMonitor,
+    "riversoft": RiverSoftPriceMonitor,
     "shopify": ShopifyPriceMonitor,
     "woocommerce": WooCommercePriceMonitor,
 }
