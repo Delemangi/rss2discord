@@ -35,6 +35,7 @@ def test_restock_strategies_are_the_stock_aware_providers() -> None:
         "ddstore",
         "hetzner_cloud",
         "neptun",
+        "riversoft",
         "shopify",
         "woocommerce",
     }

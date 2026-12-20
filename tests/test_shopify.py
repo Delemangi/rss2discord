@@ -6,6 +6,7 @@ from types import TracebackType
 from typing import Self
 
 import pytest
+import requests
 
 from rss2discord.configuration import FeedConfig
 from rss2discord.delivery_store import DeliveryStore
@@ -26,7 +27,11 @@ from rss2discord.providers.shopify.models import (
 )
 from rss2discord.providers.shopify.prices import ShopifyCatalog, ShopifyPriceMonitor
 from rss2discord.providers.shopify.strategy import ShopifyStrategy
-from rss2discord.retries import FetchRetryPolicy, SQLiteRetryPolicy
+from rss2discord.retries import (
+    FeedFetchInterruptedError,
+    FetchRetryPolicy,
+    SQLiteRetryPolicy,
+)
 from rss2discord.transports.price_monitor import (
     PriceAlertDelivery,
     PriceMonitorDependencies,
@@ -288,7 +293,7 @@ class FakeResponse:
 
     def raise_for_status(self) -> None:
         if self.status_code >= 400:
-            raise shopify_catalog.requests.HTTPError
+            raise requests.HTTPError
 
     def iter_content(self, chunk_size: int) -> Iterator[bytes]:
         del chunk_size
@@ -313,7 +318,7 @@ def test_shopify_refuses_redirects_and_retries_only_transient_errors(
     def get(*_args: object, **_kwargs: object) -> FakeResponse:
         return FakeResponse(status, headers)
 
-    monkeypatch.setattr(shopify_catalog.requests, "get", get)
+    monkeypatch.setattr(requests, "get", get)
 
     catalog_client = client()
 
@@ -532,7 +537,7 @@ def test_shopify_stops_waiting_when_shutdown_is_requested(
 
     catalog_client = client(sleeps)
 
-    with pytest.raises(shopify_catalog.FeedFetchInterruptedError):
+    with pytest.raises(FeedFetchInterruptedError):
         catalog_client.fetch_latest_products(
             ROOT,
             is_shutdown_requested=lambda: bool(sleeps),
