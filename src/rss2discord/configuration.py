@@ -35,6 +35,8 @@ FeedStrategyName = Literal[
     "openrouter_models",
     "openrouter_prices",
     "pazar3",
+    "laptop_mk",
+    "loging",
     "phones_mk",
     "proxnet",
     "reklama5",

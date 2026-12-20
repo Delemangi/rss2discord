@@ -49,6 +49,12 @@ from rss2discord.providers.hivetec.catalog import HivetecCatalogClient
 from rss2discord.providers.hivetec.prices import HivetecPriceMonitor
 from rss2discord.providers.hivetec.strategy import HivetecStrategy
 from rss2discord.providers.itmk_oglasnik.strategy import ITMkOglasnikStrategy
+from rss2discord.providers.laptop_mk.catalog import LaptopMkCatalogClient
+from rss2discord.providers.laptop_mk.prices import LaptopMkPriceMonitor
+from rss2discord.providers.laptop_mk.strategy import LaptopMkStrategy
+from rss2discord.providers.loging.catalog import LogingCatalogClient
+from rss2discord.providers.loging.prices import LogingPriceMonitor
+from rss2discord.providers.loging.strategy import LogingStrategy
 from rss2discord.providers.meteoalarm.strategy import MeteoAlarmStrategy
 from rss2discord.providers.neksio.catalog import NeksioCatalogClient
 from rss2discord.providers.neksio.prices import NeksioPriceMonitor
@@ -335,6 +341,24 @@ _STRATEGY_SPECS: Final[dict[str, StrategySpec]] = {
         price_monitor=lambda feed, dependencies: SetecPriceMonitor(
             feed,
             _monitor_dependencies(SetecCatalogClient(), dependencies),
+        ),
+    ),
+    "laptop_mk": StrategySpec(
+        discovery=lambda dependencies: LaptopMkStrategy(
+            dependencies.is_shutdown_requested,
+        ),
+        price_monitor=lambda feed, dependencies: LaptopMkPriceMonitor(
+            feed,
+            _monitor_dependencies(LaptopMkCatalogClient(), dependencies),
+        ),
+    ),
+    "loging": StrategySpec(
+        discovery=lambda dependencies: LogingStrategy(
+            dependencies.is_shutdown_requested,
+        ),
+        price_monitor=lambda feed, dependencies: LogingPriceMonitor(
+            feed,
+            _monitor_dependencies(LogingCatalogClient(), dependencies),
         ),
     ),
     "phones_mk": StrategySpec(
