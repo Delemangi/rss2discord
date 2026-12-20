@@ -138,6 +138,13 @@ def test_phones_mk_parses_a_model_card() -> None:
     assert model.offers == 141
 
 
+def test_phones_mk_encodes_a_slug_with_a_non_breaking_space() -> None:
+    model = parse(card(102280, slug="garmin_forerunner\xa0165_music"))
+
+    assert model is not None
+    assert model.url == "https://phones.mk/102280/garmin_forerunner%C2%A0165_music/"
+
+
 @pytest.mark.parametrize("offers", ["1 понуда", "141 понуди"])
 def test_phones_mk_reads_singular_and_plural_offer_counts(offers: str) -> None:
     model = parse(card(1, offers=offers))
@@ -153,7 +160,7 @@ def test_phones_mk_skips_a_card_without_a_usable_price(price: str) -> None:
 
 @pytest.mark.parametrize(
     "html",
-    [card(1, name=""), card(1, slug=".."), card(1, slug="a?b")],
+    [card(1, name=""), card(1, slug=".."), card(1, slug="a?b"), card(1, slug="a b")],
 )
 def test_phones_mk_rejects_a_card_without_identity(html: str) -> None:
     item = BeautifulSoup(html, "html.parser").select("a.product-link")[0]
