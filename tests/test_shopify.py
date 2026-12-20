@@ -177,7 +177,7 @@ def test_shopify_scans_every_page_and_pauses_between_them(
     assert [product.product_id for product in catalog] == ["1", "2", "3"]
     assert {product.currency for product in catalog} == {"MKD"}
     assert len(requested) == 3
-    assert sleeps == [2.0]
+    assert sum(sleeps) == 3.0
 
 
 def test_shopify_stops_on_an_empty_page(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -447,3 +447,89 @@ def test_shopify_price_monitor_alerts_each_variant_separately(
         snapshots = store.load_price_snapshots("istyle-products")
         assert sorted(snapshot.product_id for snapshot in snapshots) == ["71", "72"]
         assert all(snapshot.available for snapshot in snapshots)
+
+
+def test_shopify_waits_out_a_throttled_page_and_resumes_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(shopify_catalog, "SHOPIFY_PAGE_SIZE", 2)
+    pages: dict[str, list[bytes | FeedFetchError]] = {
+        "/meta.json": [json.dumps(META).encode()],
+        "/products.json?limit=2&page=1": [
+            json.dumps(products(raw_product(1), raw_product(2))).encode(),
+        ],
+        "/products.json?limit=2&page=2": [
+            FeedFetchError("Shopify", "HTTPError", status_code=429, retry_after=5),
+            json.dumps(products(raw_product(3))).encode(),
+        ],
+    }
+    requested: list[str] = []
+
+    def request(_scan: object, url: str, *, timeout: float) -> bytes:
+        del timeout
+        key = url.removeprefix("https://shop.example")
+        requested.append(key)
+        answer = pages[key].pop(0)
+        if isinstance(answer, FeedFetchError):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(shopify_catalog._Scan, "_request", request)
+    sleeps: list[float] = []
+
+    catalog = client(sleeps).fetch_latest_products(ROOT)
+
+    assert [product.product_id for product in catalog] == ["1", "2", "3"]
+    assert requested.count("/products.json?limit=2&page=1") == 1
+    assert sum(sleeps) == 3.0 + 5.0
+
+
+@pytest.mark.parametrize("retry_after", [None, 600.0])
+def test_shopify_gives_up_on_a_throttle_without_a_short_retry_after(
+    monkeypatch: pytest.MonkeyPatch,
+    retry_after: float | None,
+) -> None:
+    def request(_scan: object, url: str, *, timeout: float) -> bytes:
+        del url, timeout
+        raise FeedFetchError(
+            "Shopify",
+            "HTTPError",
+            status_code=429,
+            retryable=True,
+            retry_after=retry_after,
+        )
+
+    monkeypatch.setattr(shopify_catalog._Scan, "_request", request)
+    sleeps: list[float] = []
+
+    with pytest.raises(FeedFetchError, match="HTTP 429"):
+        client(sleeps).fetch_latest_products(ROOT)
+
+    assert sleeps == []
+
+
+def test_shopify_stops_waiting_when_shutdown_is_requested(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    serve(
+        monkeypatch,
+        {
+            "/meta.json": META,
+            "/products.json?limit=2&page=1": products(raw_product(1), raw_product(2)),
+        },
+    )
+    sleeps: list[float] = []
+
+    with pytest.raises(shopify_catalog.FeedFetchInterruptedError):
+        client(sleeps).fetch_latest_products(
+            ROOT,
+            is_shutdown_requested=lambda: bool(sleeps),
+        )
+
+    assert sleeps == [1.0]
+
+
+def test_shopify_treats_a_blank_sale_price_as_none() -> None:
+    product = build(raw_product(9, variant(90, "500.00", compare_at="")))
+
+    assert product.variants[0].compare_at_price is None

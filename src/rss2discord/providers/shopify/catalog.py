@@ -1,6 +1,7 @@
 """Bounded complete-catalog traversal of a public Shopify storefront."""
 
 import json
+import logging
 import re
 import time
 from collections.abc import Callable
@@ -18,6 +19,8 @@ from rss2discord.providers.shopify.bounds import (
     MAX_SHOPIFY_RESPONSE_SECONDS,
     MAX_SHOPIFY_SCAN_BYTES,
     MAX_SHOPIFY_SCAN_SECONDS,
+    MAX_SHOPIFY_THROTTLE_DELAY_SECONDS,
+    MAX_SHOPIFY_THROTTLE_RETRIES,
     MAX_SHOPIFY_VARIANTS,
     SHOPIFY_LABEL,
     SHOPIFY_PAGE_DELAY_SECONDS,
@@ -38,6 +41,8 @@ from rss2discord.retries import (
 )
 from rss2discord.transports.base import FeedFetchError
 from rss2discord.transports.bounded_http import read_bounded_content
+
+logger = logging.getLogger(__name__)
 
 _COLLECTION_PATH_RE: Final = re.compile(r"/collections/[a-z0-9][a-z0-9_-]{0,254}")
 _CURRENCY_RE: Final = re.compile(r"[A-Z]{3}")
@@ -115,19 +120,22 @@ class ShopifyCatalogClient:
         store: ShopifyStore,
         is_shutdown_requested: Callable[[], bool],
     ) -> tuple[ShopifyProduct, ...]:
-        scan = _Scan(store, is_shutdown_requested)
+        scan = _Scan(store, is_shutdown_requested, self._sleep)
         currency = scan.fetch_currency()
         products: list[ShopifyProduct] = []
         seen: dict[str, ShopifyProduct] = {}
         variants = 0
+        skipped = 0
         for page in range(1, MAX_SHOPIFY_PAGES + 1):
             if page > 1:
-                self._sleep(SHOPIFY_PAGE_DELAY_SECONDS)
+                scan.pause(SHOPIFY_PAGE_DELAY_SECONDS)
             raw_products = scan.fetch_products_page(page)
             page_products: list[ShopifyProduct] = []
             for raw in raw_products:
                 product = _parse_product(raw, store, currency)
-                if product is not None:
+                if product is None:
+                    skipped += 1
+                else:
                     page_products.append(product)
             append_unique_products(
                 products,
@@ -142,6 +150,12 @@ class ShopifyCatalogClient:
             if variants > MAX_SHOPIFY_VARIANTS:
                 raise FeedFetchError(SHOPIFY_LABEL, "VariantLimitExceeded")
             if len(raw_products) < SHOPIFY_PAGE_SIZE:
+                if skipped:
+                    logger.warning(
+                        "Shopify store %s: skipped %d malformed products",
+                        store.hostname,
+                        skipped,
+                    )
                 return tuple(products)
         raise FeedFetchError(SHOPIFY_LABEL, "PageLimitExceeded")
 
@@ -166,9 +180,11 @@ class _Scan:
         self,
         store: ShopifyStore,
         is_shutdown_requested: Callable[[], bool],
+        sleep: Callable[[float], None],
     ) -> None:
         self._store = store
         self._is_shutdown_requested = is_shutdown_requested
+        self._sleep = sleep
         self._deadline = time.monotonic() + MAX_SHOPIFY_SCAN_SECONDS
         self._remaining_bytes = MAX_SHOPIFY_SCAN_BYTES
 
@@ -190,19 +206,45 @@ class _Scan:
         return products
 
     def _get_json(self, url: str) -> object:
+        for attempt in range(MAX_SHOPIFY_THROTTLE_RETRIES + 1):
+            try:
+                content = self._request(url, timeout=self._request_timeout())
+                break
+            except FeedFetchError as error:
+                delay = error.retry_after
+                if (
+                    error.status_code != 429
+                    or attempt == MAX_SHOPIFY_THROTTLE_RETRIES
+                    or delay is None
+                    or delay > MAX_SHOPIFY_THROTTLE_DELAY_SECONDS
+                    or time.monotonic() + delay >= self._deadline
+                ):
+                    raise
+                self.pause(delay)
+        else:  # pragma: no cover - the loop always breaks or raises
+            raise AssertionError
+        try:
+            return json.loads(content)
+        except ValueError:
+            raise FeedFetchError(SHOPIFY_LABEL, "InvalidResponse") from None
+
+    def pause(self, seconds: float) -> None:
+        """Wait in short steps so a shutdown never waits out a long delay."""
+        remaining = seconds
+        while remaining > 0:
+            if self._is_shutdown_requested():
+                raise FeedFetchInterruptedError
+            step = min(1.0, remaining)
+            self._sleep(step)
+            remaining -= step
+
+    def _request_timeout(self) -> float:
         if self._is_shutdown_requested():
             raise FeedFetchInterruptedError
         remaining_seconds = self._deadline - time.monotonic()
         if remaining_seconds <= 0:
             raise FeedFetchError(SHOPIFY_LABEL, "ScanTimeLimitExceeded")
-        content = self._request(
-            url,
-            timeout=min(MAX_SHOPIFY_RESPONSE_SECONDS, remaining_seconds),
-        )
-        try:
-            return json.loads(content)
-        except ValueError:
-            raise FeedFetchError(SHOPIFY_LABEL, "InvalidResponse") from None
+        return min(MAX_SHOPIFY_RESPONSE_SECONDS, remaining_seconds)
 
     def _request(self, url: str, *, timeout: float) -> bytes:
         try:

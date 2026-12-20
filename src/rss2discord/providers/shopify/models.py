@@ -32,6 +32,12 @@ class RawShopifyVariant(BaseModel):
     available: bool = False
     sku: Annotated[str, Field(max_length=128)] | None = None
 
+    @field_validator("compare_at_price", mode="before")
+    @classmethod
+    def blank_compare_at_price(cls, value: JsonValue) -> JsonValue:
+        # Some stores send "" rather than null when there is no sale price.
+        return None if value == "" else value
+
 
 class RawShopifyImage(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(extra="ignore", frozen=True)
