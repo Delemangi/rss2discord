@@ -77,6 +77,9 @@ from rss2discord.providers.reklama5.strategy import Reklama5Strategy
 from rss2discord.providers.setec.catalog import SetecCatalogClient
 from rss2discord.providers.setec.prices import SetecPriceMonitor
 from rss2discord.providers.setec.strategy import SetecStrategy
+from rss2discord.providers.shopify.catalog import ShopifyCatalogClient
+from rss2discord.providers.shopify.prices import ShopifyPriceMonitor
+from rss2discord.providers.shopify.strategy import ShopifyStrategy
 from rss2discord.providers.technomarket.catalog import TechnomarketCatalogClient
 from rss2discord.providers.technomarket.prices import TechnomarketPriceMonitor
 from rss2discord.providers.technomarket.strategy import TechnomarketStrategy
@@ -326,6 +329,15 @@ _STRATEGY_SPECS: Final[dict[str, StrategySpec]] = {
         price_monitor=lambda feed, dependencies: SetecPriceMonitor(
             feed,
             _monitor_dependencies(SetecCatalogClient(), dependencies),
+        ),
+    ),
+    "shopify": StrategySpec(
+        discovery=lambda dependencies: ShopifyStrategy(
+            dependencies.is_shutdown_requested,
+        ),
+        price_monitor=lambda feed, dependencies: ShopifyPriceMonitor(
+            feed,
+            _monitor_dependencies(ShopifyCatalogClient(), dependencies),
         ),
     ),
     "ekupi": StrategySpec(

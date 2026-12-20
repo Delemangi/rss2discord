@@ -62,6 +62,8 @@ from rss2discord.providers.registry import (
 from rss2discord.providers.reklama5.strategy import Reklama5Strategy
 from rss2discord.providers.setec.prices import SetecPriceMonitor
 from rss2discord.providers.setec.strategy import SetecStrategy
+from rss2discord.providers.shopify.prices import ShopifyPriceMonitor
+from rss2discord.providers.shopify.strategy import ShopifyStrategy
 from rss2discord.providers.technomarket.prices import TechnomarketPriceMonitor
 from rss2discord.providers.technomarket.strategy import TechnomarketStrategy
 from rss2discord.providers.time_mk.strategy import TimeMkStrategy
@@ -110,6 +112,7 @@ EXPECTED_DISCOVERY_TYPES: dict[str, type[object]] = {
     "tweets_retweets": TweetsStrategy,
     "tweets_all": TweetsStrategy,
     "wolfinet": WolfinetStrategy,
+    "shopify": ShopifyStrategy,
     "woocommerce": WooCommerceStrategy,
     "xenforo": XenForoStrategy,
 }
@@ -131,6 +134,7 @@ EXPECTED_MONITOR_TYPES: dict[str, type[object]] = {
     "technomarket": TechnomarketPriceMonitor,
     "ekupi": EkupiPriceMonitor,
     "wolfinet": WolfinetPriceMonitor,
+    "shopify": ShopifyPriceMonitor,
     "woocommerce": WooCommercePriceMonitor,
 }
 
@@ -259,8 +263,11 @@ def test_source_label_uses_registry_label(strategy: FeedStrategyName) -> None:
     assert source_label(make_feed(strategy)) == STRATEGY_LABELS[strategy]
 
 
-def test_woocommerce_source_label_uses_the_configured_shop_name() -> None:
-    configured = make_feed("woocommerce").model_copy(update={"name": " All4net "})
+@pytest.mark.parametrize("strategy", ["shopify", "woocommerce"])
+def test_shop_platform_source_label_uses_the_configured_shop_name(
+    strategy: FeedStrategyName,
+) -> None:
+    configured = make_feed(strategy).model_copy(update={"name": " All4net "})
 
     assert source_label(configured) == "All4net"
 
