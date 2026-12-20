@@ -24,6 +24,8 @@ from rss2discord.providers.cccenter.prices import CCCenterPriceMonitor
 from rss2discord.providers.cccenter.strategy import CCCenterStrategy
 from rss2discord.providers.ddstore.prices import DDStorePriceMonitor
 from rss2discord.providers.ddstore.strategy import DDStoreStrategy
+from rss2discord.providers.ekupi.prices import EkupiPriceMonitor
+from rss2discord.providers.ekupi.strategy import EkupiStrategy
 from rss2discord.providers.emsc.strategy import EmscStrategy
 from rss2discord.providers.fakulteti_mk.strategy import FakultetiMkStrategy
 from rss2discord.providers.gjirafa50.background_monitor import (
@@ -102,6 +104,7 @@ EXPECTED_DISCOVERY_TYPES: dict[str, type[object]] = {
     "rss": RSSStrategy,
     "setec": SetecStrategy,
     "technomarket": TechnomarketStrategy,
+    "ekupi": EkupiStrategy,
     "time_mk": TimeMkStrategy,
     "tweets": TweetsStrategy,
     "tweets_retweets": TweetsStrategy,
@@ -126,6 +129,7 @@ EXPECTED_MONITOR_TYPES: dict[str, type[object]] = {
     "reklama5": BackgroundPriceMonitor,
     "setec": SetecPriceMonitor,
     "technomarket": TechnomarketPriceMonitor,
+    "ekupi": EkupiPriceMonitor,
     "wolfinet": WolfinetPriceMonitor,
     "woocommerce": WooCommercePriceMonitor,
 }
