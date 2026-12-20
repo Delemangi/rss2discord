@@ -21,7 +21,9 @@ from rss2discord.providers.phones_mk.bounds import (
 from rss2discord.providers.phones_mk.models import PhonesMkModel
 
 HTML_PARSER: Final = "html.parser"
-_MODEL_PATH_RE: Final = re.compile(r"/(\d{1,12})/([^/\s?#%\\]{1,200})/")
+# Slugs mirror model names, so they can hold parentheses, "+" or even a
+# non-breaking space; only ASCII controls, spaces and URL delimiters are refused.
+_MODEL_PATH_RE: Final = re.compile(r"/(\d{1,12})/([^/?#%\\\x00-\x20\x7f]{1,200})/")
 _PRICE_RE: Final = re.compile(r"\d{1,3}(?:\.\d{3})*|\d{1,9}")
 _OFFERS_RE: Final = re.compile(r"(\d{1,6})\s+понуд[аи]")
 _PAGE_RE: Final = re.compile(r"[?&]page=(\d{1,4})(?:&|$)")
