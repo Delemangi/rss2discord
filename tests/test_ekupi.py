@@ -202,10 +202,10 @@ def test_ekupi_skips_a_card_without_a_usable_price(html: str) -> None:
     ],
 )
 def test_ekupi_rejects_cards_without_identity(html: str) -> None:
-    document = BeautifulSoup(html, "html.parser")
+    item = BeautifulSoup(html, "html.parser").select("div.product-item")[0]
 
     with pytest.raises(FeedFetchError, match="InvalidProduct"):
-        parse_product_card(document.select("div.product-item")[0])
+        parse_product_card(item)
 
 
 def test_ekupi_scans_every_page_of_the_category(
@@ -290,8 +290,10 @@ def test_ekupi_treats_a_redirect_as_invalid() -> None:
         def raise_for_status(self) -> None:
             pass
 
+    response = Response()
+
     with pytest.raises(FeedFetchError, match="InvalidRedirect"):
-        ekupi_catalog._decode_html(Response(), bytearray())
+        ekupi_catalog._decode_html(response, bytearray())
 
 
 def product(price: str, original: str | None = None) -> EkupiProduct:

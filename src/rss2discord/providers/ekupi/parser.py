@@ -51,7 +51,7 @@ def validate_ekupi_url(url: str) -> str:
         parsed = urlsplit(url)
         port = parsed.port
         path = unquote(parsed.path, errors="strict")
-    except ValueError, UnicodeDecodeError:
+    except ValueError:  # UnicodeDecodeError included
         raise FeedFetchError(EKUPI_LABEL, "InvalidUrl") from None
     path = path.removesuffix("/")
     if (
@@ -124,8 +124,10 @@ def parse_product_card(
     A card without a product link, code or name is invalid.
     """
     link = card.select_one("a.name[href]")
-    href = link.get("href") if link is not None else None
-    if link is None or not isinstance(href, str):
+    if link is None:
+        raise FeedFetchError(EKUPI_LABEL, "InvalidProduct")
+    href = link.get("href")
+    if not isinstance(href, str):
         raise FeedFetchError(EKUPI_LABEL, "InvalidProduct")
     match = _PRODUCT_PATH_RE.fullmatch(href)
     name = " ".join(link.get_text().split())
