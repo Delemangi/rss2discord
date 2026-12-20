@@ -130,13 +130,8 @@ class ShopifyCatalogClient:
             if page > 1:
                 scan.pause(SHOPIFY_PAGE_DELAY_SECONDS)
             raw_products = scan.fetch_products_page(page)
-            page_products: list[ShopifyProduct] = []
-            for raw in raw_products:
-                product = _parse_product(raw, store, currency)
-                if product is None:
-                    skipped += 1
-                else:
-                    page_products.append(product)
+            page_products = _parse_page(raw_products, store, currency)
+            skipped += len(raw_products) - len(page_products)
             append_unique_products(
                 products,
                 seen,
@@ -158,6 +153,15 @@ class ShopifyCatalogClient:
                     )
                 return tuple(products)
         raise FeedFetchError(SHOPIFY_LABEL, "PageLimitExceeded")
+
+
+def _parse_page(
+    raw_products: list[object],
+    store: ShopifyStore,
+    currency: str,
+) -> list[ShopifyProduct]:
+    parsed = (_parse_product(raw, store, currency) for raw in raw_products)
+    return [product for product in parsed if product is not None]
 
 
 def _parse_product(
@@ -211,14 +215,8 @@ class _Scan:
                 content = self._request(url, timeout=self._request_timeout())
                 break
             except FeedFetchError as error:
-                delay = error.retry_after
-                if (
-                    error.status_code != 429
-                    or attempt == MAX_SHOPIFY_THROTTLE_RETRIES
-                    or delay is None
-                    or delay > MAX_SHOPIFY_THROTTLE_DELAY_SECONDS
-                    or time.monotonic() + delay >= self._deadline
-                ):
+                delay = self._throttle_delay(error, attempt)
+                if delay is None:
                     raise
                 self.pause(delay)
         else:  # pragma: no cover - the loop always breaks or raises
@@ -227,6 +225,15 @@ class _Scan:
             return json.loads(content)
         except ValueError:
             raise FeedFetchError(SHOPIFY_LABEL, "InvalidResponse") from None
+
+    def _throttle_delay(self, error: FeedFetchError, attempt: int) -> float | None:
+        """Return how long to wait before retrying a throttled page, if at all."""
+        delay = error.retry_after
+        if error.status_code != 429 or attempt == MAX_SHOPIFY_THROTTLE_RETRIES:
+            return None
+        if delay is None or delay > MAX_SHOPIFY_THROTTLE_DELAY_SECONDS:
+            return None
+        return delay if time.monotonic() + delay < self._deadline else None
 
     def pause(self, seconds: float) -> None:
         """Wait in short steps so a shutdown never waits out a long delay."""

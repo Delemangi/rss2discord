@@ -139,20 +139,24 @@ def build_product(
         product_id=str(raw.id),
         title=raw.title,
         url=f"{store.origin}/products/{quote(raw.handle, safe='')}",
-        image_url=next(
-            (
-                url
-                for image in raw.images
-                if (url := first_party_image_url(image.src, store.hostname))
-            ),
-            None,
-        ),
+        image_url=_first_image_url(raw.images, store.hostname),
         vendor=_optional_text(raw.vendor),
         product_type=_optional_text(raw.product_type),
         published_at=raw.published_at,
         currency=currency,
         variants=tuple(variants),
     )
+
+
+def _first_image_url(
+    images: tuple[RawShopifyImage, ...],
+    hostname: str,
+) -> str | None:
+    for image in images:
+        url = first_party_image_url(image.src, hostname)
+        if url is not None:
+            return url
+    return None
 
 
 def first_party_image_url(url: str, hostname: str) -> str | None:

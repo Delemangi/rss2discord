@@ -230,8 +230,10 @@ def test_shopify_retries_a_catalog_that_shifts_during_the_scan(
         },
     )
 
+    catalog_client = client()
+
     with pytest.raises(FeedFetchError, match="CatalogChanged") as error:
-        client().fetch_latest_products(ROOT)
+        catalog_client.fetch_latest_products(ROOT)
 
     assert error.value.retryable
 
@@ -243,8 +245,10 @@ def test_shopify_requires_the_store_currency(
 ) -> None:
     serve(monkeypatch, {"/meta.json": meta})
 
+    catalog_client = client()
+
     with pytest.raises(FeedFetchError, match="InvalidResponse"):
-        client().fetch_latest_products(ROOT)
+        catalog_client.fetch_latest_products(ROOT)
 
 
 def test_shopify_rejects_a_catalog_above_the_page_limit(
@@ -260,8 +264,10 @@ def test_shopify_rejects_a_catalog_above_the_page_limit(
         },
     )
 
+    catalog_client = client()
+
     with pytest.raises(FeedFetchError, match="PageLimitExceeded"):
-        client().fetch_latest_products(ROOT)
+        catalog_client.fetch_latest_products(ROOT)
 
 
 class FakeResponse:
@@ -309,8 +315,10 @@ def test_shopify_refuses_redirects_and_retries_only_transient_errors(
 
     monkeypatch.setattr(shopify_catalog.requests, "get", get)
 
+    catalog_client = client()
+
     with pytest.raises(FeedFetchError, match=cause) as error:
-        client().fetch_latest_products(ROOT)
+        catalog_client.fetch_latest_products(ROOT)
 
     assert error.value.retryable is retryable
 
@@ -502,8 +510,10 @@ def test_shopify_gives_up_on_a_throttle_without_a_short_retry_after(
     monkeypatch.setattr(shopify_catalog._Scan, "_request", request)
     sleeps: list[float] = []
 
+    catalog_client = client(sleeps)
+
     with pytest.raises(FeedFetchError, match="HTTP 429"):
-        client(sleeps).fetch_latest_products(ROOT)
+        catalog_client.fetch_latest_products(ROOT)
 
     assert sleeps == []
 
@@ -520,8 +530,10 @@ def test_shopify_stops_waiting_when_shutdown_is_requested(
     )
     sleeps: list[float] = []
 
+    catalog_client = client(sleeps)
+
     with pytest.raises(shopify_catalog.FeedFetchInterruptedError):
-        client(sleeps).fetch_latest_products(
+        catalog_client.fetch_latest_products(
             ROOT,
             is_shutdown_requested=lambda: bool(sleeps),
         )
