@@ -131,9 +131,12 @@ class EkupiCatalogClient:
             )
             if parse_total_products(document) != total:
                 raise FeedFetchError(EKUPI_LABEL, "CatalogChanged", retryable=True)
-            page_products = parse_products(document, observed_at=observed_at)
+            card_count, page_products = parse_products(
+                document,
+                observed_at=observed_at,
+            )
             expected = min(EKUPI_PAGE_SIZE, total - (page - 1) * EKUPI_PAGE_SIZE)
-            if len(page_products) != expected:
+            if card_count != expected:
                 raise FeedFetchError(
                     EKUPI_LABEL,
                     "IncompleteCatalog",

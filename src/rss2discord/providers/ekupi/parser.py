@@ -8,7 +8,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Final
 from urllib.parse import quote, unquote, urlsplit, urlunsplit
 
-from bs4 import BeautifulSoup, Tag
+from bs4 import BeautifulSoup, Comment, NavigableString, Tag
 
 from rss2discord.fetch_errors import FeedFetchError
 from rss2discord.providers.ekupi.bounds import (
@@ -99,20 +99,30 @@ def parse_products(
     document: BeautifulSoup,
     *,
     observed_at: datetime | None = None,
-) -> list[EkupiProduct]:
-    """Parse every product card on one listing page."""
-    return [
-        parse_product_card(card, observed_at=observed_at)
-        for card in document.select("div.product-item")
+) -> tuple[int, list[EkupiProduct]]:
+    """Return the page's card count and its priced products.
+
+    A product listed without a usable price is skipped rather than failing
+    the whole category; the card count still proves the page was complete.
+    """
+    cards = document.select("div.product-item")
+    products = [
+        product
+        for card in cards
+        if (product := parse_product_card(card, observed_at=observed_at)) is not None
     ]
+    return len(cards), products
 
 
 def parse_product_card(
     card: Tag,
     *,
     observed_at: datetime | None = None,
-) -> EkupiProduct:
-    """Parse one listing card; a card without identity or price is invalid."""
+) -> EkupiProduct | None:
+    """Parse one listing card; None when it has no usable price.
+
+    A card without a product link, code or name is invalid.
+    """
     link = card.select_one("a.name[href]")
     href = link.get("href") if link is not None else None
     if link is None or not isinstance(href, str):
@@ -120,8 +130,10 @@ def parse_product_card(
     match = _PRODUCT_PATH_RE.fullmatch(href)
     name = " ".join(link.get_text().split())
     price = _price_text(card, ".price-block > .price")
-    if match is None or not name or price is None or price <= 0:
+    if match is None or not name:
         raise FeedFetchError(EKUPI_LABEL, "InvalidProduct")
+    if price is None or price <= 0:
+        return None
     original = _price_text(card, ".price-block > .item-old-price")
     return EkupiProduct(
         product_id=match.group(1),
@@ -142,7 +154,9 @@ def _price_text(card: Tag, selector: str) -> Decimal | None:
     # Only the element's own text: nested blocks hold other currencies or
     # conditional basket prices.
     text = "".join(
-        child for child in element.children if isinstance(child, str)
+        child
+        for child in element.children
+        if isinstance(child, NavigableString) and not isinstance(child, Comment)
     ).strip()
     return parse_mkd_price(text) if text else None
 

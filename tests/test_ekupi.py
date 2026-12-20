@@ -143,6 +143,7 @@ def test_ekupi_parses_a_discounted_card_without_sticker_or_basket_prices() -> No
 
     product = parse_product_card(document.select("div.product-item")[0])
 
+    assert product is not None
     assert product.product_id == "EK000000001"
     assert product.name == "Lenovo IdeaPad 3 лаптоп"
     assert product.url == (
@@ -160,6 +161,7 @@ def test_ekupi_accepts_mk_product_codes() -> None:
 
     product = parse_product_card(document.select("div.product-item")[0])
 
+    assert product is not None
     assert product.product_id == "MK-12780"
     assert product.price == 5650
 
@@ -172,6 +174,7 @@ def test_ekupi_drops_an_original_price_that_is_not_higher() -> None:
 
     product = parse_product_card(document.select("div.product-item")[0])
 
+    assert product is not None
     assert product.original_price is None
     assert product.brand is None
 
@@ -181,11 +184,24 @@ def test_ekupi_drops_an_original_price_that_is_not_higher() -> None:
     [
         card("EK000000001", price=""),
         card("EK000000001", price="0 ден"),
+        card("EK000000001", price="Повикајте"),
+        card("EK000000001", price="<!-- 1.000 ден -->"),
+    ],
+)
+def test_ekupi_skips_a_card_without_a_usable_price(html: str) -> None:
+    document = BeautifulSoup(html, "html.parser")
+
+    assert parse_product_card(document.select("div.product-item")[0]) is None
+
+
+@pytest.mark.parametrize(
+    "html",
+    [
         card("EK000000001", name=""),
         card("not-a-code"),
     ],
 )
-def test_ekupi_rejects_cards_without_identity_or_price(html: str) -> None:
+def test_ekupi_rejects_cards_without_identity(html: str) -> None:
     document = BeautifulSoup(html, "html.parser")
 
     with pytest.raises(FeedFetchError, match="InvalidProduct"):
@@ -209,6 +225,22 @@ def test_ekupi_scans_every_page_of_the_category(
         f"EK{index:09d}" for index in range(27)
     ]
     assert requested == [ROOT, f"{ROOT}?page=2"]
+
+
+def test_ekupi_counts_an_unpriced_card_but_skips_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    serve(
+        monkeypatch,
+        {ROOT: page(3, *codes(0, 2), card("EK000000099", price="Повикајте"))},
+    )
+
+    products = EkupiCatalogClient().fetch_catalog(ROOT)
+
+    assert [product.product_id for product in products] == [
+        "EK000000000",
+        "EK000000001",
+    ]
 
 
 def test_ekupi_rejects_a_landing_page(monkeypatch: pytest.MonkeyPatch) -> None:
