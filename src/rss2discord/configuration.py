@@ -42,6 +42,7 @@ FeedStrategyName = Literal[
     "arctic_shift_nsfw",
     "setec",
     "cccenter",
+    "ekupi",
     "technomarket",
     "time_mk",
     "fakulteti_mk",
