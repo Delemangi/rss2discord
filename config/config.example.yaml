@@ -103,7 +103,7 @@ feeds:
     name: "Example Tech Blog"
     url: "https://example.com/feed.xml"
     webhook: "https://discord.com/api/webhooks/YOUR_WEBHOOK_ID/YOUR_WEBHOOK_TOKEN"
-    strategy: "rss" # Optional: 'rss' (default), 'xenforo', 'itmk_oglasnik', 'pazar3', 'proxnet', 'reklama5', 'reddit', 'arctic_shift', 'arctic_shift_nsfw', 'air_quality', 'ananas', 'anhoch', 'cccenter', 'ddstore', 'ekupi', 'fakulteti_mk', 'gjirafa50', 'hetzner_auction', 'hetzner_cloud', 'hivetec', 'neksio', 'neptun', 'openrouter_models', 'openrouter_prices', 'setec', 'technomarket', 'time_mk', 'tweets', 'tweets_retweets', 'tweets_all', 'emsc', 'meteoalarm', 'wolfinet', or 'woocommerce'
+    strategy: "rss" # Optional: 'rss' (default), 'xenforo', 'itmk_oglasnik', 'pazar3', 'proxnet', 'reklama5', 'reddit', 'arctic_shift', 'arctic_shift_nsfw', 'air_quality', 'ananas', 'anhoch', 'cccenter', 'ddstore', 'ekupi', 'fakulteti_mk', 'gjirafa50', 'hetzner_auction', 'hetzner_cloud', 'hivetec', 'neksio', 'neptun', 'openrouter_models', 'openrouter_prices', 'setec', 'shopify', 'technomarket', 'time_mk', 'tweets', 'tweets_retweets', 'tweets_all', 'emsc', 'meteoalarm', 'wolfinet', or 'woocommerce'
     # ordinary_check_interval: 3600 # Optional seconds between discovery checks; omit/null inherits refresh_interval
     webhook_name: "RSS Bot" # Optional: Custom name for the webhook
     webhook_avatar: "https://example.com/avatar.png" # Optional: Custom avatar URL
@@ -334,6 +334,18 @@ feeds:
     strategy: "woocommerce"
     price_check_interval: 3600
     webhook_name: "TechnoSapien Bot"
+
+  # iSTYLE and any other public Shopify storefront through products.json. Use
+  # the store root or a /collections/<handle> URL. Discovery and price scans
+  # both read the complete catalog, pausing between pages to respect Shopify's
+  # rate limit. Each variant is tracked separately for price and restock alerts.
+  - id: "istyle-products"
+    name: "iSTYLE"
+    url: "https://istyle.mk/"
+    webhook: "https://discord.com/api/webhooks/YOUR_WEBHOOK_ID/YOUR_WEBHOOK_TOKEN"
+    strategy: "shopify"
+    price_check_interval: 3600
+    webhook_name: "iSTYLE Bot"
 
   # Time.mk aggregated Macedonian news. The root URL fetches the default
   # tech + Macedonia + economy categories. Use /all (or /rss/all) for every
@@ -584,6 +596,8 @@ feeds:
 #     /category/<slug>,<slug> subset; new entries include the summary and image
 #   - 'wolfinet': For new products and optional full-shop price monitoring
 #     from the Wolfinet Odoo shop root
+#   - 'shopify': For new products and per-variant price and restock monitoring
+#     from any public Shopify storefront root or /collections/<handle> URL
 #   - 'woocommerce': For new products and price monitoring from any public WooCommerce
 #     Store API shop, using the shop root, /shop/, or a /product-category/<slug>/ URL
 # - ordinary_check_interval: Optional positive finite seconds between ordinary discovery checks;

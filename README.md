@@ -7,7 +7,7 @@ Monitor feeds, forums, marketplaces, and product catalogs; send new-item and opt
 - RSS/Atom (including GitHub releases and GitLab commits), Hacker News and Reddit adapters
 - XenForo and IT.mk Oglasnik
 - Pazar3 and Reklama5 listings
-- Ananas, Anhoch, CCCenter, DDStore, eKupi, Gjirafa50, Hivetec, Neksio, Neptun, PROXNet, Setec, Technomarket, Wolfinet, and any public WooCommerce Store API shop
+- Ananas, Anhoch, CCCenter, DDStore, eKupi, Gjirafa50, Hivetec, Neksio, Neptun, PROXNet, Setec, Technomarket, Wolfinet, and any public Shopify storefront or WooCommerce Store API shop
 - Hetzner Auction and Hetzner Cloud offers, including Cloud availability changes
 - OpenRouter model catalogs and price drops
 - Time.mk aggregated Macedonian news with configurable category subsets and Open Graph summaries/images
