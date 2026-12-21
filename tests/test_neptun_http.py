@@ -106,7 +106,7 @@ def test_products_request_uses_observed_payload_and_parses_response(
         ),
     )
 
-    assert fetched.response.batch.items[0].id == 7
+    assert [item and item.id for item in fetched.response.batch.items] == [7]
     assert requests_spy.calls[0][2] == {
         "model": {
             "TotalItems": 0,
@@ -141,7 +141,9 @@ def test_products_request_accepts_provider_null_thumbnail(
         ),
     )
 
-    assert fetched.response.batch.items[0].thumbnail is None
+    [item] = fetched.response.batch.items
+    assert item is not None
+    assert item.thumbnail is None
 
 
 def test_products_request_rejects_off_origin_redirect(

@@ -5,6 +5,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 
 from rss2discord.providers.catalog_dedupe import append_unique_products
+from rss2discord.providers.tolerant_items import malformed_count, valid_items
 from rss2discord.providers.woocommerce.bounds import (
     MAX_WOOCOMMERCE_CATALOG_SCAN_BYTES,
     MAX_WOOCOMMERCE_DISCOVERY_SCAN_BYTES,
@@ -58,11 +59,12 @@ class WooCommerceCatalogClient:
         expected = min(fetched.total, WOOCOMMERCE_WINDOW_SIZE)
         if len(fetched.products) != expected:
             raise FeedFetchError(WOOCOMMERCE_LABEL, "InvalidCardinality")
-        _require_first_party_products(fetched.products, shop)
+        products = valid_items(fetched.products)
+        _require_first_party_products(products, shop)
         observed_at = datetime.now(UTC)
         return tuple(
             WooCommerceDiscoveryProduct(product, observed_at, shop.hostname)
-            for product in reversed(fetched.products)
+            for product in reversed(products)
         )
 
     def fetch_catalog(
@@ -92,6 +94,7 @@ class WooCommerceCatalogClient:
         products: list[WooCommerceProduct] = []
         seen: dict[int, WooCommerceProduct] = {}
         scanned = 0
+        skipped = 0
         remaining_bytes = MAX_WOOCOMMERCE_CATALOG_SCAN_BYTES
         expected_total: int | None = None
         expected_pages: int | None = None
@@ -130,17 +133,19 @@ class WooCommerceCatalogClient:
                     "IncompleteCatalog",
                     retryable=True,
                 )
-            _require_first_party_products(fetched.products, shop)
+            page_products = valid_items(fetched.products)
+            _require_first_party_products(page_products, shop)
             scanned += len(fetched.products)
+            skipped += malformed_count(fetched.products)
             append_unique_products(
                 products,
                 seen,
-                fetched.products,
+                page_products,
                 key=lambda product: product.id,
                 label=WOOCOMMERCE_LABEL,
             )
             if scanned >= expected_total:
-                _require_complete_catalog(len(products), expected_total)
+                _require_complete_catalog(len(products) + skipped, expected_total)
                 return tuple(products)
         raise FeedFetchError(WOOCOMMERCE_LABEL, "PageLimitExceeded")
 

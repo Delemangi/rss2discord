@@ -15,6 +15,7 @@ from rss2discord.providers.ddstore.client import (
     DDStoreHttpClient,
 )
 from rss2discord.providers.ddstore.models import DDStoreProduct
+from rss2discord.providers.tolerant_items import malformed_count, valid_items
 from rss2discord.retries import FetchRetryPolicy
 from rss2discord.transports.base import FeedFetchError
 
@@ -85,6 +86,7 @@ class DDStoreCatalogClient:
             products: list[DDStoreProduct] = []
             seen_products: dict[str, DDStoreProduct] = {}
             scanned_items = 0
+            skipped_items = 0
             expected_metadata: tuple[int, int, int] | None = None
             for current_page in range(1, MAX_DDSTORE_CATALOG_PAGES + 1):
                 budget.remaining_seconds()
@@ -134,10 +136,11 @@ class DDStoreCatalogClient:
                         retryable=True,
                     )
                 scanned_items += len(page.items)
+                skipped_items += malformed_count(page.items)
                 append_unique_products(
                     products,
                     seen_products,
-                    page.items,
+                    valid_items(page.items),
                     key=lambda product: product.uid,
                     label=DDSTORE_LABEL,
                     cause="PaginationDrift",
@@ -146,7 +149,7 @@ class DDStoreCatalogClient:
                 if current_page == page.page_info.total_pages:
                     _require_complete_catalog(
                         scanned_items,
-                        len(products),
+                        len(products) + skipped_items,
                         page.total_count,
                     )
                     return tuple(products)

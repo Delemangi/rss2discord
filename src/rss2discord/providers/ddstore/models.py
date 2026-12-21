@@ -16,6 +16,7 @@ from pydantic import (
 )
 
 from rss2discord.price_amount import canonicalize_price_amount
+from rss2discord.providers.tolerant_items import TolerantItems
 
 type DDStoreStockStatus = Literal["IN_STOCK", "OUT_OF_STOCK"]
 DDSTORE_PRODUCT_BASE_URL = "https://ddstore.mk/"
@@ -156,7 +157,7 @@ class _DDStoreProducts(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(extra="ignore", frozen=True)
 
     total_count: Annotated[int, Field(ge=0)]
-    items: tuple[DDStoreProduct, ...]
+    items: TolerantItems[DDStoreProduct]
     page_info: _DDStorePageInfo
 
 

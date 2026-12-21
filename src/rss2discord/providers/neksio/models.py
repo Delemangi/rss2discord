@@ -13,6 +13,7 @@ from rss2discord.price_amount import (
     MAX_ANHOCH_MONEY_DECIMAL_PLACES,
     MAX_ANHOCH_MONEY_DIGITS,
 )
+from rss2discord.providers.tolerant_items import TolerantItems
 
 MAX_SQLITE_SIGNED_INTEGER: Final = 2**63 - 1
 _CONTROL_CHARACTER_PATTERN: Final = re.compile(r"[\x00-\x1f\x7f]+")
@@ -123,6 +124,6 @@ class NeksioCatalogPage(BaseModel):
     page_size: Annotated[int, Field(validation_alias="pageSize", ge=1)]
     no_of_pages: Annotated[int, Field(validation_alias="noOfPages", ge=0)]
     no_of_products: Annotated[int, Field(validation_alias="noOfProducts", ge=0)]
-    product_cards: tuple[NeksioProductCard, ...] = Field(
+    product_cards: TolerantItems[NeksioProductCard] = Field(
         validation_alias="productCards",
     )

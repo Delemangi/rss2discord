@@ -23,6 +23,7 @@ from rss2discord.providers.anhoch.models import (
     AnhochProduct,
 )
 from rss2discord.providers.catalog_dedupe import append_unique_products
+from rss2discord.providers.tolerant_items import valid_items
 from rss2discord.retries import FeedFetchInterruptedError, FetchRetryPolicy
 from rss2discord.transports.base import FeedFetchError
 from rss2discord.transports.bounded_http import read_bounded_content
@@ -125,14 +126,14 @@ class AnhochCatalogClient:
                 append_unique_products(
                     products,
                     seen_products,
-                    page.data,
+                    valid_items(page.data),
                     key=lambda product: product.id,
                     label=ANHOCH_LABEL,
                     mode="error_if_different",
                     retryable=True,
                 )
             else:
-                products.extend(page.data)
+                products.extend(valid_items(page.data))
             if page.current_page >= page.last_page or not page.data:
                 break
         return tuple(products)

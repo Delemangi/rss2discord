@@ -19,6 +19,7 @@ from rss2discord.providers.hivetec.bounds import (
 from rss2discord.providers.hivetec.budget import HivetecScanBudget
 from rss2discord.providers.hivetec.models import HivetecProduct, HivetecProductDate
 from rss2discord.providers.hivetec.transport import HivetecTransport
+from rss2discord.providers.tolerant_items import TolerantItems
 from rss2discord.retries import parse_retry_after
 
 PRODUCT_FIELDS = "id,name,permalink,sku,prices,images,categories,is_in_stock"
@@ -33,7 +34,7 @@ class HivetecApiUrls:
 
 @dataclass(frozen=True, slots=True)
 class FetchedHivetecProducts:
-    products: tuple[HivetecProduct, ...]
+    products: tuple[HivetecProduct | None, ...]
     total: int
     total_pages: int
 
@@ -87,7 +88,7 @@ class HivetecHttpClient:
             request,
         )
         try:
-            products = TypeAdapter(tuple[HivetecProduct, ...]).validate_json(content)
+            products = TypeAdapter(TolerantItems[HivetecProduct]).validate_json(content)
             total = int(headers["x-wp-total"])
             total_pages = int(headers["x-wp-totalpages"])
         except KeyError, ValueError, ValidationError:

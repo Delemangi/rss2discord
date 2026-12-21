@@ -8,6 +8,8 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from rss2discord.providers.tolerant_items import TolerantItems
+
 
 class RawLogingProduct(BaseModel):
     model_config = ConfigDict(extra="ignore", frozen=True, populate_by_name=True)
@@ -31,7 +33,7 @@ class RawLogingCategory(BaseModel):
 class RawLogingListing(BaseModel):
     model_config = ConfigDict(extra="ignore", frozen=True)
 
-    products: tuple[RawLogingProduct, ...] = Field(max_length=100)
+    products: TolerantItems[RawLogingProduct] = Field(max_length=100)
     total: int = Field(ge=0)
     page: int = Field(ge=1)
     size: int = Field(ge=1)

@@ -9,6 +9,7 @@ from urllib.parse import unquote, urlencode, urljoin, urlsplit, urlunsplit
 import requests
 from pydantic import TypeAdapter, ValidationError
 
+from rss2discord.providers.tolerant_items import TolerantItems
 from rss2discord.providers.woocommerce.bounds import (
     MAX_WOOCOMMERCE_CATEGORIES,
     MAX_WOOCOMMERCE_CATEGORY_PAGES,
@@ -36,7 +37,7 @@ MAX_WOOCOMMERCE_RESPONSE_SECONDS: Final = 30
 
 @dataclass(frozen=True, slots=True)
 class FetchedWooCommerceProducts:
-    products: tuple[WooCommerceProduct, ...]
+    products: tuple[WooCommerceProduct | None, ...]
     total: int
     total_pages: int
     response_bytes: int
@@ -161,7 +162,7 @@ class WooCommerceHttpClient:
             remaining_scan_bytes=request.remaining_scan_bytes,
         )
         try:
-            products = TypeAdapter(tuple[WooCommerceProduct, ...]).validate_json(
+            products = TypeAdapter(TolerantItems[WooCommerceProduct]).validate_json(
                 content,
             )
             total = int(headers["x-wp-total"])
