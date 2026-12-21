@@ -223,7 +223,8 @@ def test_laptop_mk_discovery_reads_the_newest_products_oldest_first(
         monkeypatch,
         {
             "?limit=100&sort=p.date_added&order=DESC": page(
-                391, *(card(n) for n in range(1, 101)),
+                391,
+                *(card(n) for n in range(1, 101)),
             ),
         },
     )

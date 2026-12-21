@@ -211,7 +211,8 @@ def test_loging_keeps_only_product_images(image: str) -> None:
     ],
 )
 def test_loging_rejects_pages_without_this_category_listing(
-    html: str, cause: str,
+    html: str,
+    cause: str,
 ) -> None:
     document = BeautifulSoup(html, "html.parser")
 

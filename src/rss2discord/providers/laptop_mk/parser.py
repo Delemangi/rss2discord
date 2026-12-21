@@ -84,8 +84,10 @@ def parse_product_card(
 ) -> LaptopMkProduct | None:
     """Parse one card; None when it shows no usable price."""
     id_match = _PRODUCT_ID_RE.search(str(card))
+    if id_match is None:
+        raise FeedFetchError(LAPTOP_MK_LABEL, "InvalidProduct")
     link = card.select_one(".name a[href]")
-    if id_match is None or link is None:
+    if link is None:
         raise FeedFetchError(LAPTOP_MK_LABEL, "InvalidProduct")
     url = _product_url(link.get("href"))
     name = " ".join(link.get_text().split())

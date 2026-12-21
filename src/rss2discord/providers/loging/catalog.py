@@ -111,15 +111,14 @@ def _scan(
         elif (listing.total, listing.size) != (first.total, first.size):
             raise FeedFetchError(LOGING_LABEL, "CatalogChanged", retryable=True)
         _check_page(listing, page=page)
+        built = (
+            build_product(raw, observed_at=observed_at) for raw in listing.products
+        )
         # A repeated product means the listing shifted during the scan.
         append_unique_products(
             products,
             seen,
-            (
-                product
-                for raw in listing.products
-                if (product := build_product(raw, observed_at=observed_at)) is not None
-            ),
+            [product for product in built if product is not None],
             key=lambda product: product.product_id,
             label=LOGING_LABEL,
             cause="CatalogChanged",
