@@ -103,7 +103,7 @@ feeds:
     name: "Example Tech Blog"
     url: "https://example.com/feed.xml"
     webhook: "https://discord.com/api/webhooks/YOUR_WEBHOOK_ID/YOUR_WEBHOOK_TOKEN"
-    strategy: "rss" # Optional: 'rss' (default), 'xenforo', 'itmk_oglasnik', 'pazar3', 'proxnet', 'reklama5', 'reddit', 'arctic_shift', 'arctic_shift_nsfw', 'air_quality', 'ananas', 'anhoch', 'cccenter', 'ddstore', 'ekupi', 'fakulteti_mk', 'gjirafa50', 'hetzner_auction', 'hetzner_cloud', 'hivetec', 'neksio', 'neptun', 'openrouter_models', 'openrouter_prices', 'laptop_mk', 'loging', 'phones_mk', 'riversoft', 'setec', 'shopify', 'technomarket', 'time_mk', 'tweets', 'tweets_retweets', 'tweets_all', 'emsc', 'meteoalarm', 'wolfinet', or 'woocommerce'
+    strategy: "rss" # Optional: 'rss' (default), 'xenforo', 'itmk_oglasnik', 'pazar3', 'proxnet', 'reklama5', 'reddit', 'arctic_shift', 'arctic_shift_nsfw', 'air_quality', 'ananas', 'anhoch', 'cccenter', 'ddstore', 'ekupi', 'fakulteti_mk', 'gjirafa50', 'hetzner_auction', 'hetzner_cloud', 'hivetec', 'neksio', 'neptun', 'openrouter_models', 'openrouter_prices', 'laptop_mk', 'loging', 'phones_mk', 'riversoft', 'setec', 'shopify', 'technomarket', 'time_mk', 'tweets', 'tweets_retweets', 'tweets_all', 'cisa_kev', 'emsc', 'meteoalarm', 'wolfinet', or 'woocommerce'
     # ordinary_check_interval: 3600 # Optional seconds between discovery checks; omit/null inherits refresh_interval
     webhook_name: "RSS Bot" # Optional: Custom name for the webhook
     webhook_avatar: "https://example.com/avatar.png" # Optional: Custom avatar URL
@@ -465,6 +465,17 @@ feeds:
     webhook_name: "Earthquakes"
     digest_threshold: 10
 
+  # CISA Known Exploited Vulnerabilities. Only the official catalog URL is
+  # accepted; each CVE CISA adds posts once, linked to its NVD page.
+  - id: "cisa-kev"
+    name: "CISA KEV"
+    url: "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
+    webhook: "https://discord.com/api/webhooks/YOUR_WEBHOOK_ID/YOUR_WEBHOOK_TOKEN"
+    strategy: "cisa_kev"
+    ordinary_check_interval: 3600
+    webhook_name: "CISA KEV"
+    digest_threshold: 10
+
   # MeteoAlarm weather warnings for one country. The URL is the country's
   # warnings API feed (feeds-<country-name>); each CAP alert, update, or
   # cancellation posts once, in English when the feed provides it.
@@ -639,6 +650,8 @@ feeds:
 #     /category/<slug>,<slug> subset; new entries include the summary and image
 #   - 'wolfinet': For new products and optional full-shop price monitoring
 #     from the Wolfinet Odoo shop root
+#   - 'cisa_kev': For vulnerabilities newly added to CISA's Known Exploited
+#     Vulnerabilities catalog, from the official JSON catalog URL
 #   - 'laptop_mk': For new products and price and restock monitoring from one
 #     Laptop.mk category URL such as https://laptop.mk/laptops
 #   - 'loging': For new products and price monitoring from one Loging
