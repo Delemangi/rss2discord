@@ -1,11 +1,17 @@
+from pathlib import Path
+
 import pytest
 
+from rss2discord.app import RSSToDiscord
+from rss2discord.configuration import AppConfig, FeedConfig
+from rss2discord.delivery_store import DeliveryStore
 from rss2discord.fetch_errors import FeedFetchError
 from rss2discord.models import SourceMetric
 from rss2discord.providers.github_trending.catalog import validate_trending_url
 from rss2discord.providers.github_trending.parser import parse_trending_page
 from rss2discord.providers.github_trending.strategy import GitHubTrendingStrategy
 from rss2discord.transports import paced_scan
+from tests.app_helpers import FakeSender
 
 URL = "https://github.com/trending"
 
@@ -66,6 +72,40 @@ def test_trending_repositories_post_with_the_top_ranked_last(
     )
 
 
+def test_a_repository_listed_after_the_first_scan_is_posted_once(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    pages = iter(
+        [
+            page(card("/google/GNM")),
+            page(card("/NVIDIA/garak"), card("/google/GNM")),
+            page(card("/nvidia/garak")),
+        ],
+    )
+    monkeypatch.setattr(paced_scan.PacedScan, "fetch", lambda _scan, _url: next(pages))
+    feed = FeedConfig(
+        id="github-trending",
+        strategy="github_trending",
+        url=URL,
+        webhook="https://discord.example.test/hook",
+    )
+    sender = FakeSender([True])
+
+    with DeliveryStore(tmp_path / "state.db") as store:
+        app = RSSToDiscord(
+            AppConfig(feeds=(feed,), delay_between_posts=0),
+            store,
+            sender,
+        )
+        app.process_feed(feed)
+        assert sender.messages == []
+        app.process_feed(feed)
+        app.process_feed(feed)
+
+    assert [message.entry.title for message in sender.messages] == ["NVIDIA/garak"]
+
+
 def test_a_repository_may_have_no_description_or_language() -> None:
     [repository] = parse_trending_page(
         page(card(description="", language="", gained="1 star this week")),
@@ -84,11 +124,25 @@ def test_a_malformed_card_is_skipped(caplog: pytest.LogCaptureFixture) -> None:
     assert "Skipped 1 malformed" in caplog.text
 
 
+def test_a_repository_listed_twice_is_kept_once() -> None:
+    repositories = parse_trending_page(page(card("/a/b"), card("/A/B"), card("/a/c")))
+
+    assert [repository.full_name for repository in repositories] == ["a/b", "a/c"]
+
+
 def test_a_language_without_trending_repositories_is_empty() -> None:
-    assert parse_trending_page(b'<div class="blankslate">None</div>') == ()
+    notice = (
+        '<div class="blankslate"><h2>  It looks like we don\u2019t have any\n'
+        "trending repositories for ABAP.</h2></div>"
+    )
+
+    assert parse_trending_page(notice.encode()) == ()
 
 
-@pytest.mark.parametrize("content", [page(), page(card("/broken"))])
+@pytest.mark.parametrize(
+    "content",
+    [page(), page(card("/broken")), page('<div class="blankslate">Oops</div>')],
+)
 def test_a_page_without_readable_cards_fails(content: bytes) -> None:
     with pytest.raises(FeedFetchError, match="InvalidPage"):
         parse_trending_page(content)
@@ -113,11 +167,16 @@ def test_trending_urls_are_accepted(url: str) -> None:
         "https://user@github.com/trending",
         "https://github.com:8443/trending",
         "https://example.com/trending",
+        "https://github.com/trending/developers",
         "https://github.com/trending/developers/python",
+        "https://github.com/trending/developers%2Fpython",
+        "https://github.com/trending/..",
+        "https://github.com/trending/%2E%2E",
         "https://github.com/explore",
         f"{URL}#top",
         f"{URL}?since=yearly",
         f"{URL}?since",
+        f"{URL}?since=yearly&since=daily",
         f"{URL}?spoken_language_code=english",
         f"{URL}?page=2",
         "https://[github.com/trending",
