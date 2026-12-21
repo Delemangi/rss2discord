@@ -26,6 +26,7 @@ from rss2discord.providers.background import (
 from rss2discord.providers.cccenter.catalog import CCCenterCatalogClient
 from rss2discord.providers.cccenter.prices import CCCenterPriceMonitor
 from rss2discord.providers.cccenter.strategy import CCCenterStrategy
+from rss2discord.providers.cisa_kev.strategy import CisaKevStrategy
 from rss2discord.providers.ddstore.catalog import DDStoreCatalogClient
 from rss2discord.providers.ddstore.prices import DDStorePriceMonitor
 from rss2discord.providers.ddstore.strategy import DDStoreStrategy
@@ -181,6 +182,11 @@ _STRATEGY_SPECS: Final[dict[str, StrategySpec]] = {
         price_monitor=lambda feed, dependencies: DDStorePriceMonitor(
             feed,
             _monitor_dependencies(DDStoreCatalogClient(), dependencies),
+        ),
+    ),
+    "cisa_kev": StrategySpec(
+        discovery=lambda dependencies: CisaKevStrategy(
+            dependencies.is_shutdown_requested,
         ),
     ),
     "emsc": StrategySpec(discovery=lambda dependencies: EmscStrategy()),

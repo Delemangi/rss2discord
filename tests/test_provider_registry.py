@@ -22,6 +22,7 @@ from rss2discord.providers.anhoch.prices import AnhochPriceMonitor
 from rss2discord.providers.anhoch.strategy import AnhochStrategy
 from rss2discord.providers.cccenter.prices import CCCenterPriceMonitor
 from rss2discord.providers.cccenter.strategy import CCCenterStrategy
+from rss2discord.providers.cisa_kev.strategy import CisaKevStrategy
 from rss2discord.providers.ddstore.prices import DDStorePriceMonitor
 from rss2discord.providers.ddstore.strategy import DDStoreStrategy
 from rss2discord.providers.ekupi.prices import EkupiPriceMonitor
@@ -95,6 +96,7 @@ EXPECTED_DISCOVERY_TYPES: dict[str, type[object]] = {
     "anhoch": AnhochStrategy,
     "cccenter": CCCenterStrategy,
     "ddstore": DDStoreStrategy,
+    "cisa_kev": CisaKevStrategy,
     "emsc": EmscStrategy,
     "fakulteti_mk": FakultetiMkStrategy,
     "gjirafa50": Gjirafa50Strategy,
