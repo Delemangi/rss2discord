@@ -29,6 +29,7 @@ from rss2discord.providers.ekupi.prices import EkupiPriceMonitor
 from rss2discord.providers.ekupi.strategy import EkupiStrategy
 from rss2discord.providers.emsc.strategy import EmscStrategy
 from rss2discord.providers.fakulteti_mk.strategy import FakultetiMkStrategy
+from rss2discord.providers.github_trending.strategy import GitHubTrendingStrategy
 from rss2discord.providers.gjirafa50.background_monitor import (
     Gjirafa50BackgroundPriceMonitor,
 )
@@ -101,6 +102,7 @@ EXPECTED_DISCOVERY_TYPES: dict[str, type[object]] = {
     "cisa_kev": CisaKevStrategy,
     "kariera_mk": KarieraMkStrategy,
     "vrabotuvanje": VrabotuvanjeStrategy,
+    "github_trending": GitHubTrendingStrategy,
     "emsc": EmscStrategy,
     "fakulteti_mk": FakultetiMkStrategy,
     "gjirafa50": Gjirafa50Strategy,
