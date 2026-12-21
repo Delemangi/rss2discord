@@ -31,16 +31,19 @@ def parse_trending_page(content: bytes) -> tuple[TrendingRepository, ...]:
     cards = document.select("article.Box-row")
     if not cards:
         # GitHub shows this notice when nothing trends for a language.
-        if document.select_one(".blankslate") is not None:
+        if "any trending repositories" in _text(document.select_one(".blankslate")):
             return ()
         raise FeedFetchError(GITHUB_TRENDING_LABEL, "InvalidPage")
     parsed = [_parse_card(card) for card in cards]
-    repositories = tuple(item for item in parsed if item is not None)
-    if not repositories:
+    valid = [item for item in parsed if item is not None]
+    if not valid:
         raise FeedFetchError(GITHUB_TRENDING_LABEL, "InvalidPage")
-    if skipped := len(parsed) - len(repositories):
+    if skipped := len(parsed) - len(valid):
         logger.warning("Skipped %d malformed GitHub Trending cards", skipped)
-    return repositories
+    unique: dict[str, TrendingRepository] = {}
+    for repository in valid:
+        unique.setdefault(repository.full_name.casefold(), repository)
+    return tuple(unique.values())
 
 
 def _parse_card(card: Tag) -> TrendingRepository | None:

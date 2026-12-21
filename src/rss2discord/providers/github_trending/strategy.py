@@ -20,6 +20,8 @@ class GitHubTrendingStrategy(ScraperStrategy):
 
     seed_existing_on_first_fetch = True
     require_entries_for_initialization = True
+    # The page does not say when a repository started trending.
+    allow_missing_timestamp_after_complete_baseline = True
 
     def __init__(
         self,
@@ -53,7 +55,6 @@ class GitHubTrendingStrategy(ScraperStrategy):
             link=f"{GITHUB_ORIGIN}/{entry.full_name}",
             description=entry.description,
             author="",
-            # The page does not say when a repository started trending.
             timestamp=None,
             image_url=GITHUB_AVATAR_URL.format(owner=entry.owner),
             source_metrics=tuple(
