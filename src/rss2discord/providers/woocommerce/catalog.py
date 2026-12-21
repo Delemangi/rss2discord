@@ -56,7 +56,7 @@ class WooCommerceCatalogClient:
             ),
         )
         expected = min(fetched.total, WOOCOMMERCE_WINDOW_SIZE)
-        if len(fetched.products) != expected:
+        if len(fetched.products) + fetched.skipped != expected:
             raise FeedFetchError(WOOCOMMERCE_LABEL, "InvalidCardinality")
         _require_first_party_products(fetched.products, shop)
         observed_at = datetime.now(UTC)
@@ -92,6 +92,7 @@ class WooCommerceCatalogClient:
         products: list[WooCommerceProduct] = []
         seen: dict[int, WooCommerceProduct] = {}
         scanned = 0
+        skipped = 0
         remaining_bytes = MAX_WOOCOMMERCE_CATALOG_SCAN_BYTES
         expected_total: int | None = None
         expected_pages: int | None = None
@@ -124,14 +125,16 @@ class WooCommerceCatalogClient:
             if expected_total == 0:
                 return ()
             expected = min(WOOCOMMERCE_PAGE_SIZE, expected_total - scanned)
-            if len(fetched.products) != expected:
+            page_count = len(fetched.products) + fetched.skipped
+            if page_count != expected:
                 raise FeedFetchError(
                     WOOCOMMERCE_LABEL,
                     "IncompleteCatalog",
                     retryable=True,
                 )
             _require_first_party_products(fetched.products, shop)
-            scanned += len(fetched.products)
+            scanned += page_count
+            skipped += fetched.skipped
             append_unique_products(
                 products,
                 seen,
@@ -140,7 +143,7 @@ class WooCommerceCatalogClient:
                 label=WOOCOMMERCE_LABEL,
             )
             if scanned >= expected_total:
-                _require_complete_catalog(len(products), expected_total)
+                _require_complete_catalog(len(products) + skipped, expected_total)
                 return tuple(products)
         raise FeedFetchError(WOOCOMMERCE_LABEL, "PageLimitExceeded")
 

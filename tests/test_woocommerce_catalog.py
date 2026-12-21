@@ -105,6 +105,75 @@ def test_woocommerce_catalog_rejects_incomplete_page(
         catalog(monkeypatch, [response, response, response])
 
 
+def _page_with_malformed(
+    count: int,
+    malformed: int,
+    *,
+    total: int,
+    pages: int,
+    first_id: int = 1,
+) -> StubResponse:
+    payloads = [product_payload(first_id + index) for index in range(count)]
+    for payload in payloads[:malformed]:
+        payload["prices"] = None
+    return StubResponse(
+        products_payload(payloads),
+        headers={"X-WP-Total": str(total), "X-WP-TotalPages": str(pages)},
+    )
+
+
+def test_woocommerce_catalog_skips_a_few_malformed_products(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    products, _get = catalog(
+        monkeypatch,
+        [
+            _page_with_malformed(100, 1, total=102, pages=2),
+            _page_with_malformed(2, 1, total=102, pages=2, first_id=101),
+        ],
+    )
+
+    assert [product.id for product in products] == [*range(2, 101), 102]
+    assert "skipped malformed product 1 (invalid: prices)" in caplog.text
+    assert "skipped malformed product 101 (invalid: prices)" in caplog.text
+
+
+@pytest.mark.parametrize(("count", "malformed"), [(1, 1), (10, 2), (100, 11)])
+def test_woocommerce_catalog_rejects_a_page_with_many_malformed_products(
+    monkeypatch: pytest.MonkeyPatch,
+    count: int,
+    malformed: int,
+) -> None:
+    page = _page_with_malformed(count, malformed, total=count, pages=1)
+    with pytest.raises(FeedFetchError, match="InvalidResponse"):
+        catalog(monkeypatch, [page])
+
+
+@pytest.mark.parametrize("content", [b"{}", b"not json", b"[null]"])
+def test_woocommerce_catalog_rejects_a_response_without_products(
+    monkeypatch: pytest.MonkeyPatch,
+    content: bytes,
+) -> None:
+    page = StubResponse(
+        content,
+        headers={"X-WP-Total": "1", "X-WP-TotalPages": "1"},
+    )
+    with pytest.raises(FeedFetchError, match="InvalidResponse"):
+        catalog(monkeypatch, [page])
+
+
+def test_woocommerce_discovery_skips_a_malformed_product(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    get = RecordingGet([_page_with_malformed(3, 1, total=3, pages=1)])
+    monkeypatch.setattr(woocommerce_http.requests, "get", get)
+
+    products = WooCommerceCatalogClient().fetch_latest_products(SHOP_URL)
+
+    assert [item.product.id for item in products] == [3, 2]
+
+
 def test_woocommerce_catalog_rejects_duplicate_product_ids(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
