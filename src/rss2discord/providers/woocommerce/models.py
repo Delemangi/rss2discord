@@ -96,7 +96,10 @@ class WooCommerceProduct(BaseModel):
 
     @field_validator("images", mode="before")
     @classmethod
-    def truncate_excess_images(cls, images: JsonValue) -> JsonValue:
+    def normalize_images(cls, images: JsonValue) -> JsonValue:
+        # PHP encodes an image array with non-sequential keys as an object.
+        if isinstance(images, dict):
+            images = list(images.values())
         # A shop may legitimately have more gallery images than a card needs.
         # Keep the bound without failing the whole catalog page for one product.
         if (

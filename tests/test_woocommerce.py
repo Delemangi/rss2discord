@@ -278,6 +278,27 @@ def test_woocommerce_truncates_images_beyond_the_limit() -> None:
     assert len(product.images) == MAX_WOOCOMMERCE_IMAGES_PER_PRODUCT
 
 
+def test_woocommerce_accepts_images_encoded_as_an_object(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    src = "https://technosapien.mk/wp-content/uploads/image.jpg"
+    payload = product_payload(1)
+    payload["images"] = {"0": {"id": 1, "src": src, "thumbnail": ""}}
+    get = RecordingGet(
+        [
+            StubResponse(
+                products_payload([payload]),
+                headers={"X-WP-Total": "1", "X-WP-TotalPages": "1"},
+            ),
+        ],
+    )
+    monkeypatch.setattr(woocommerce_http.requests, "get", get)
+
+    entries, _ = WooCommerceStrategy().fetch_entries(SHOP_URL)
+
+    assert [image.src for image in entries[0].product.images] == [src]
+
+
 def test_woocommerce_rejects_regular_price_below_current_price() -> None:
     with pytest.raises(ValidationError):
         WooCommerceProduct.model_validate(
