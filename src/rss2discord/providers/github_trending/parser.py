@@ -45,7 +45,9 @@ def parse_trending_page(content: bytes) -> tuple[TrendingRepository, ...]:
 
 def _parse_card(card: Tag) -> TrendingRepository | None:
     link = card.select_one("h2 a[href]")
-    path = _REPOSITORY_PATH_RE.fullmatch(str(link["href"])) if link else None
+    if link is None:
+        return None
+    path = _REPOSITORY_PATH_RE.fullmatch(str(link["href"]))
     if path is None:
         return None
     stars = _COUNT_RE.fullmatch(_text(card.select_one('a[href$="/stargazers"]')))
@@ -63,7 +65,9 @@ def _parse_card(card: Tag) -> TrendingRepository | None:
 
 def _language_color(card: Tag) -> int | None:
     dot = card.select_one(".repo-language-color[style]")
-    color = _COLOR_RE.search(str(dot["style"])) if dot else None
+    if dot is None:
+        return None
+    color = _COLOR_RE.search(str(dot["style"]))
     return int(color[1], 16) if color else None
 
 
