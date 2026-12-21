@@ -25,6 +25,8 @@ STRATEGY_METADATA: Final[Mapping[str, StrategyMetadata]] = MappingProxyType(
         "cccenter": StrategyMetadata("CCCenter", price=True, restock=True),
         "ddstore": StrategyMetadata("DDStore", price=True, restock=True),
         "cisa_kev": StrategyMetadata("CISA KEV"),
+        "kariera_mk": StrategyMetadata("Kariera.mk"),
+        "vrabotuvanje": StrategyMetadata("Vrabotuvanje.com.mk"),
         "emsc": StrategyMetadata("EMSC"),
         "fakulteti_mk": StrategyMetadata("Fakulteti.mk"),
         "gjirafa50": StrategyMetadata("Gjirafa50", price=True),

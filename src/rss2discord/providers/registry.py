@@ -50,6 +50,7 @@ from rss2discord.providers.hivetec.catalog import HivetecCatalogClient
 from rss2discord.providers.hivetec.prices import HivetecPriceMonitor
 from rss2discord.providers.hivetec.strategy import HivetecStrategy
 from rss2discord.providers.itmk_oglasnik.strategy import ITMkOglasnikStrategy
+from rss2discord.providers.kariera_mk.strategy import KarieraMkStrategy
 from rss2discord.providers.laptop_mk.catalog import LaptopMkCatalogClient
 from rss2discord.providers.laptop_mk.prices import LaptopMkPriceMonitor
 from rss2discord.providers.laptop_mk.strategy import LaptopMkStrategy
@@ -98,6 +99,7 @@ from rss2discord.providers.technomarket.prices import TechnomarketPriceMonitor
 from rss2discord.providers.technomarket.strategy import TechnomarketStrategy
 from rss2discord.providers.time_mk.strategy import TimeMkStrategy
 from rss2discord.providers.tweets.strategy import TweetsStrategy
+from rss2discord.providers.vrabotuvanje.strategy import VrabotuvanjeStrategy
 from rss2discord.providers.wolfinet.catalog import WolfinetCatalogClient
 from rss2discord.providers.wolfinet.prices import WolfinetPriceMonitor
 from rss2discord.providers.wolfinet.strategy import WolfinetStrategy
@@ -186,6 +188,16 @@ _STRATEGY_SPECS: Final[dict[str, StrategySpec]] = {
     ),
     "cisa_kev": StrategySpec(
         discovery=lambda dependencies: CisaKevStrategy(
+            dependencies.is_shutdown_requested,
+        ),
+    ),
+    "kariera_mk": StrategySpec(
+        discovery=lambda dependencies: KarieraMkStrategy(
+            dependencies.is_shutdown_requested,
+        ),
+    ),
+    "vrabotuvanje": StrategySpec(
+        discovery=lambda dependencies: VrabotuvanjeStrategy(
             dependencies.is_shutdown_requested,
         ),
     ),

@@ -53,6 +53,8 @@ FeedStrategyName = Literal[
     "fakulteti_mk",
     "air_quality",
     "cisa_kev",
+    "kariera_mk",
+    "vrabotuvanje",
     "emsc",
     "meteoalarm",
     "hetzner_auction",
