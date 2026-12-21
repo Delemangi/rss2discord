@@ -197,9 +197,10 @@ def test_vrabotuvanje_rejects_an_unusable_page(
     content: bytes,
 ) -> None:
     serve(monkeypatch, content)
+    client = VrabotuvanjeClient(sleep=lambda _: None)
 
     with pytest.raises(FeedFetchError, match="InvalidResponse"):
-        VrabotuvanjeClient(sleep=lambda _: None).fetch_jobs(LISTING_URL)
+        client.fetch_jobs(LISTING_URL)
 
 
 @pytest.mark.parametrize(

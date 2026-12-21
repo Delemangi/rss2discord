@@ -160,9 +160,10 @@ def test_kariera_rejects_an_unusable_page(
     content: bytes,
 ) -> None:
     serve(monkeypatch, content)
+    client = KarieraMkClient(sleep=lambda _: None)
 
     with pytest.raises(FeedFetchError, match="InvalidResponse"):
-        KarieraMkClient(sleep=lambda _: None).fetch_jobs(JOBS_URL)
+        client.fetch_jobs(JOBS_URL)
 
 
 def test_kariera_keeps_an_explicit_status_filter() -> None:

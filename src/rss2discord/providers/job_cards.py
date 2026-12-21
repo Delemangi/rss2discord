@@ -16,12 +16,13 @@ def salary_text(
     low = minimum or None
     high = maximum or None
     unit = f" {currency.upper()}" if currency else ""
-    if low is not None and high is not None and low != high:
-        return f"{low:,}-{high:,}{unit}"
-    if low is not None or high is not None:
-        amount = low if low is not None else high
-        prefix = "From " if high is None else ("Up to " if low is None else "")
-        return f"{prefix}{amount:,}{unit}"
+    if low is not None and high is not None:
+        amount = f"{low:,}" if low == high else f"{low:,}-{high:,}"
+        return f"{amount}{unit}"
+    if low is not None:
+        return f"From {low:,}{unit}"
+    if high is not None:
+        return f"Up to {high:,}{unit}"
     return None
 
 
