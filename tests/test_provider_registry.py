@@ -36,6 +36,10 @@ from rss2discord.providers.hetzner_auction.strategy import HetznerAuctionStrateg
 from rss2discord.providers.hetzner_cloud.prices import HetznerCloudPriceMonitor
 from rss2discord.providers.hivetec.strategy import HivetecStrategy
 from rss2discord.providers.itmk_oglasnik.strategy import ITMkOglasnikStrategy
+from rss2discord.providers.laptop_mk.prices import LaptopMkPriceMonitor
+from rss2discord.providers.laptop_mk.strategy import LaptopMkStrategy
+from rss2discord.providers.loging.prices import LogingPriceMonitor
+from rss2discord.providers.loging.strategy import LogingStrategy
 from rss2discord.providers.meteoalarm.strategy import MeteoAlarmStrategy
 from rss2discord.providers.neksio.strategy import NeksioStrategy
 from rss2discord.providers.neptun.prices import NeptunPriceMonitor
@@ -116,6 +120,8 @@ EXPECTED_DISCOVERY_TYPES: dict[str, type[object]] = {
     "tweets_retweets": TweetsStrategy,
     "tweets_all": TweetsStrategy,
     "wolfinet": WolfinetStrategy,
+    "laptop_mk": LaptopMkStrategy,
+    "loging": LogingStrategy,
     "phones_mk": PhonesMkStrategy,
     "riversoft": RiverSoftStrategy,
     "shopify": ShopifyStrategy,
@@ -140,6 +146,8 @@ EXPECTED_MONITOR_TYPES: dict[str, type[object]] = {
     "technomarket": TechnomarketPriceMonitor,
     "ekupi": EkupiPriceMonitor,
     "wolfinet": WolfinetPriceMonitor,
+    "laptop_mk": LaptopMkPriceMonitor,
+    "loging": LogingPriceMonitor,
     "phones_mk": PhonesMkPriceMonitor,
     "riversoft": RiverSoftPriceMonitor,
     "shopify": ShopifyPriceMonitor,

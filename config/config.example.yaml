@@ -103,7 +103,7 @@ feeds:
     name: "Example Tech Blog"
     url: "https://example.com/feed.xml"
     webhook: "https://discord.com/api/webhooks/YOUR_WEBHOOK_ID/YOUR_WEBHOOK_TOKEN"
-    strategy: "rss" # Optional: 'rss' (default), 'xenforo', 'itmk_oglasnik', 'pazar3', 'proxnet', 'reklama5', 'reddit', 'arctic_shift', 'arctic_shift_nsfw', 'air_quality', 'ananas', 'anhoch', 'cccenter', 'ddstore', 'ekupi', 'fakulteti_mk', 'gjirafa50', 'hetzner_auction', 'hetzner_cloud', 'hivetec', 'neksio', 'neptun', 'openrouter_models', 'openrouter_prices', 'phones_mk', 'riversoft', 'setec', 'shopify', 'technomarket', 'time_mk', 'tweets', 'tweets_retweets', 'tweets_all', 'emsc', 'meteoalarm', 'wolfinet', or 'woocommerce'
+    strategy: "rss" # Optional: 'rss' (default), 'xenforo', 'itmk_oglasnik', 'pazar3', 'proxnet', 'reklama5', 'reddit', 'arctic_shift', 'arctic_shift_nsfw', 'air_quality', 'ananas', 'anhoch', 'cccenter', 'ddstore', 'ekupi', 'fakulteti_mk', 'gjirafa50', 'hetzner_auction', 'hetzner_cloud', 'hivetec', 'neksio', 'neptun', 'openrouter_models', 'openrouter_prices', 'laptop_mk', 'loging', 'phones_mk', 'riversoft', 'setec', 'shopify', 'technomarket', 'time_mk', 'tweets', 'tweets_retweets', 'tweets_all', 'emsc', 'meteoalarm', 'wolfinet', or 'woocommerce'
     # ordinary_check_interval: 3600 # Optional seconds between discovery checks; omit/null inherits refresh_interval
     webhook_name: "RSS Bot" # Optional: Custom name for the webhook
     webhook_avatar: "https://example.com/avatar.png" # Optional: Custom avatar URL
@@ -358,6 +358,26 @@ feeds:
     strategy: "phones_mk"
     price_check_interval: 21600
     webhook_name: "Phones.mk Bot"
+
+  # Laptop.mk category pages such as https://laptop.mk/laptops. One request
+  # returns the whole category, so price scans are quick.
+  - id: "laptop-mk-laptops"
+    name: "Laptop.mk"
+    url: "https://laptop.mk/laptops"
+    webhook: "https://discord.com/api/webhooks/YOUR_WEBHOOK_ID/YOUR_WEBHOOK_TOKEN"
+    strategy: "laptop_mk"
+    price_check_interval: 21600
+    webhook_name: "Laptop.mk Bot"
+
+  # Loging category pages (https://www.loging.mk/<id>/BrowseProducts). The
+  # storefront serves 12 products per page, so large categories take minutes.
+  - id: "loging-computer-accessories"
+    name: "Loging"
+    url: "https://www.loging.mk/486/BrowseProducts"
+    webhook: "https://discord.com/api/webhooks/YOUR_WEBHOOK_ID/YOUR_WEBHOOK_TOKEN"
+    strategy: "loging"
+    price_check_interval: 43200
+    webhook_name: "Loging Bot"
 
   # RiverSoft category pages (https://riversoft.mk/product-category/...).
   # Discovery reads the newest page; price scans read the complete category,
@@ -619,6 +639,10 @@ feeds:
 #     /category/<slug>,<slug> subset; new entries include the summary and image
 #   - 'wolfinet': For new products and optional full-shop price monitoring
 #     from the Wolfinet Odoo shop root
+#   - 'laptop_mk': For new products and price and restock monitoring from one
+#     Laptop.mk category URL such as https://laptop.mk/laptops
+#   - 'loging': For new products and price monitoring from one Loging
+#     /<id>/BrowseProducts category URL
 #   - 'phones_mk': For newly listed Phones.mk models and their lowest offer across
 #     shops, from the root URL or ?device_type=tablets|smartwatches|earphones
 #   - 'riversoft': For new products and price and restock monitoring from one

@@ -34,6 +34,8 @@ def test_restock_strategies_are_the_stock_aware_providers() -> None:
         "cccenter",
         "ddstore",
         "hetzner_cloud",
+        "laptop_mk",
+        "loging",
         "neptun",
         "riversoft",
         "shopify",

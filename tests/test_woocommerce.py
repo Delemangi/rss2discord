@@ -5,6 +5,7 @@ from pydantic import JsonValue, ValidationError
 
 from rss2discord.models import SourceMetric
 from rss2discord.providers.woocommerce import http as woocommerce_http
+from rss2discord.providers.woocommerce import models as woocommerce_models
 from rss2discord.providers.woocommerce.models import (
     MAX_WOOCOMMERCE_IMAGES_PER_PRODUCT,
     WooCommerceProduct,
@@ -282,3 +283,22 @@ def test_woocommerce_rejects_regular_price_below_current_price() -> None:
         WooCommerceProduct.model_validate(
             product_payload(1, price="200000", regular_price="100000"),
         )
+
+
+@pytest.mark.parametrize(
+    ("url", "accepted"),
+    [
+        ("https://goblingames.mk/wp-content/uploads/a.jpg", True),
+        ("https://goblingames.mk/wp/wp-content/uploads/2026/12/a-150x150.jpg", True),
+        ("https://goblingames.mk/a/b/wp-content/uploads/a.jpg", False),
+        ("https://goblingames.mk/wp/../wp-content/uploads/a.jpg", False),
+        ("https://goblingames.mk/wp/wp-content/themes/a.jpg", False),
+        ("https://cdn.example/wp/wp-content/uploads/a.jpg", False),
+        ("http://goblingames.mk/wp/wp-content/uploads/a.jpg", False),
+    ],
+)
+def test_woocommerce_accepts_uploads_under_one_wordpress_subdirectory(
+    url: str,
+    accepted: bool,
+) -> None:
+    assert woocommerce_models._is_first_party_upload(url, "goblingames.mk") is accepted

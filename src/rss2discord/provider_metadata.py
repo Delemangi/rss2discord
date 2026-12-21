@@ -56,6 +56,8 @@ STRATEGY_METADATA: Final[Mapping[str, StrategyMetadata]] = MappingProxyType(
         "tweets_retweets": StrategyMetadata("Tweets"),
         "tweets_all": StrategyMetadata("Tweets"),
         "wolfinet": StrategyMetadata("Wolfinet", price=True),
+        "laptop_mk": StrategyMetadata("Laptop.mk", price=True, restock=True),
+        "loging": StrategyMetadata("Loging", price=True, restock=True),
         "phones_mk": StrategyMetadata("Phones.mk", price=True),
         "riversoft": StrategyMetadata("RiverSoft", price=True, restock=True),
         "shopify": StrategyMetadata("Shopify", price=True, restock=True),

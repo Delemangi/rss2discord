@@ -1,5 +1,6 @@
 """Validated WooCommerce Store API models shared by every shop."""
 
+import re
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
@@ -143,6 +144,10 @@ def first_party_product_url(url: str, hostname: str) -> str | None:
     return url
 
 
+# WordPress may live in a subdirectory, e.g. /wp/wp-content/uploads/.
+_UPLOADS_PATH_RE: Final = re.compile(r"(?:/[A-Za-z0-9_-]{1,64})?/wp-content/uploads/")
+
+
 def first_party_image_url(
     product: WooCommerceProduct,
     hostname: str,
@@ -150,13 +155,17 @@ def first_party_image_url(
     """Return the first first-party uploaded image, preferring thumbnails."""
     for image in product.images:
         for candidate in (image.thumbnail, image.src):
-            if candidate and _is_first_party_url(
-                candidate,
-                hostname,
-                "/wp-content/uploads/",
-            ):
+            if candidate and _is_first_party_upload(candidate, hostname):
                 return candidate
     return None
+
+
+def _is_first_party_upload(url: str, hostname: str) -> bool:
+    """Accept uploads at the site root or under one WordPress subdirectory."""
+    if not _is_first_party_url(url, hostname, "/"):
+        return False
+    path = urlsplit(url).path
+    return ".." not in path and _UPLOADS_PATH_RE.match(path) is not None
 
 
 def _is_first_party_url(url: str, hostname: str, path_prefix: str) -> bool:
