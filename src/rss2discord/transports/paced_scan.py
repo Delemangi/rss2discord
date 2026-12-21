@@ -34,6 +34,8 @@ class PacedScanLimits:
     # page one while the site is still asking it to slow down.
     throttle_retries: int = 2
     max_throttle_delay: float = 120.0
+    # Extra request headers a source needs, such as a tenant selector.
+    extra_headers: tuple[tuple[str, str], ...] = ()
 
 
 class PacedScan:
@@ -97,6 +99,7 @@ class PacedScan:
                 headers={
                     "Accept": self._limits.accept,
                     "User-Agent": self._limits.user_agent,
+                    **dict(self._limits.extra_headers),
                 },
                 timeout=timeout,
                 stream=True,

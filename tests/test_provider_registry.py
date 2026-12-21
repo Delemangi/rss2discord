@@ -37,6 +37,7 @@ from rss2discord.providers.hetzner_auction.strategy import HetznerAuctionStrateg
 from rss2discord.providers.hetzner_cloud.prices import HetznerCloudPriceMonitor
 from rss2discord.providers.hivetec.strategy import HivetecStrategy
 from rss2discord.providers.itmk_oglasnik.strategy import ITMkOglasnikStrategy
+from rss2discord.providers.kariera_mk.strategy import KarieraMkStrategy
 from rss2discord.providers.laptop_mk.prices import LaptopMkPriceMonitor
 from rss2discord.providers.laptop_mk.strategy import LaptopMkStrategy
 from rss2discord.providers.loging.prices import LogingPriceMonitor
@@ -77,6 +78,7 @@ from rss2discord.providers.technomarket.prices import TechnomarketPriceMonitor
 from rss2discord.providers.technomarket.strategy import TechnomarketStrategy
 from rss2discord.providers.time_mk.strategy import TimeMkStrategy
 from rss2discord.providers.tweets.strategy import TweetsStrategy
+from rss2discord.providers.vrabotuvanje.strategy import VrabotuvanjeStrategy
 from rss2discord.providers.wolfinet.prices import WolfinetPriceMonitor
 from rss2discord.providers.wolfinet.strategy import WolfinetStrategy
 from rss2discord.providers.woocommerce.prices import WooCommercePriceMonitor
@@ -97,6 +99,8 @@ EXPECTED_DISCOVERY_TYPES: dict[str, type[object]] = {
     "cccenter": CCCenterStrategy,
     "ddstore": DDStoreStrategy,
     "cisa_kev": CisaKevStrategy,
+    "kariera_mk": KarieraMkStrategy,
+    "vrabotuvanje": VrabotuvanjeStrategy,
     "emsc": EmscStrategy,
     "fakulteti_mk": FakultetiMkStrategy,
     "gjirafa50": Gjirafa50Strategy,
