@@ -55,6 +55,7 @@ FeedStrategyName = Literal[
     "cisa_kev",
     "kariera_mk",
     "vrabotuvanje",
+    "github_trending",
     "emsc",
     "meteoalarm",
     "hetzner_auction",
