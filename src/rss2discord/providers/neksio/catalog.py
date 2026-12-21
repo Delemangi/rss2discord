@@ -27,6 +27,7 @@ from rss2discord.providers.neksio.models import (
     NeksioCatalogPage,
     NeksioProduct,
 )
+from rss2discord.providers.tolerant_items import valid_items
 from rss2discord.retries import FeedFetchInterruptedError
 
 NEKSIO_FILTER_PATH: Final = "/FilterAndPaginateProducts"
@@ -117,7 +118,7 @@ def _append_page_products(scan: _CatalogScan, page: NeksioCatalogPage) -> None:
     append_unique_products(
         scan.products,
         scan.seen_products,
-        (card.observe(scan.observed_at) for card in page.product_cards),
+        (card.observe(scan.observed_at) for card in valid_items(page.product_cards)),
         key=lambda product: product.product_id,
         label=NEKSIO_LABEL,
         mode="error_if_different",

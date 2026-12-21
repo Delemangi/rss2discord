@@ -7,6 +7,7 @@ from typing import Annotated, ClassVar, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from rss2discord.price_amount import canonicalize_price_amount
+from rss2discord.providers.tolerant_items import TolerantItems
 
 
 class NeptunInitialSearchModel(BaseModel):
@@ -94,7 +95,7 @@ class NeptunBatch(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(extra="ignore", frozen=True)
 
     config: NeptunBatchConfig = Field(alias="Config")
-    items: tuple[NeptunProduct, ...] = Field(alias="Items")
+    items: TolerantItems[NeptunProduct] = Field(alias="Items")
 
 
 class NeptunProductsResponse(BaseModel):

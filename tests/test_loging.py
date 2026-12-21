@@ -368,3 +368,19 @@ def test_loging_price_monitor_baselines_then_alerts_a_drop(tmp_path: Path) -> No
             ("Price", "1.290 ден."),
             ("Previous", "1.540 ден."),
         ]
+
+
+def test_catalog_skips_a_malformed_product(monkeypatch: pytest.MonkeyPatch) -> None:
+    listing = page([product(1, title=""), *products(2, 2)], total=3)
+    serve(
+        monkeypatch,
+        {"?sort=title&dir=asc": listing},
+    )
+
+    found = client().fetch_catalog(
+        ROOT,
+        retry_policy=retry_policy(),
+        is_shutdown_requested=lambda: False,
+    )
+
+    assert [item.product_id for item in found] == ["2", "3"]

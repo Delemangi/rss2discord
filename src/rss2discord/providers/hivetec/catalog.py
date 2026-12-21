@@ -23,6 +23,7 @@ from rss2discord.providers.hivetec.models import (
     HivetecDiscoveryProduct,
     HivetecProduct,
 )
+from rss2discord.providers.tolerant_items import valid_items
 from rss2discord.retries import FeedFetchInterruptedError, FetchRetryPolicy
 from rss2discord.transports.base import FeedFetchError
 
@@ -53,7 +54,7 @@ class HivetecCatalogClient:
         products = fetched_products.products
         dates = http_client.fetch_product_dates(api_urls.dates, request)
         expected_products = min(fetched_products.total, HIVETEC_WINDOW_SIZE)
-        product_ids = tuple(product.id for product in products)
+        product_ids = tuple(product.id for product in valid_items(products))
         date_ids = tuple(date.id for date in dates)
         if (
             len(products) != expected_products
@@ -62,11 +63,13 @@ class HivetecCatalogClient:
             or len(set(date_ids)) != len(date_ids)
         ):
             raise FeedFetchError(HIVETEC_LABEL, "LatestWindowExceeded", retryable=True)
-        if product_ids != date_ids:
+        pairs = tuple(zip(products, dates, strict=True))
+        if any(product and product.id != date.id for product, date in pairs):
             raise FeedFetchError(HIVETEC_LABEL, "DiscoveryDrift", retryable=True)
         return tuple(
             HivetecDiscoveryProduct(product=product, published_at=date.date_gmt)
-            for product, date in reversed(tuple(zip(products, dates, strict=True)))
+            for product, date in reversed(pairs)
+            if product is not None
         )
 
     def fetch_catalog(
@@ -125,16 +128,17 @@ class HivetecCatalogClient:
                 raise FeedFetchError(HIVETEC_LABEL, "PaginationDrift", retryable=True)
             if len(fetched.products) > HIVETEC_CATALOG_PAGE_SIZE:
                 raise FeedFetchError(HIVETEC_LABEL, "PageCardinalityExceeded")
+            page_products = valid_items(fetched.products)
             scanned_categories += sum(
-                len(product.categories) for product in fetched.products
+                len(product.categories) for product in page_products
             )
-            scanned_images += sum(len(product.images) for product in fetched.products)
+            scanned_images += sum(len(product.images) for product in page_products)
             _validate_metadata_size(scanned_categories, scanned_images)
             scanned_products += len(fetched.products)
             append_unique_products(
                 products,
                 seen_products,
-                fetched.products,
+                page_products,
                 key=lambda product: product.id,
                 label=HIVETEC_LABEL,
             )

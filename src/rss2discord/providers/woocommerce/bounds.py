@@ -10,9 +10,6 @@ WOOCOMMERCE_WINDOW_SIZE: Final = 30
 WOOCOMMERCE_PAGE_SIZE: Final = 100
 MAX_WOOCOMMERCE_PAGES: Final = 50
 MAX_WOOCOMMERCE_PRODUCTS: Final = 5_000
-# At most one in this many products of a page may be malformed and skipped. More
-# means the API changed, which has to fail the scan instead of hiding products.
-MALFORMED_PRODUCT_SHARE: Final = 10
 MAX_WOOCOMMERCE_CATEGORY_PAGES: Final = 5
 MAX_WOOCOMMERCE_CATEGORIES: Final = 500
 MAX_WOOCOMMERCE_RESPONSE_BYTES: Final = 4 * 1024 * 1024

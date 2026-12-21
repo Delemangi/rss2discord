@@ -1,7 +1,5 @@
 """Bounded first-party HTTP boundary for WooCommerce Store API requests."""
 
-import json
-import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
 from ipaddress import ip_address
@@ -11,8 +9,8 @@ from urllib.parse import unquote, urlencode, urljoin, urlsplit, urlunsplit
 import requests
 from pydantic import TypeAdapter, ValidationError
 
+from rss2discord.providers.tolerant_items import TolerantItems
 from rss2discord.providers.woocommerce.bounds import (
-    MALFORMED_PRODUCT_SHARE,
     MAX_WOOCOMMERCE_CATEGORIES,
     MAX_WOOCOMMERCE_CATEGORY_PAGES,
     MAX_WOOCOMMERCE_REDIRECTS,
@@ -36,45 +34,13 @@ from rss2discord.transports.bounded_http import read_bounded_content
 WOOCOMMERCE_STREAM_CHUNK_BYTES: Final = 64 * 1024
 MAX_WOOCOMMERCE_RESPONSE_SECONDS: Final = 30
 
-logger = logging.getLogger(__name__)
-
 
 @dataclass(frozen=True, slots=True)
 class FetchedWooCommerceProducts:
-    products: tuple[WooCommerceProduct, ...]
-    skipped: int
+    products: tuple[WooCommerceProduct | None, ...]
     total: int
     total_pages: int
     response_bytes: int
-
-
-def _parse_products(
-    raw_products: list[object],
-    hostname: str,
-) -> tuple[WooCommerceProduct, ...]:
-    """Skip a few malformed products, but reject a page with many of them."""
-    products: list[WooCommerceProduct] = []
-    skipped = 0
-    for raw in raw_products:
-        try:
-            products.append(WooCommerceProduct.model_validate(raw))
-        except ValidationError as error:
-            skipped += 1
-            product_id = raw.get("id") if isinstance(raw, dict) else None
-            # A value that is not an object at all has an empty location.
-            fields = {
-                str(field) for item in error.errors() for field in item["loc"][:1]
-            }
-            logger.warning(
-                "WooCommerce shop %s: skipped malformed product %s (invalid: %s)",
-                hostname,
-                product_id if isinstance(product_id, int) else "without an ID",
-                ", ".join(sorted(fields)) or "product",
-            )
-    allowed = max(1, len(raw_products) // MALFORMED_PRODUCT_SHARE)
-    if skipped > allowed or (skipped and not products):
-        raise FeedFetchError(WOOCOMMERCE_LABEL, "InvalidResponse")
-    return tuple(products)
 
 
 def normalize_shop_url(url: str) -> WooCommerceShop:
@@ -196,21 +162,16 @@ class WooCommerceHttpClient:
             remaining_scan_bytes=request.remaining_scan_bytes,
         )
         try:
-            raw_products = json.loads(content)
+            products = TypeAdapter(TolerantItems[WooCommerceProduct]).validate_json(
+                content,
+            )
             total = int(headers["x-wp-total"])
             total_pages = int(headers["x-wp-totalpages"])
-        except KeyError, ValueError:
+        except KeyError, ValueError, ValidationError:
             raise FeedFetchError(WOOCOMMERCE_LABEL, "InvalidResponse") from None
-        if not isinstance(raw_products, list) or total < 0 or total_pages < 0:
+        if total < 0 or total_pages < 0:
             raise FeedFetchError(WOOCOMMERCE_LABEL, "InvalidResponse")
-        products = _parse_products(raw_products, self._shop.hostname)
-        return FetchedWooCommerceProducts(
-            products=products,
-            skipped=len(raw_products) - len(products),
-            total=total,
-            total_pages=total_pages,
-            response_bytes=len(content),
-        )
+        return FetchedWooCommerceProducts(products, total, total_pages, len(content))
 
     def _request(
         self,

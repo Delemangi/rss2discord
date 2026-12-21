@@ -31,6 +31,7 @@ from rss2discord.providers.loging.parser import (
     parse_listing,
     validate_category_url,
 )
+from rss2discord.providers.tolerant_items import valid_items
 from rss2discord.retries import FetchRetryPolicy
 from rss2discord.transports.paced_scan import PacedScan, PacedScanLimits
 
@@ -112,7 +113,8 @@ def _scan(
             raise FeedFetchError(LOGING_LABEL, "CatalogChanged", retryable=True)
         _check_page(listing, page=page)
         built = (
-            build_product(raw, observed_at=observed_at) for raw in listing.products
+            build_product(raw, observed_at=observed_at)
+            for raw in valid_items(listing.products)
         )
         # A repeated product means the listing shifted during the scan.
         append_unique_products(

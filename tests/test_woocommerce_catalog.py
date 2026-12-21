@@ -135,8 +135,8 @@ def test_woocommerce_catalog_skips_a_few_malformed_products(
     )
 
     assert [product.id for product in products] == [*range(2, 101), 102]
-    assert "skipped malformed product 1 (invalid: prices)" in caplog.text
-    assert "skipped malformed product 101 (invalid: prices)" in caplog.text
+    assert "Skipped malformed product 1 (invalid: prices)" in caplog.text
+    assert "Skipped malformed product 101 (invalid: prices)" in caplog.text
 
 
 @pytest.mark.parametrize(("count", "malformed"), [(1, 1), (10, 2), (100, 11)])

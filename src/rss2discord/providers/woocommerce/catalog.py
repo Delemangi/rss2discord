@@ -5,6 +5,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 
 from rss2discord.providers.catalog_dedupe import append_unique_products
+from rss2discord.providers.tolerant_items import malformed_count, valid_items
 from rss2discord.providers.woocommerce.bounds import (
     MAX_WOOCOMMERCE_CATALOG_SCAN_BYTES,
     MAX_WOOCOMMERCE_DISCOVERY_SCAN_BYTES,
@@ -56,13 +57,14 @@ class WooCommerceCatalogClient:
             ),
         )
         expected = min(fetched.total, WOOCOMMERCE_WINDOW_SIZE)
-        if len(fetched.products) + fetched.skipped != expected:
+        if len(fetched.products) != expected:
             raise FeedFetchError(WOOCOMMERCE_LABEL, "InvalidCardinality")
-        _require_first_party_products(fetched.products, shop)
+        products = valid_items(fetched.products)
+        _require_first_party_products(products, shop)
         observed_at = datetime.now(UTC)
         return tuple(
             WooCommerceDiscoveryProduct(product, observed_at, shop.hostname)
-            for product in reversed(fetched.products)
+            for product in reversed(products)
         )
 
     def fetch_catalog(
@@ -125,20 +127,20 @@ class WooCommerceCatalogClient:
             if expected_total == 0:
                 return ()
             expected = min(WOOCOMMERCE_PAGE_SIZE, expected_total - scanned)
-            page_count = len(fetched.products) + fetched.skipped
-            if page_count != expected:
+            if len(fetched.products) != expected:
                 raise FeedFetchError(
                     WOOCOMMERCE_LABEL,
                     "IncompleteCatalog",
                     retryable=True,
                 )
-            _require_first_party_products(fetched.products, shop)
-            scanned += page_count
-            skipped += fetched.skipped
+            page_products = valid_items(fetched.products)
+            _require_first_party_products(page_products, shop)
+            scanned += len(fetched.products)
+            skipped += malformed_count(fetched.products)
             append_unique_products(
                 products,
                 seen,
-                fetched.products,
+                page_products,
                 key=lambda product: product.id,
                 label=WOOCOMMERCE_LABEL,
             )

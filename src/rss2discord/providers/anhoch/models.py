@@ -18,6 +18,7 @@ from rss2discord.price_amount import (
     MAX_ANHOCH_MONEY_DIGITS,
     canonicalize_anhoch_amount,
 )
+from rss2discord.providers.tolerant_items import TolerantItems
 
 MAX_SQLITE_SIGNED_INTEGER: Final = 2**63 - 1
 
@@ -97,7 +98,7 @@ class AnhochProductPage(BaseModel):
 
     current_page: Annotated[int, Field(gt=0)]
     last_page: Annotated[int, Field(gt=0)]
-    data: tuple[AnhochProduct, ...]
+    data: TolerantItems[AnhochProduct]
 
 
 class AnhochCatalogResponse(BaseModel):

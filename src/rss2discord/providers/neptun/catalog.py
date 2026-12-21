@@ -12,6 +12,7 @@ from rss2discord.providers.neptun.http import (
     NeptunPageRequest,
 )
 from rss2discord.providers.neptun.models import NeptunProduct
+from rss2discord.providers.tolerant_items import malformed_count, valid_items
 from rss2discord.retries import FeedFetchInterruptedError, FetchRetryPolicy
 from rss2discord.transports.base import FeedFetchError
 
@@ -53,7 +54,7 @@ class NeptunCatalogClient:
         append_unique_products(
             unique_products,
             {},
-            products,
+            valid_items(products),
             key=lambda product: product.id,
             label=NEPTUN_LABEL,
             retryable=True,
@@ -87,6 +88,7 @@ class NeptunCatalogClient:
         products: list[NeptunProduct] = []
         seen: dict[int, NeptunProduct] = {}
         scanned_count = 0
+        skipped_count = 0
         expected_total: int | None = None
         deadline = time.monotonic() + MAX_NEPTUN_SCAN_SECONDS
         for page in range(1, MAX_NEPTUN_CATALOG_PAGES + 1):
@@ -115,18 +117,19 @@ class NeptunCatalogClient:
                 raise FeedFetchError(NEPTUN_LABEL, "CatalogChanged", retryable=True)
             _validate_page_cardinality(len(batch.items), total, scanned_count)
             scanned_count += len(batch.items)
+            skipped_count += malformed_count(batch.items)
             if scanned_count > MAX_NEPTUN_CATALOG_PRODUCTS:
                 raise FeedFetchError(NEPTUN_LABEL, "ProductLimitExceeded")
             append_unique_products(
                 products,
                 seen,
-                batch.items,
+                valid_items(batch.items),
                 key=lambda product: product.id,
                 label=NEPTUN_LABEL,
                 retryable=True,
             )
             if scanned_count >= total:
-                _require_complete_catalog(len(products), total)
+                _require_complete_catalog(len(products) + skipped_count, total)
                 return tuple(products)
         raise FeedFetchError(NEPTUN_LABEL, "PageLimitExceeded")
 
