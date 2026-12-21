@@ -40,8 +40,9 @@ class NeksioPriceMonitor(CatalogPriceMonitor[NeksioProduct]):
         return MAX_NEKSIO_RETAINED_SNAPSHOTS
 
     def _fetch_catalog(self) -> tuple[NeksioProduct, ...]:
+        catalog: NeksioCatalog = self._dependencies.catalog
         return self._dependencies.fetch_retry_policy.execute(
-            lambda: self._dependencies.catalog.fetch_catalog(
+            lambda: catalog.fetch_catalog(
                 self._feed.url,
                 is_shutdown_requested=(
                     self._dependencies.delivery.is_shutdown_requested
