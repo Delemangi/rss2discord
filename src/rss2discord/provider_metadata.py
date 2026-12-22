@@ -30,6 +30,7 @@ STRATEGY_METADATA: Final[Mapping[str, StrategyMetadata]] = MappingProxyType(
         "github_trending": StrategyMetadata("GitHub Trending"),
         "awesome_selfhosted": StrategyMetadata("Awesome-Selfhosted"),
         "huggingface_trending": StrategyMetadata("Hugging Face Trending"),
+        "statuspage": StrategyMetadata("Statuspage"),
         "emsc": StrategyMetadata("EMSC"),
         "fakulteti_mk": StrategyMetadata("Fakulteti.mk"),
         "gjirafa50": StrategyMetadata("Gjirafa50", price=True),

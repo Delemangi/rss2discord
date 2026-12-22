@@ -99,6 +99,7 @@ from rss2discord.providers.setec.strategy import SetecStrategy
 from rss2discord.providers.shopify.catalog import ShopifyCatalogClient
 from rss2discord.providers.shopify.prices import ShopifyPriceMonitor
 from rss2discord.providers.shopify.strategy import ShopifyStrategy
+from rss2discord.providers.statuspage.strategy import StatuspageStrategy
 from rss2discord.providers.technomarket.catalog import TechnomarketCatalogClient
 from rss2discord.providers.technomarket.prices import TechnomarketPriceMonitor
 from rss2discord.providers.technomarket.strategy import TechnomarketStrategy
@@ -218,6 +219,11 @@ _STRATEGY_SPECS: Final[dict[str, StrategySpec]] = {
     ),
     "huggingface_trending": StrategySpec(
         discovery=lambda dependencies: HuggingFaceTrendingStrategy(
+            dependencies.is_shutdown_requested,
+        ),
+    ),
+    "statuspage": StrategySpec(
+        discovery=lambda dependencies: StatuspageStrategy(
             dependencies.is_shutdown_requested,
         ),
     ),
