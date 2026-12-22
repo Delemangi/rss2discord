@@ -15,8 +15,9 @@ from rss2discord.transports.base import ScraperStrategy
 class LogingStrategy(ScraperStrategy):
     """Discover the newest products of one Loging category."""
 
+    # A category's newest page can hold only products without a price. That is a
+    # complete first scan too, so the first product for sale is announced.
     seed_existing_on_first_fetch = True
-    require_entries_for_initialization = True
 
     def __init__(
         self,
