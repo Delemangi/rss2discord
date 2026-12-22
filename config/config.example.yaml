@@ -104,7 +104,7 @@ feeds:
     name: "Example Tech Blog"
     url: "https://example.com/feed.xml"
     webhook: "https://discord.com/api/webhooks/YOUR_WEBHOOK_ID/YOUR_WEBHOOK_TOKEN"
-    strategy: "rss" # Optional: 'rss' (default), 'xenforo', 'itmk_oglasnik', 'pazar3', 'proxnet', 'reklama5', 'reddit', 'arctic_shift', 'arctic_shift_nsfw', 'air_quality', 'ananas', 'anhoch', 'cccenter', 'ddstore', 'ekupi', 'fakulteti_mk', 'gjirafa50', 'hetzner_auction', 'hetzner_cloud', 'hivetec', 'neksio', 'neptun', 'openrouter_models', 'openrouter_prices', 'laptop_mk', 'loging', 'phones_mk', 'riversoft', 'setec', 'shopify', 'technomarket', 'time_mk', 'tweets', 'tweets_retweets', 'tweets_all', 'cisa_kev', 'kariera_mk', 'vrabotuvanje', 'github_trending', 'awesome_selfhosted', 'huggingface_trending', 'emsc', 'meteoalarm', 'wolfinet', or 'woocommerce'
+    strategy: "rss" # Optional: 'rss' (default), 'xenforo', 'itmk_oglasnik', 'pazar3', 'proxnet', 'reklama5', 'reddit', 'arctic_shift', 'arctic_shift_nsfw', 'air_quality', 'ananas', 'anhoch', 'cccenter', 'ddstore', 'ekupi', 'fakulteti_mk', 'gjirafa50', 'hetzner_auction', 'hetzner_cloud', 'hivetec', 'neksio', 'neptun', 'openrouter_models', 'openrouter_prices', 'laptop_mk', 'loging', 'phones_mk', 'riversoft', 'setec', 'shopify', 'technomarket', 'time_mk', 'tweets', 'tweets_retweets', 'tweets_all', 'cisa_kev', 'kariera_mk', 'vrabotuvanje', 'github_trending', 'awesome_selfhosted', 'huggingface_trending', 'statuspage', 'emsc', 'meteoalarm', 'wolfinet', or 'woocommerce'
     # ordinary_check_interval: 3600 # Optional seconds between discovery checks; omit/null inherits refresh_interval
     webhook_name: "RSS Bot" # Optional: Custom name for the webhook
     webhook_avatar: "https://example.com/avatar.png" # Optional: Custom avatar URL
@@ -511,6 +511,19 @@ feeds:
     webhook_name: "Hugging Face"
     digest_threshold: null
 
+  # Outages from a status page hosted by Statuspage. Use the page's home URL;
+  # ?impact= sets the lowest severity to post: none, minor, major (default) or
+  # critical. Leave seed_existing_on_first_fetch off: with it, a feed that starts
+  # with no matching incidents would skip its first outage.
+  - id: "github-status"
+    name: "GitHub Status"
+    url: "https://www.githubstatus.com/?impact=critical"
+    webhook: "https://discord.com/api/webhooks/YOUR_WEBHOOK_ID/YOUR_WEBHOOK_TOKEN"
+    strategy: "statuspage"
+    ordinary_check_interval: 300
+    webhook_name: "GitHub Status"
+    digest_threshold: null
+
   # Kariera.mk jobs through its public API. Use /api/v1/jobs (filters such as
   # occupationId=4 for programmers, cityId, keyword) or /api/v1/state-jobs for
   # public-sector jobs. Only active jobs are fetched unless status is given.
@@ -718,6 +731,7 @@ feeds:
 #   - 'github_trending': For repositories newly listed on a GitHub Trending page
 #   - 'awesome_selfhosted': For apps added to the Awesome-Selfhosted list
 #   - 'huggingface_trending': For models newly trending on Hugging Face
+#   - 'statuspage': For outages and recoveries from a Statuspage-hosted status page
 #   - 'laptop_mk': For new products and price and restock monitoring from one
 #     Laptop.mk category URL such as https://laptop.mk/laptops
 #   - 'loging': For new products and price monitoring from one Loging

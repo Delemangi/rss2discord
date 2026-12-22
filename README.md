@@ -17,6 +17,7 @@ Monitor feeds, forums, marketplaces, and product catalogs; send new-item and opt
 - GitHub Trending repositories, for all languages or one, by day, week, or month
 - Apps added to the Awesome-Selfhosted list
 - Hugging Face trending models
+- Outages and recoveries from Statuspage-hosted status pages such as GitHub's, filtered by severity
 - Kariera.mk and Vrabotuvanje.com.mk job listings, including public-sector jobs and filtered searches such as IT roles
 - EMSC earthquakes, MeteoAlarm weather warnings, Open-Meteo air quality, and tweets through a Nitter RSS profile
 
