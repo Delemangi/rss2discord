@@ -8,7 +8,8 @@ from pathlib import Path
 import pytest
 from bs4 import BeautifulSoup
 
-from rss2discord.configuration import FeedConfig
+from rss2discord.app import RSSToDiscord
+from rss2discord.configuration import AppConfig, FeedConfig
 from rss2discord.delivery_store import DeliveryStore
 from rss2discord.discord.client import DiscordDeliveryResult
 from rss2discord.fetch_errors import FeedFetchError
@@ -28,6 +29,7 @@ from rss2discord.transports.price_monitor import (
     PriceAlertDelivery,
     PriceMonitorDependencies,
 )
+from tests.app_helpers import FakeSender
 from tests.setec_price_monitor_helpers import RecordingSender
 
 ROOT = "https://www.loging.mk/2149/BrowseProducts"
@@ -254,6 +256,35 @@ def test_loging_discovery_reads_the_newest_page_oldest_first(
     assert label == "Loging"
     assert entries[0].product_id == "12"
     assert entries[-1].product_id == "1"
+
+
+def test_loging_posts_the_first_product_for_sale_in_a_category_without_prices(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    unpriced = product(1, price=None, isForSale=False)
+    newest = {"?sort=date&dir=desc": page([unpriced], total=1)}
+    serve(monkeypatch, newest)
+    feed = FeedConfig(
+        id="loging-robots",
+        strategy="loging",
+        url=ROOT,
+        webhook="https://discord.example.test/hook",
+    )
+    sender = FakeSender([True])
+
+    with DeliveryStore(tmp_path / "state.db") as store:
+        app = RSSToDiscord(
+            AppConfig(feeds=(feed,), delay_between_posts=0),
+            store,
+            sender,
+        )
+        app.process_feed(feed)
+        newest["?sort=date&dir=desc"] = page([product(2), unpriced], total=2)
+        app.process_feed(feed)
+        app.process_feed(feed)
+
+    assert [message.entry.title for message in sender.messages] == ["Полнач 2"]
 
 
 @pytest.mark.parametrize(
