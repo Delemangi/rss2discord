@@ -91,7 +91,8 @@ class FetchRetryPolicy:
             try:
                 return operation()
             except FeedFetchError as error:
-                if not error.retryable or attempt == FETCH_MAX_ATTEMPTS:
+                exhausted = error.retries_exhausted or attempt == FETCH_MAX_ATTEMPTS
+                if exhausted or not error.retryable:
                     raise
                 delay = _fetch_retry_delay(error, attempt - 1)
                 if retry_guard is not None:

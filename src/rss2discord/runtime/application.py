@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 from rss2discord.configuration import AppConfig, FeedConfig
 from rss2discord.delivery_store import DeliveryStore
 from rss2discord.discord.client import DiscordSender
+from rss2discord.fetch_errors import FeedFetchError
 from rss2discord.providers.pazar3.pacing import Pazar3RequestPacer
 from rss2discord.providers.registry import has_discovery_strategy
 from rss2discord.retries import FeedFetchInterruptedError, SQLiteRetryInterruptedError
@@ -183,6 +184,8 @@ def _process_feed_safely(
             attempted_at,
             duration_ms=max(0, int((time.monotonic() - started_at) * 1000)),
         )
+        if isinstance(error, FeedFetchError) and error.retryable:
+            return JobOutcome.UNAVAILABLE
         return JobOutcome.ATTEMPTED
 
 

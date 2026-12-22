@@ -15,7 +15,7 @@ from rss2discord.models import HealthUpdate
 from rss2discord.providers.anhoch.prices import AnhochCatalog
 from rss2discord.runtime.application import _process_feed_safely, _record_job_timing
 from rss2discord.runtime.prices import PriceJobDependencies, build_price_jobs
-from rss2discord.runtime.scheduler import JobTiming
+from rss2discord.runtime.scheduler import JobOutcome, JobTiming
 from rss2discord.transports.price_monitor import PriceMonitorDependencies
 from tests.app_helpers import (
     FakeEntry,
@@ -260,6 +260,35 @@ def test_blocked_origin_skips_peer_ordinary_and_price_jobs_across_restart(
         assert store.list_health(blocked.id)[0].total_attempts == 1
         app.process_feed(unrelated)
         assert strategy.calls == 1
+
+
+@pytest.mark.parametrize(
+    ("error", "outcome"),
+    [
+        (
+            FeedFetchError("RSS", "HTTPError", status_code=503, retryable=True),
+            JobOutcome.UNAVAILABLE,
+        ),
+        (
+            FeedFetchError("RSS", "HTTPError", status_code=404),
+            JobOutcome.ATTEMPTED,
+        ),
+        (ValueError("bug"), JobOutcome.ATTEMPTED),
+    ],
+)
+def test_only_a_temporary_fetch_failure_counts_as_an_unavailable_source(
+    tmp_path: Path,
+    error: Exception,
+    outcome: JobOutcome,
+) -> None:
+    feed = make_feed("feed")
+
+    def fail(_feed: FeedConfig) -> JobOutcome:
+        raise error
+
+    with DeliveryStore(tmp_path / "state.db") as store:
+        assert _process_feed_safely(feed, fail, store) is outcome
+        assert store.list_health(feed.id)[0].state == "failed"
 
 
 def test_expired_block_allows_real_probe_and_healthy_recovery(
