@@ -28,6 +28,7 @@ STRATEGY_METADATA: Final[Mapping[str, StrategyMetadata]] = MappingProxyType(
         "kariera_mk": StrategyMetadata("Kariera.mk"),
         "vrabotuvanje": StrategyMetadata("Vrabotuvanje.com.mk"),
         "github_trending": StrategyMetadata("GitHub Trending"),
+        "awesome_selfhosted": StrategyMetadata("Awesome-Selfhosted"),
         "emsc": StrategyMetadata("EMSC"),
         "fakulteti_mk": StrategyMetadata("Fakulteti.mk"),
         "gjirafa50": StrategyMetadata("Gjirafa50", price=True),
