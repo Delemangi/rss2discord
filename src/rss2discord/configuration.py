@@ -114,6 +114,8 @@ class FeedConfig(BaseModel):
     restock_alerts: bool = False
     digest_threshold: Annotated[int, Field(ge=1)] | None = 100
     stale_after_days: Annotated[int, Field(ge=1)] | None = None
+    # Overrides the global limit for a source that lists entries days late.
+    max_post_age_days: Annotated[int, Field(ge=1)] | None = None
 
     @field_validator("webhook_avatar")
     @classmethod
@@ -425,6 +427,13 @@ class AppConfig(BaseModel):
                 "and otherwise at least max_post_age_days"
             )
             raise ValueError(msg)
+        for feed in self.feeds:
+            if (feed.max_post_age_days or 0) > self.state_retention_days:
+                msg = (
+                    f"feed {feed.id} max_post_age_days must not exceed "
+                    "state_retention_days"
+                )
+                raise ValueError(msg)
         return self
 
 

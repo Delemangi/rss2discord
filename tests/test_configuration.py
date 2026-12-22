@@ -630,6 +630,19 @@ def test_retention_must_cover_max_post_age() -> None:
         AppConfig(max_post_age_days=7, state_retention_days=6)
 
 
+def test_retention_must_cover_a_feeds_own_max_post_age() -> None:
+    feed = FeedConfig(
+        id="late",
+        url="https://example.test/feed.xml",
+        webhook="https://discord.test/webhook",
+        max_post_age_days=30,
+    )
+    AppConfig(feeds=(feed,), max_post_age_days=1, state_retention_days=30)
+    AppConfig(feeds=(feed,), max_post_age_days=1, state_retention_days=0)
+    with pytest.raises(ValidationError, match="feed late max_post_age_days"):
+        AppConfig(feeds=(feed,), max_post_age_days=1, state_retention_days=29)
+
+
 def test_health_summary_config_defaults_and_validation() -> None:
     config = AppConfig()
     assert config.health_webhook is None

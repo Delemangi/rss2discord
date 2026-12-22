@@ -793,18 +793,19 @@ def test_restarted_jobs_continue_from_their_last_run() -> None:
     # When
     scheduler.run()
 
-    # Then - overdue jobs run at once, oldest first, and keep their own phase
+    # Then - overdue jobs run at once, oldest first, and keep their own phase;
+    # a new job follows them without waiting
     assert events == [
         ("very-overdue", 0),
         ("overdue", 0),
+        ("new", 0),
         ("very-overdue", 50),
         ("recent", 60),
         ("overdue", 70),
-        ("new", 75),
+        ("new", 100),
         ("very-overdue", 150),
         ("recent", 160),
         ("overdue", 170),
-        ("new", 175),
     ]
 
 
