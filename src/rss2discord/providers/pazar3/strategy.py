@@ -94,7 +94,10 @@ class Pazar3Strategy(ScraperStrategy):
                     self._is_shutdown_requested,
                 )
             except FeedFetchError as error:
-                if not error.retryable or attempt >= PAZAR3_PAGE_ATTEMPTS:
+                if not error.retryable:
+                    raise
+                if attempt >= PAZAR3_PAGE_ATTEMPTS:
+                    error.retries_exhausted = True
                     raise
                 if error.retry_after is not None:
                     self._pacer.defer(error.retry_after)

@@ -10,6 +10,7 @@ from rss2discord.providers.pazar3.http import Pazar3ScanBudget
 from rss2discord.providers.pazar3.models import Pazar3Listing, Pazar3Page
 from rss2discord.providers.pazar3.pacing import Pazar3RequestPacer
 from rss2discord.providers.pazar3.scope import Pazar3PageRequest
+from rss2discord.retries import FetchRetryPolicy
 from rss2discord.transports import FeedFetchError
 from tests.pazar3_helpers import FIXED_NOW, SEARCH_URL
 
@@ -210,6 +211,33 @@ def test_pazar3_strategy_retries_a_transient_page_failure(
 
     assert requested == [1, 2, 3, 3]
     assert [entry.entry_id for entry in entries] == ["3", "2", "1"]
+
+
+def test_pazar3_outage_is_not_retried_again_by_the_shared_policy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    requested: list[int] = []
+
+    def fetch_page(request: Pazar3PageRequest, *_args: object) -> bytes:
+        requested.append(request.page)
+        raise FeedFetchError("Pazar3", "HTTPError", status_code=503, retryable=True)
+
+    monkeypatch.setattr(pazar3, "fetch_pazar3_page", fetch_page)
+    strategy = pazar3.Pazar3Strategy(
+        clock=lambda: FIXED_NOW,
+        pacer=Pazar3RequestPacer(lambda: 0.0),
+        sleep=lambda _seconds: True,
+    )
+    policy = FetchRetryPolicy(
+        sleep=lambda _seconds: True,
+        on_retry=lambda _error, _delay: None,
+    )
+
+    with pytest.raises(FeedFetchError, match="HTTP 503") as raised:
+        policy.execute(lambda: strategy.fetch_entries(SEARCH_URL))
+
+    assert raised.value.retryable
+    assert requested == [1] * pazar3.PAZAR3_PAGE_ATTEMPTS
 
 
 def test_pazar3_strategy_honors_retry_after_before_retrying_page(

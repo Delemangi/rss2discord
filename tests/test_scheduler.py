@@ -901,3 +901,98 @@ def test_default_host_gap_applies_to_every_host() -> None:
 
     # Then
     assert events[:2] == [("first", 0), ("second", 10)]
+
+
+def _run_jobs_on_a_host(
+    outcomes: dict[str, list[JobOutcome]],
+    *,
+    until: float,
+) -> list[tuple[str, float]]:
+    """Run jobs named "<host>-<letter>", each check taking one second."""
+    clock = FakeSchedulerClock()
+    events: list[tuple[str, float]] = []
+
+    def check(name: str) -> JobOutcome:
+        events.append((name, clock.now))
+        clock.now += 1
+        remaining = outcomes[name]
+        return remaining.pop(0) if remaining else JobOutcome.ATTEMPTED
+
+    def sleep(seconds: float) -> bool:
+        clock.now += seconds
+        return clock.now < until
+
+    RuntimeScheduler(
+        SchedulerJobs(
+            tuple(
+                ScheduledJob(
+                    name,
+                    "ordinary",
+                    10_000,
+                    partial(check, name),
+                    host=name.partition("-")[0],
+                )
+                for name in outcomes
+            ),
+            (),
+        ),
+        SchedulerControl(clock.monotonic, sleep, lambda: False),
+    ).run()
+    return events
+
+
+def test_an_unavailable_host_is_probed_until_it_answers() -> None:
+    down = JobOutcome.UNAVAILABLE
+
+    events = _run_jobs_on_a_host(
+        {
+            "down-a": [down],
+            "down-b": [down],
+            "down-c": [down],
+            "down-d": [],
+            "down-e": [],
+            "up-a": [],
+        },
+        until=5_000,
+    )
+
+    assert events == [
+        ("down-a", 0),
+        ("down-b", 1),
+        ("up-a", 2),
+        # One job tries the host after each pause; an answer releases the rest.
+        ("down-c", 302),
+        ("down-d", 603),
+        ("down-e", 604),
+    ]
+
+
+def test_an_answer_between_failures_does_not_pause_the_host() -> None:
+    down = JobOutcome.UNAVAILABLE
+
+    events = _run_jobs_on_a_host(
+        {"site-a": [down], "site-b": [], "site-c": [down], "site-d": []},
+        until=5_000,
+    )
+
+    assert events == [("site-a", 0), ("site-b", 1), ("site-c", 2), ("site-d", 3)]
+
+
+def test_one_failing_job_never_pauses_its_host() -> None:
+    clock = FakeSchedulerClock()
+    events: list[float] = []
+
+    def check() -> JobOutcome:
+        events.append(clock.now)
+        return JobOutcome.UNAVAILABLE
+
+    def sleep(seconds: float) -> bool:
+        clock.now += seconds
+        return clock.now < 250
+
+    RuntimeScheduler(
+        SchedulerJobs((ScheduledJob("only", "ordinary", 60, check, host="a"),), ()),
+        SchedulerControl(clock.monotonic, sleep, lambda: False),
+    ).run()
+
+    assert events == [0, 60, 120, 180, 240]

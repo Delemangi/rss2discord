@@ -16,6 +16,9 @@ class FeedFetchError(Exception):
         self.status_code = status_code
         self.retryable = retryable
         self.retry_after = retry_after
+        # Set by a provider that already retried in place, so that the shared
+        # policy does not repeat all of those attempts.
+        self.retries_exhausted = False
         detail = f"HTTP {status_code}" if status_code is not None else cause_type
         super().__init__(f"{strategy} fetch failed ({detail})")
 

@@ -1,9 +1,17 @@
+import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from math import floor, fmod, inf, isfinite, nextafter
 from types import MappingProxyType
-from typing import Literal
+from typing import Final, Literal
+
+logger = logging.getLogger(__name__)
+
+# One failing feed can be its own problem; a second one without a success in
+# between means that the site is down.
+HOST_OUTAGE_JOBS: Final = 2
+HOST_OUTAGE_PAUSE_SECONDS: Final = 300.0
 
 
 class JobOutcome(StrEnum):
@@ -11,6 +19,8 @@ class JobOutcome(StrEnum):
 
     ATTEMPTED = "attempted"
     SKIPPED = "skipped"
+    # The source did not answer, timed out, or reported a temporary failure.
+    UNAVAILABLE = "unavailable"
 
 
 type JobAction = Callable[[], JobOutcome | None]
@@ -91,6 +101,46 @@ class SchedulerControl:
     is_shutdown_requested: ShutdownRequested
 
 
+class HostOutages:
+    """Hold back a host's jobs while several of them find it unavailable.
+
+    Paused jobs keep their deadlines. After each pause the oldest one tries the
+    host again; a failure renews the pause and any answer ends the outage.
+    """
+
+    def __init__(self) -> None:
+        self._failed_jobs: dict[str, set[str]] = {}
+        self._paused_until: dict[str, float] = {}
+
+    def paused_until(self, host: str) -> float:
+        return self._paused_until.get(host, -inf)
+
+    def record(
+        self,
+        job: ScheduledJob,
+        outcome: JobOutcome | None,
+        finished_at: float,
+    ) -> None:
+        if not job.host or outcome == JobOutcome.SKIPPED:
+            return
+        if outcome != JobOutcome.UNAVAILABLE:
+            self._failed_jobs.pop(job.host, None)
+            if self._paused_until.pop(job.host, None) is not None:
+                logger.info("Host %s is available again", job.host)
+            return
+        failed = self._failed_jobs.setdefault(job.host, set())
+        failed.add(job.name)
+        if len(failed) < HOST_OUTAGE_JOBS:
+            return
+        if job.host not in self._paused_until:
+            logger.warning(
+                "Host %s is unavailable; checking it every %.0f seconds",
+                job.host,
+                HOST_OUTAGE_PAUSE_SECONDS,
+            )
+        self._paused_until[job.host] = finished_at + HOST_OUTAGE_PAUSE_SECONDS
+
+
 class RuntimeScheduler:
     """Runs ordinary and price jobs sequentially at monotonic deadlines."""
 
@@ -111,6 +161,7 @@ class RuntimeScheduler:
         deadlines = self._initial_deadlines(jobs, started_at)
         ordinary_ready = started_at
         host_ready: dict[str, float] = {}
+        outages = HostOutages()
         cursor = 0
         last_kind: Literal["ordinary", "price"] = "price"
 
@@ -119,12 +170,15 @@ class RuntimeScheduler:
             while jobs and not self._control.is_shutdown_requested():
                 now = self._control.monotonic()
                 eligible = [
-                    self._eligible_time(
-                        job,
-                        deadline,
-                        started_at=started_at,
-                        ordinary_ready=ordinary_ready,
-                        host_ready=host_ready,
+                    max(
+                        self._eligible_time(
+                            job,
+                            deadline,
+                            started_at=started_at,
+                            ordinary_ready=ordinary_ready,
+                            host_ready=host_ready,
+                        ),
+                        outages.paused_until(job.host),
                     )
                     for job, deadline in zip(jobs, deadlines, strict=True)
                 ]
@@ -142,6 +196,7 @@ class RuntimeScheduler:
                     continue
                 job = jobs[index]
                 finished_at, outcome = self._execute(job, deadlines[index], now)
+                outages.record(job, outcome, finished_at)
                 # Fixed phase; skip missed slots arithmetically, without a
                 # catch-up loop or completion-relative drift after long scans.
                 deadlines[index] = _next_deadline(
