@@ -169,6 +169,9 @@ class RuntimeScheduler:
     ) -> list[float]:
         if not self._jobs.stagger_initial:
             return [started_at for _ in jobs]
+        # A new job in an existing schedule runs right away; only a first start,
+        # when every job is new, spreads them out.
+        has_history = any(job.last_run_age is not None for job in jobs)
         deadlines = [started_at for _ in jobs]
         for kind in ("ordinary", "price"):
             indices = [index for index, job in enumerate(jobs) if job.kind == kind]
@@ -180,12 +183,10 @@ class RuntimeScheduler:
                 # A job that ran before keeps its own cadence, so restarts never
                 # postpone it. An overdue deadline stays in the past: the oldest
                 # job goes first, and each keeps its phase after catching up.
-                offset = (
-                    (position / count) * job.interval
-                    if job.last_run_age is None
-                    else job.interval - job.last_run_age
-                )
-                deadlines[index] = started_at + offset
+                if job.last_run_age is not None:
+                    deadlines[index] += job.interval - job.last_run_age
+                elif not has_history:
+                    deadlines[index] += (position / count) * job.interval
         return deadlines
 
     def _uses_host_pacing(self, job: ScheduledJob) -> bool:

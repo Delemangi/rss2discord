@@ -1,6 +1,7 @@
 import logging
 import time
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -144,6 +145,30 @@ def test_baseline_does_not_disable_age_filter_for_dated_catalog_entries(
         )
         app.process_feed(feed)
         assert sender.messages == []
+
+
+@pytest.mark.parametrize(("feed_limit", "posts"), [(None, 0), (14, 1), (3, 0)])
+def test_feed_max_post_age_overrides_the_global_limit(
+    tmp_path: Path,
+    feed_limit: int | None,
+    posts: int,
+) -> None:
+    feed = make_feed("rss").model_copy(update={"max_post_age_days": feed_limit})
+    entry = make_entry("late")
+    published = (datetime.now(UTC) - timedelta(days=5)).isoformat()
+    sender = FakeSender([True])
+    with DeliveryStore(tmp_path / "state.db") as store:
+        store.seed_feed(feed.id, ["old"])
+        app = RSSToDiscord(
+            AppConfig(feeds=(feed,), max_post_age_days=1, delay_between_posts=0),
+            store,
+            sender,
+        )
+        app._strategies["rss"] = FakeStrategy(
+            [replace(entry, data=replace(entry.data, timestamp=published))],
+        )
+        app.process_feed(feed)
+        assert len(sender.messages) == posts
 
 
 def test_rss_missing_timestamp_remains_rejected_even_with_explicit_baseline(

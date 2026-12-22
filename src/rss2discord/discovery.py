@@ -491,7 +491,7 @@ class DiscoveryProcessor:
     ) -> bool:
         return self._is_too_old(
             entry_data,
-            feed.id,
+            feed,
             allow_missing_timestamp=strategy.allow_missing_timestamp_after_complete_baseline
             and self._store.is_feed_initialized(feed.id),
         )
@@ -718,11 +718,11 @@ class DiscoveryProcessor:
     def _is_too_old(
         self,
         entry: EntryData,
-        feed_id: str,
+        feed: FeedConfig,
         *,
         allow_missing_timestamp: bool = False,
     ) -> bool:
-        max_age_days = self._config.max_post_age_days
+        max_age_days = feed.max_post_age_days or self._config.max_post_age_days
         if max_age_days <= 0:
             return False
         if entry.timestamp is None:
@@ -730,7 +730,7 @@ class DiscoveryProcessor:
                 return False
             logger.warning(
                 "Skipping entry without a timestamp in feed %s: %s",
-                feed_id,
+                feed.id,
                 entry.title,
             )
             return True
@@ -740,14 +740,14 @@ class DiscoveryProcessor:
         except ValueError:
             logger.warning(
                 "Skipping entry with an invalid timestamp in feed %s: %s",
-                feed_id,
+                feed.id,
                 entry.title,
             )
             return True
         if published_at.tzinfo is None:
             logger.warning(
                 "Skipping entry with a timezone-free timestamp in feed %s: %s",
-                feed_id,
+                feed.id,
                 entry.title,
             )
             return True

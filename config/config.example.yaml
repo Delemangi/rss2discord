@@ -111,6 +111,7 @@ feeds:
     embed_color: 5814783 # Optional: Components v2 accent color (default: 5814783 = blue)
     digest_threshold: 100 # Optional: max new entries posted individually; above this, one digest. null disables the digest.
     # stale_after_days: 7 # Optional: mark the feed stale when its newest entry is older than this
+    # max_post_age_days: 14 # Optional: overrides the global limit for a source that lists entries days late
 
   # Hacker News RSS with official API enrichment: points, comments, domain,
   # front-page rank, the top comment for link posts, and Ask HN text.
@@ -521,6 +522,8 @@ feeds:
     ordinary_check_interval: 3600
     webhook_name: "Kariera.mk"
     digest_threshold: 10
+    # Jobs can appear on the site days after their posting date.
+    max_post_age_days: 90
 
   # Vrabotuvanje.com.mk jobs from a /rabotni-mesta URL; its query (such as
   # positions=5027 for IT and telecom) filters the site's search.
