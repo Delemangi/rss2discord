@@ -57,6 +57,7 @@ FeedStrategyName = Literal[
     "vrabotuvanje",
     "github_trending",
     "awesome_selfhosted",
+    "huggingface_trending",
     "emsc",
     "meteoalarm",
     "hetzner_auction",

@@ -38,6 +38,9 @@ from rss2discord.providers.gjirafa50.strategy import Gjirafa50Strategy
 from rss2discord.providers.hetzner_auction.strategy import HetznerAuctionStrategy
 from rss2discord.providers.hetzner_cloud.prices import HetznerCloudPriceMonitor
 from rss2discord.providers.hivetec.strategy import HivetecStrategy
+from rss2discord.providers.huggingface_trending.strategy import (
+    HuggingFaceTrendingStrategy,
+)
 from rss2discord.providers.itmk_oglasnik.strategy import ITMkOglasnikStrategy
 from rss2discord.providers.kariera_mk.strategy import KarieraMkStrategy
 from rss2discord.providers.laptop_mk.prices import LaptopMkPriceMonitor
@@ -105,6 +108,7 @@ EXPECTED_DISCOVERY_TYPES: dict[str, type[object]] = {
     "vrabotuvanje": VrabotuvanjeStrategy,
     "github_trending": GitHubTrendingStrategy,
     "awesome_selfhosted": AwesomeSelfhostedStrategy,
+    "huggingface_trending": HuggingFaceTrendingStrategy,
     "emsc": EmscStrategy,
     "fakulteti_mk": FakultetiMkStrategy,
     "gjirafa50": Gjirafa50Strategy,

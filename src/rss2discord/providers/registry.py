@@ -51,6 +51,9 @@ from rss2discord.providers.hetzner_cloud.prices import HetznerCloudPriceMonitor
 from rss2discord.providers.hivetec.catalog import HivetecCatalogClient
 from rss2discord.providers.hivetec.prices import HivetecPriceMonitor
 from rss2discord.providers.hivetec.strategy import HivetecStrategy
+from rss2discord.providers.huggingface_trending.strategy import (
+    HuggingFaceTrendingStrategy,
+)
 from rss2discord.providers.itmk_oglasnik.strategy import ITMkOglasnikStrategy
 from rss2discord.providers.kariera_mk.strategy import KarieraMkStrategy
 from rss2discord.providers.laptop_mk.catalog import LaptopMkCatalogClient
@@ -210,6 +213,11 @@ _STRATEGY_SPECS: Final[dict[str, StrategySpec]] = {
     ),
     "awesome_selfhosted": StrategySpec(
         discovery=lambda dependencies: AwesomeSelfhostedStrategy(
+            dependencies.is_shutdown_requested,
+        ),
+    ),
+    "huggingface_trending": StrategySpec(
+        discovery=lambda dependencies: HuggingFaceTrendingStrategy(
             dependencies.is_shutdown_requested,
         ),
     ),
