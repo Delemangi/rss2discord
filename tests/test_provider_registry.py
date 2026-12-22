@@ -20,6 +20,7 @@ from rss2discord.providers.ananas.prices import AnanasPriceMonitor
 from rss2discord.providers.ananas.strategy import AnanasStrategy
 from rss2discord.providers.anhoch.prices import AnhochPriceMonitor
 from rss2discord.providers.anhoch.strategy import AnhochStrategy
+from rss2discord.providers.awesome_selfhosted.strategy import AwesomeSelfhostedStrategy
 from rss2discord.providers.cccenter.prices import CCCenterPriceMonitor
 from rss2discord.providers.cccenter.strategy import CCCenterStrategy
 from rss2discord.providers.cisa_kev.strategy import CisaKevStrategy
@@ -103,6 +104,7 @@ EXPECTED_DISCOVERY_TYPES: dict[str, type[object]] = {
     "kariera_mk": KarieraMkStrategy,
     "vrabotuvanje": VrabotuvanjeStrategy,
     "github_trending": GitHubTrendingStrategy,
+    "awesome_selfhosted": AwesomeSelfhostedStrategy,
     "emsc": EmscStrategy,
     "fakulteti_mk": FakultetiMkStrategy,
     "gjirafa50": Gjirafa50Strategy,

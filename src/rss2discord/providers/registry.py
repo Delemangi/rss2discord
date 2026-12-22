@@ -17,6 +17,7 @@ from rss2discord.providers.anhoch.prices import AnhochPriceMonitor
 from rss2discord.providers.anhoch.strategy import AnhochStrategy
 from rss2discord.providers.arctic_shift.bounds import ARCTIC_SHIFT_MAX_PAGES
 from rss2discord.providers.arctic_shift.client import ArcticShiftClient
+from rss2discord.providers.awesome_selfhosted.strategy import AwesomeSelfhostedStrategy
 from rss2discord.providers.background import (
     BackgroundPriceMonitor,
     PriceMonitor,
@@ -204,6 +205,11 @@ _STRATEGY_SPECS: Final[dict[str, StrategySpec]] = {
     ),
     "github_trending": StrategySpec(
         discovery=lambda dependencies: GitHubTrendingStrategy(
+            dependencies.is_shutdown_requested,
+        ),
+    ),
+    "awesome_selfhosted": StrategySpec(
+        discovery=lambda dependencies: AwesomeSelfhostedStrategy(
             dependencies.is_shutdown_requested,
         ),
     ),
