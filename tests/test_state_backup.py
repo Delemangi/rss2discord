@@ -67,7 +67,7 @@ def test_backup_copies_the_live_database_while_the_writer_is_open(
     assert _delivered_rows(target) == [("feed", "entry")]
 
 
-def test_backup_keeps_only_the_newest_backups_and_ignores_other_files(
+def test_backup_keeps_the_newest_copy_of_each_day_and_ignores_other_files(
     tmp_path: Path,
 ) -> None:
     # Given
@@ -80,6 +80,8 @@ def test_backup_keeps_only_the_newest_backups_and_ignores_other_files(
     stale_sidecar = directory / "state-20261213T000000Z.db-wal"
     (directory / "state-20261213T000000Z.db").write_bytes(b"")
     stale_sidecar.write_bytes(b"")
+    for name in ("20261210T090000Z", "20261211T080000Z", "20261211T090000Z"):
+        (directory / f"state-{name}.db").write_bytes(b"")
     clock = StepClock()
 
     # When
@@ -89,7 +91,7 @@ def test_backup_keeps_only_the_newest_backups_and_ignores_other_files(
     # Then
     assert sorted(path.name for path in directory.iterdir()) == [
         "manual-copy.db",
-        "state-20261213T030203Z.db",
+        "state-20261211T090000Z.db",
         "state-20261213T040203Z.db",
     ]
 

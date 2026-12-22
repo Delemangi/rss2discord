@@ -141,7 +141,22 @@ def test_application_builds_host_paced_staggered_jobs(
         "rss2discord.runtime.application.RuntimeScheduler",
         CaptureScheduler,
     )
+    monkeypatch.setattr("rss2discord.runtime.application.time.time", lambda: 1_000)
     with DeliveryStore(tmp_path / "state.db") as store:
+        for feed_id, attempted_at in (("feed-0", 700), ("feed-1", 1_500)):
+            store.record_health(
+                HealthUpdate(
+                    feed_id=feed_id,
+                    job_kind="ordinary",
+                    state="healthy",
+                    cause=None,
+                    attempted_at=attempted_at,
+                    success=True,
+                    nonempty=True,
+                    item_count=1,
+                    duration_ms=1,
+                ),
+            )
         app = RSSToDiscord(
             AppConfig(
                 feeds=feeds,
@@ -158,6 +173,8 @@ def test_application_builds_host_paced_staggered_jobs(
     assert jobs.default_host_gap == 1
     assert dict(jobs.host_gaps) == {"reklama5.com": 5, "www.pazar3.mk": 0}
     assert jobs.stagger_initial is True
+    # A clock set back since the last run counts as having just run.
+    assert [job.last_run_age for job in jobs.ordinary[:3]] == [300, 0, None]
     assert jobs.ordinary[0].host == "reklama5.com"
     assert jobs.ordinary[4].host == "www.pazar3.mk"
 

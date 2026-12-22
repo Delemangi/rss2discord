@@ -6,6 +6,7 @@ import logging
 import sqlite3
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from functools import partial
 from typing import Final
 from urllib.parse import urlsplit
@@ -106,23 +107,24 @@ class ApplicationRuntime:
                 pazar3_pacer=self.pazar3_pacer,
             ),
         )
+        ordinary_jobs = tuple(
+            ScheduledJob(
+                feed.id,
+                "ordinary",
+                interval,
+                partial(_process_feed_safely, feed, process_feed, store),
+                host=host,
+            )
+            for feed, interval, host in zip(
+                discovery_feeds,
+                ordinary_intervals,
+                ordinary_hosts,
+                strict=True,
+            )
+        )
         jobs = SchedulerJobs(
-            tuple(
-                ScheduledJob(
-                    feed.id,
-                    "ordinary",
-                    interval,
-                    partial(_process_feed_safely, feed, process_feed, store),
-                    host=host,
-                )
-                for feed, interval, host in zip(
-                    discovery_feeds,
-                    ordinary_intervals,
-                    ordinary_hosts,
-                    strict=True,
-                )
-            ),
-            price_jobs,
+            _with_last_run_ages(ordinary_jobs, store),
+            _with_last_run_ages(price_jobs, store),
             ordinary_gap=0,
             host_gaps=config.host_delays,
             default_host_gap=config.delay_between_feeds,
@@ -139,6 +141,22 @@ class ApplicationRuntime:
             observer=partial(_record_job_timing, store),
         ).run()
         logger.info("Shutdown complete")
+
+
+def _with_last_run_ages(
+    jobs: tuple[ScheduledJob, ...],
+    store: DeliveryStore,
+) -> tuple[ScheduledJob, ...]:
+    """Tell each job how long ago an earlier process last attempted it."""
+    now = time.time()
+    ages = {
+        (record.feed_id, record.job_kind): max(0.0, now - record.attempted_at)
+        for record in store.list_health()
+        if record.attempted_at is not None
+    }
+    return tuple(
+        replace(job, last_run_age=ages.get((job.name, job.kind))) for job in jobs
+    )
 
 
 def _feed_host(feed: FeedConfig) -> str:
