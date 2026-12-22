@@ -28,7 +28,10 @@ def backup_state(
     keep: int,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> Path | None:
-    """Copy the live database to a timestamped file and keep the newest ones.
+    """Copy the live database to a timestamped file and prune older copies.
+
+    The newest copy of each of the last ``keep`` days with a backup is kept, so
+    a day with many restarts does not push out the earlier days.
 
     The copy uses SQLite's online backup API, so it is consistent while the
     writer keeps running. Failures are logged and never stop the caller.
@@ -78,8 +81,13 @@ def _prune_backups(directory: Path, stem: str, keep: int) -> int:
     backups = sorted(
         path for path in directory.iterdir() if pattern.fullmatch(path.name)
     )
+    # Names sort by time, so the last copy seen for a day is its newest.
+    newest_by_day = {path.name[: len(stem) + 9]: path for path in backups}
+    kept = set(list(newest_by_day.values())[-keep:])
     removed = 0
-    for path in backups[:-keep]:
+    for path in backups:
+        if path in kept:
+            continue
         try:
             for sidecar in ("-wal", "-shm", "-journal"):
                 path.with_name(f"{path.name}{sidecar}").unlink(missing_ok=True)

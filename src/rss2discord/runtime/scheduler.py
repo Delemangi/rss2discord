@@ -42,10 +42,16 @@ class ScheduledJob:
     run: JobAction
     close: Callable[[], None] | None = None
     host: str = ""
+    # Seconds since the job last ran in an earlier process, when known.
+    last_run_age: float | None = None
 
     def __post_init__(self) -> None:
         if not isfinite(self.interval) or self.interval <= 0:
             raise ValueError("Job interval must be positive and finite")
+        if self.last_run_age is not None and (
+            not isfinite(self.last_run_age) or self.last_run_age < 0
+        ):
+            raise ValueError("Last run age must be nonnegative and finite")
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,9 +176,16 @@ class RuntimeScheduler:
                 continue
             count = len(indices)
             for position, index in enumerate(indices):
-                deadlines[index] = (
-                    started_at + (position / count) * jobs[index].interval
+                job = jobs[index]
+                # A job that ran before keeps its own cadence, so restarts never
+                # postpone it. An overdue deadline stays in the past: the oldest
+                # job goes first, and each keeps its phase after catching up.
+                offset = (
+                    (position / count) * job.interval
+                    if job.last_run_age is None
+                    else job.interval - job.last_run_age
                 )
+                deadlines[index] = started_at + offset
         return deadlines
 
     def _uses_host_pacing(self, job: ScheduledJob) -> bool:

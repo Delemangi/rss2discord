@@ -758,6 +758,62 @@ def test_staggered_initial_deadlines_spread_each_job_class() -> None:
     assert [at for name, at in events if name.startswith("price")][:2] == [0, 60]
 
 
+def test_restarted_jobs_continue_from_their_last_run() -> None:
+    # Given
+    clock = FakeSchedulerClock()
+    events: list[tuple[str, float]] = []
+
+    def job(name: str, interval: float, age: float | None) -> ScheduledJob:
+        return ScheduledJob(
+            name,
+            "ordinary",
+            interval,
+            lambda: events.append((name, clock.now)),
+            last_run_age=age,
+        )
+
+    def sleep(seconds: float) -> bool:
+        clock.now += seconds
+        return clock.now < 200
+
+    scheduler = RuntimeScheduler(
+        SchedulerJobs(
+            (
+                job("recent", 100, 40),
+                job("overdue", 100, 130),
+                job("very-overdue", 100, 350),
+                job("new", 100, None),
+            ),
+            (),
+            stagger_initial=True,
+        ),
+        SchedulerControl(clock.monotonic, sleep, lambda: False),
+    )
+
+    # When
+    scheduler.run()
+
+    # Then - overdue jobs run at once, oldest first, and keep their own phase
+    assert events == [
+        ("very-overdue", 0),
+        ("overdue", 0),
+        ("very-overdue", 50),
+        ("recent", 60),
+        ("overdue", 70),
+        ("new", 75),
+        ("very-overdue", 150),
+        ("recent", 160),
+        ("overdue", 170),
+        ("new", 175),
+    ]
+
+
+@pytest.mark.parametrize("age", [-1, float("nan"), float("inf")])
+def test_last_run_age_must_be_nonnegative_and_finite(age: float) -> None:
+    with pytest.raises(ValueError, match="Last run age"):
+        ScheduledJob("feed", "ordinary", 60, lambda: None, last_run_age=age)
+
+
 def test_host_gap_delays_only_jobs_on_the_same_host() -> None:
     # Given
     clock = FakeSchedulerClock()
