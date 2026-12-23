@@ -7,7 +7,6 @@ import pytest
 from requests.structures import CaseInsensitiveDict
 
 from rss2discord.fetch_errors import FeedFetchError
-from rss2discord.providers.emsc import catalog as emsc_catalog
 from rss2discord.providers.emsc.bounds import MAX_EMSC_RESPONSE_BYTES
 from rss2discord.providers.emsc.catalog import EmscCatalogClient
 from rss2discord.providers.emsc.strategy import (
@@ -15,6 +14,7 @@ from rss2discord.providers.emsc.strategy import (
     _magnitude_color,
     _region_name,
 )
+from rss2discord.transports import paced_scan
 from tests.fakes import StubResponse
 
 EMSC_URL = "https://www.seismicportal.eu/fdsnws/event/1/query?format=json"
@@ -61,17 +61,18 @@ def install(monkeypatch: pytest.MonkeyPatch, response: StubResponse) -> None:
         url: str,
         *,
         headers: Mapping[str, str],
-        timeout: int,
+        timeout: float,
         stream: bool,
+        allow_redirects: bool,
     ) -> StubResponse:
-        del url, headers, timeout, stream
+        del url, headers, timeout, stream, allow_redirects
         return StubResponse(
             response.content,
             response.status_code,
             CaseInsensitiveDict(response.headers),
         )
 
-    monkeypatch.setattr(emsc_catalog.requests, "get", get)
+    monkeypatch.setattr(paced_scan.requests, "get", get)
 
 
 def test_emsc_filters_non_earthquakes_and_orders_oldest_first(

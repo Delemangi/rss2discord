@@ -11,9 +11,9 @@ import pytest
 import requests
 
 from rss2discord.fetch_errors import FeedFetchError
-from rss2discord.providers.meteoalarm import catalog as meteoalarm_catalog
 from rss2discord.providers.meteoalarm.bounds import MAX_METEOALARM_RESPONSE_BYTES
 from rss2discord.providers.meteoalarm.strategy import MeteoAlarmStrategy
+from rss2discord.transports import paced_scan
 from tests.fakes import StubResponse
 
 URL = "https://feeds.meteoalarm.org/api/v1/warnings/feeds-republic-of-north-macedonia"
@@ -35,16 +35,17 @@ def install(
         url: str,
         *,
         headers: Mapping[str, str],
-        timeout: int,
+        timeout: float,
         stream: bool,
+        allow_redirects: bool,
     ) -> StubResponse:
-        del url, timeout, stream
+        del url, timeout, stream, allow_redirects
         seen_headers.append(headers)
         if isinstance(response, Exception):
             raise response
         return response
 
-    monkeypatch.setattr(meteoalarm_catalog.requests, "get", get)
+    monkeypatch.setattr(paced_scan.requests, "get", get)
     return seen_headers
 
 
