@@ -79,6 +79,7 @@ from rss2discord.providers.setec.prices import SetecPriceMonitor
 from rss2discord.providers.setec.strategy import SetecStrategy
 from rss2discord.providers.shopify.prices import ShopifyPriceMonitor
 from rss2discord.providers.shopify.strategy import ShopifyStrategy
+from rss2discord.providers.show_hn.strategy import ShowHnStrategy
 from rss2discord.providers.statuspage.strategy import StatuspageStrategy
 from rss2discord.providers.technomarket.prices import TechnomarketPriceMonitor
 from rss2discord.providers.technomarket.strategy import TechnomarketStrategy
@@ -111,6 +112,7 @@ EXPECTED_DISCOVERY_TYPES: dict[str, type[object]] = {
     "awesome_selfhosted": AwesomeSelfhostedStrategy,
     "huggingface_trending": HuggingFaceTrendingStrategy,
     "statuspage": StatuspageStrategy,
+    "show_hn": ShowHnStrategy,
     "emsc": EmscStrategy,
     "fakulteti_mk": FakultetiMkStrategy,
     "gjirafa50": Gjirafa50Strategy,

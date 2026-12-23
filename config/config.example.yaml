@@ -104,7 +104,7 @@ feeds:
     name: "Example Tech Blog"
     url: "https://example.com/feed.xml"
     webhook: "https://discord.com/api/webhooks/YOUR_WEBHOOK_ID/YOUR_WEBHOOK_TOKEN"
-    strategy: "rss" # Optional: 'rss' (default), 'xenforo', 'itmk_oglasnik', 'pazar3', 'proxnet', 'reklama5', 'reddit', 'arctic_shift', 'arctic_shift_nsfw', 'air_quality', 'ananas', 'anhoch', 'cccenter', 'ddstore', 'ekupi', 'fakulteti_mk', 'gjirafa50', 'hetzner_auction', 'hetzner_cloud', 'hivetec', 'neksio', 'neptun', 'openrouter_models', 'openrouter_prices', 'laptop_mk', 'loging', 'phones_mk', 'riversoft', 'setec', 'shopify', 'technomarket', 'time_mk', 'tweets', 'tweets_retweets', 'tweets_all', 'cisa_kev', 'kariera_mk', 'vrabotuvanje', 'github_trending', 'awesome_selfhosted', 'huggingface_trending', 'statuspage', 'emsc', 'meteoalarm', 'wolfinet', or 'woocommerce'
+    strategy: "rss" # Optional: 'rss' (default), 'xenforo', 'itmk_oglasnik', 'pazar3', 'proxnet', 'reklama5', 'reddit', 'arctic_shift', 'arctic_shift_nsfw', 'air_quality', 'ananas', 'anhoch', 'cccenter', 'ddstore', 'ekupi', 'fakulteti_mk', 'gjirafa50', 'hetzner_auction', 'hetzner_cloud', 'hivetec', 'neksio', 'neptun', 'openrouter_models', 'openrouter_prices', 'laptop_mk', 'loging', 'phones_mk', 'riversoft', 'setec', 'shopify', 'technomarket', 'time_mk', 'tweets', 'tweets_retweets', 'tweets_all', 'cisa_kev', 'kariera_mk', 'vrabotuvanje', 'github_trending', 'awesome_selfhosted', 'huggingface_trending', 'statuspage', 'show_hn', 'emsc', 'meteoalarm', 'wolfinet', or 'woocommerce'
     # ordinary_check_interval: 3600 # Optional seconds between discovery checks; omit/null inherits refresh_interval
     webhook_name: "RSS Bot" # Optional: Custom name for the webhook
     webhook_avatar: "https://example.com/avatar.png" # Optional: Custom avatar URL
@@ -524,6 +524,20 @@ feeds:
     webhook_name: "GitHub Status"
     digest_threshold: null
 
+  # Show HN projects from Hacker News' search API. ?points= sets the minimum
+  # points (default 100). A project can take days to get there, so allow older
+  # posts than the global limit.
+  - id: "show-hn"
+    name: "Show HN"
+    url: "https://news.ycombinator.com/show?points=100"
+    webhook: "https://discord.com/api/webhooks/YOUR_WEBHOOK_ID/YOUR_WEBHOOK_TOKEN"
+    strategy: "show_hn"
+    adapter: "hackernews"
+    ordinary_check_interval: 1800
+    max_post_age_days: 7
+    webhook_name: "Show HN"
+    digest_threshold: null
+
   # Kariera.mk jobs through its public API. Use /api/v1/jobs (filters such as
   # occupationId=4 for programmers, cityId, keyword) or /api/v1/state-jobs for
   # public-sector jobs. Only active jobs are fetched unless status is given.
@@ -732,6 +746,7 @@ feeds:
 #   - 'awesome_selfhosted': For apps added to the Awesome-Selfhosted list
 #   - 'huggingface_trending': For models newly trending on Hugging Face
 #   - 'statuspage': For outages and recoveries from a Statuspage-hosted status page
+#   - 'show_hn': For Show HN posts that reach a minimum number of points
 #   - 'laptop_mk': For new products and price and restock monitoring from one
 #     Laptop.mk category URL such as https://laptop.mk/laptops
 #   - 'loging': For new products and price monitoring from one Loging
@@ -859,7 +874,8 @@ feeds:
 #   prices are compared without conversion. Every Pazar3 request shares a 20-second
 #   process-wide host pacer. At most 10,000 snapshots are retained and 100 changes delivered.
 # - adapter: Optional source-specific enrichment for RSS feeds
-#   - 'hackernews': Author, points, comments, self-post text, and article domain
+#   - 'hackernews': Author, points, comments, self-post text, and article domain;
+#     also works with the show_hn strategy
 #   - 'reddit': Outbound/discussion links and normalized authors for RSS feeds
 #     that expose both an outbound link and a discussion URL
 # - hackernews_min_score: Minimum Hacker News score for the 'hackernews' adapter.
