@@ -15,6 +15,7 @@ from rss2discord.defaults import (
     LISTING_HISTORY_RETENTION_DAYS,
     PRICE_HISTORY_RETENTION_DAYS,
     PRICE_HISTORY_WINDOW_DAYS,
+    SENT_NOTIFICATION_RETENTION_DAYS,
 )
 from rss2discord.delivery_discovery import DiscoveryStateRepository
 from rss2discord.delivery_health import HealthRepository
@@ -378,6 +379,9 @@ class DeliveryStore:
             return RetentionResult()
         now = int(time.time())
         cutoff = now - retention_days * 86_400
+        sent_cutoff = (
+            now - min(retention_days, SENT_NOTIFICATION_RETENTION_DAYS) * 86_400
+        )
         history_cutoff = (
             now
             - max(
@@ -393,9 +397,10 @@ class DeliveryStore:
             ).rowcount
             notifications = self._connection.execute(
                 "DELETE FROM price_notifications "
-                "WHERE (status = 'sent' OR dead_lettered_at IS NOT NULL) "
-                "AND COALESCE(dead_lettered_at, sent_at, last_attempt_at, observed_at) < ?",
-                (cutoff,),
+                "WHERE dead_lettered_at < ? OR (status = 'sent' "
+                "AND dead_lettered_at IS NULL "
+                "AND COALESCE(sent_at, last_attempt_at, observed_at) < ?)",
+                (cutoff, sent_cutoff),
             ).rowcount
             # Keep the newest raw row per product as a baseline, while the
             # extremes table preserves all-time lows and highs without it.

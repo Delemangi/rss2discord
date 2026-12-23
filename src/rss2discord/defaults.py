@@ -21,3 +21,6 @@ PRICE_HISTORY_WINDOWS: Final = (
     (365, "1-year"),
     (None, "all-time"),
 )
+# Sent price notifications are only a delivery record, and bulk price changes
+# create thousands of them a day.
+SENT_NOTIFICATION_RETENTION_DAYS: Final = 30

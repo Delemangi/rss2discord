@@ -68,6 +68,20 @@ def test_ddstore_strategy_posts_required_empty_search_and_sorts_latest_products_
     )
 
 
+def test_ddstore_strategy_returns_a_whole_bulk_import(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    products = [product_payload(str(number)) for number in range(400)]
+    post = RecordingPost(
+        [StubResponse(catalog_payload(400, products, current_page=1))],
+    )
+    monkeypatch.setattr(ddstore_http, "_create_session", lambda: post)
+
+    entries, _ = DDStoreStrategy().fetch_entries(CATALOG_URL)
+
+    assert len(entries) == 400
+
+
 def test_ddstore_strategy_maps_non_stock_status_to_out_of_stock(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
