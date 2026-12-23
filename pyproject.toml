@@ -29,7 +29,7 @@ dev = [
     "mypy>=2.5.0",
     "pytest>=9.2.0",
     "ruff>=0.17.8",
-    "types-pyyaml>=6.0.12.20261217",
+    "types-pyyaml>=6.0.12.20261220",
     "types-requests>=2.33.0.20261030",
 ]
 
