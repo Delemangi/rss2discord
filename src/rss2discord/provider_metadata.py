@@ -31,6 +31,7 @@ STRATEGY_METADATA: Final[Mapping[str, StrategyMetadata]] = MappingProxyType(
         "awesome_selfhosted": StrategyMetadata("Awesome-Selfhosted"),
         "huggingface_trending": StrategyMetadata("Hugging Face Trending"),
         "statuspage": StrategyMetadata("Statuspage"),
+        "show_hn": StrategyMetadata("Show HN"),
         "emsc": StrategyMetadata("EMSC"),
         "fakulteti_mk": StrategyMetadata("Fakulteti.mk"),
         "gjirafa50": StrategyMetadata("Gjirafa50", price=True),

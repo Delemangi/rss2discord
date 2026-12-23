@@ -59,6 +59,7 @@ FeedStrategyName = Literal[
     "awesome_selfhosted",
     "huggingface_trending",
     "statuspage",
+    "show_hn",
     "emsc",
     "meteoalarm",
     "hetzner_auction",
@@ -142,7 +143,11 @@ class FeedConfig(BaseModel):
         return self
 
     def _validate_adapter_options(self) -> None:
-        if self.adapter is not None and self.strategy != "rss":
+        if (
+            self.adapter is not None
+            and self.strategy != "rss"
+            and (self.adapter, self.strategy) != ("hackernews", "show_hn")
+        ):
             msg = "feed adapters require the rss strategy"
             raise ValueError(msg)
         if self.hackernews_min_score is not None and self.adapter != "hackernews":
