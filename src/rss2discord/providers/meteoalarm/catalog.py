@@ -5,20 +5,14 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
-import requests
-
 from rss2discord.fetch_errors import FeedFetchError
 from rss2discord.providers.meteoalarm.bounds import (
     MAX_METEOALARM_RESPONSE_BYTES,
     MAX_METEOALARM_WARNINGS,
     METEOALARM_LABEL,
-    METEOALARM_REQUEST_SECONDS,
-    METEOALARM_STREAM_CHUNK_BYTES,
-    METEOALARM_USER_AGENT,
 )
 from rss2discord.providers.meteoalarm.models import WeatherWarning
-from rss2discord.retries import parse_retry_after
-from rss2discord.transports.bounded_http import read_bounded_content
+from rss2discord.transports.paced_scan import fetch_bounded
 
 
 class MeteoAlarmCatalogClient:
@@ -28,33 +22,11 @@ class MeteoAlarmCatalogClient:
         self._language = language.casefold()
 
     def fetch_warnings(self, url: str) -> tuple[WeatherWarning, ...]:
-        try:
-            with requests.get(
-                url,
-                headers={
-                    "Accept": "application/json",
-                    "User-Agent": METEOALARM_USER_AGENT,
-                },
-                timeout=METEOALARM_REQUEST_SECONDS,
-                stream=True,
-            ) as response:
-                _raise_for_status(response)
-                content = read_bounded_content(
-                    response,
-                    label=METEOALARM_LABEL,
-                    max_bytes=MAX_METEOALARM_RESPONSE_BYTES,
-                    chunk_bytes=METEOALARM_STREAM_CHUNK_BYTES,
-                )
-        except FeedFetchError:
-            raise
-        except (requests.ConnectionError, requests.Timeout) as error:
-            raise FeedFetchError(
-                METEOALARM_LABEL,
-                type(error).__name__,
-                retryable=True,
-            ) from None
-        except requests.RequestException as error:
-            raise FeedFetchError(METEOALARM_LABEL, type(error).__name__) from None
+        content = fetch_bounded(
+            url,
+            label=METEOALARM_LABEL,
+            max_bytes=MAX_METEOALARM_RESPONSE_BYTES,
+        )
         return self._parse_warnings(content)
 
     def _parse_warnings(self, content: bytes) -> tuple[WeatherWarning, ...]:
@@ -116,19 +88,6 @@ class MeteoAlarmCatalogClient:
             ):
                 return info
         return infos[0] if infos else None
-
-
-def _raise_for_status(response: requests.Response) -> None:
-    status_code = response.status_code
-    if status_code < 400:
-        return
-    raise FeedFetchError(
-        METEOALARM_LABEL,
-        "HTTPError",
-        status_code=status_code,
-        retryable=status_code == 429 or 500 <= status_code < 600,
-        retry_after=parse_retry_after(response.headers.get("Retry-After")),
-    )
 
 
 def _text(value: object) -> str:

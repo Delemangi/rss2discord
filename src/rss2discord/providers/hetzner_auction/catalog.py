@@ -4,16 +4,12 @@ import json
 import logging
 from collections.abc import Callable, Mapping
 
-import requests
 from pydantic import ValidationError
 
 from rss2discord.fetch_errors import FeedFetchError
 from rss2discord.providers.hetzner_auction.bounds import (
     HETZNER_AUCTION_LABEL,
     HETZNER_AUCTION_URL,
-    HETZNER_REQUEST_SECONDS,
-    HETZNER_STREAM_CHUNK_BYTES,
-    HETZNER_USER_AGENT,
     MAX_HETZNER_RESPONSE_BYTES,
     MAX_HETZNER_SERVERS,
 )
@@ -21,8 +17,7 @@ from rss2discord.providers.hetzner_auction.models import (
     HetznerAuctionFilters,
     HetznerAuctionServer,
 )
-from rss2discord.retries import parse_retry_after
-from rss2discord.transports.bounded_http import read_bounded_content
+from rss2discord.transports.paced_scan import fetch_bounded
 
 logger = logging.getLogger(__name__)
 
@@ -42,45 +37,11 @@ class HetznerAuctionCatalogClient:
 
 
 def _fetch_content(url: str) -> bytes:
-    try:
-        with requests.get(
-            url,
-            headers={"User-Agent": HETZNER_USER_AGENT},
-            timeout=HETZNER_REQUEST_SECONDS,
-            stream=True,
-        ) as response:
-            try:
-                response.raise_for_status()
-            except requests.HTTPError:
-                status_code = response.status_code
-                raise FeedFetchError(
-                    HETZNER_AUCTION_LABEL,
-                    "HTTPError",
-                    status_code=status_code,
-                    retryable=status_code == 429 or 500 <= status_code < 600,
-                    retry_after=parse_retry_after(
-                        response.headers.get("Retry-After"),
-                    ),
-                ) from None
-            return read_bounded_content(
-                response,
-                label=HETZNER_AUCTION_LABEL,
-                max_bytes=MAX_HETZNER_RESPONSE_BYTES,
-                chunk_bytes=HETZNER_STREAM_CHUNK_BYTES,
-            )
-    except FeedFetchError:
-        raise
-    except (requests.ConnectionError, requests.Timeout) as error:
-        raise FeedFetchError(
-            HETZNER_AUCTION_LABEL,
-            type(error).__name__,
-            retryable=True,
-        ) from None
-    except requests.RequestException as error:
-        raise FeedFetchError(
-            HETZNER_AUCTION_LABEL,
-            type(error).__name__,
-        ) from None
+    return fetch_bounded(
+        url,
+        label=HETZNER_AUCTION_LABEL,
+        max_bytes=MAX_HETZNER_RESPONSE_BYTES,
+    )
 
 
 def _parse_servers(

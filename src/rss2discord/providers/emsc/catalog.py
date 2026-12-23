@@ -6,21 +6,15 @@ from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
-import requests
-
 from rss2discord.fetch_errors import FeedFetchError
 from rss2discord.providers.emsc.bounds import (
     EMSC_EVENT_TYPES,
     EMSC_LABEL,
-    EMSC_REQUEST_SECONDS,
-    EMSC_STREAM_CHUNK_BYTES,
-    EMSC_USER_AGENT,
     MAX_EMSC_EVENTS,
     MAX_EMSC_RESPONSE_BYTES,
 )
 from rss2discord.providers.emsc.models import EarthquakeEvent
-from rss2discord.retries import parse_retry_after
-from rss2discord.transports.bounded_http import read_bounded_content
+from rss2discord.transports.paced_scan import fetch_bounded
 
 
 class EmscCatalogClient:
@@ -28,42 +22,11 @@ class EmscCatalogClient:
 
     def fetch_events(self, url: str) -> tuple[EarthquakeEvent, ...]:
         reverse = _is_descending_order(url)
-        try:
-            with requests.get(
-                url,
-                headers={"User-Agent": EMSC_USER_AGENT},
-                timeout=EMSC_REQUEST_SECONDS,
-                stream=True,
-            ) as response:
-                try:
-                    response.raise_for_status()
-                except requests.HTTPError:
-                    status_code = response.status_code
-                    raise FeedFetchError(
-                        EMSC_LABEL,
-                        "HTTPError",
-                        status_code=status_code,
-                        retryable=status_code == 429 or 500 <= status_code < 600,
-                        retry_after=parse_retry_after(
-                            response.headers.get("Retry-After"),
-                        ),
-                    ) from None
-                content = read_bounded_content(
-                    response,
-                    label=EMSC_LABEL,
-                    max_bytes=MAX_EMSC_RESPONSE_BYTES,
-                    chunk_bytes=EMSC_STREAM_CHUNK_BYTES,
-                )
-        except FeedFetchError:
-            raise
-        except (requests.ConnectionError, requests.Timeout) as error:
-            raise FeedFetchError(
-                EMSC_LABEL,
-                type(error).__name__,
-                retryable=True,
-            ) from None
-        except requests.RequestException as error:
-            raise FeedFetchError(EMSC_LABEL, type(error).__name__) from None
+        content = fetch_bounded(
+            url,
+            label=EMSC_LABEL,
+            max_bytes=MAX_EMSC_RESPONSE_BYTES,
+        )
         return _parse_events(content, reverse=reverse)
 
 

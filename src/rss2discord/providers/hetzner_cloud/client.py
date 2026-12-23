@@ -8,19 +8,15 @@ from decimal import Decimal
 from typing import Final
 from urllib.parse import parse_qs, urlsplit
 
-import requests
 from pydantic import ValidationError
 
 from rss2discord.fetch_errors import FeedFetchError
 from rss2discord.providers.hetzner_cloud.bounds import (
     HETZNER_CLOUD_HOST,
     HETZNER_CLOUD_LABEL,
-    HETZNER_CLOUD_REQUEST_SECONDS,
     HETZNER_CLOUD_SERVER_TYPES_PATH,
-    HETZNER_CLOUD_STREAM_CHUNK_BYTES,
     HETZNER_CLOUD_TOKEN_ENV,
     HETZNER_CLOUD_URL,
-    HETZNER_CLOUD_USER_AGENT,
     MAX_HETZNER_CLOUD_RESPONSE_BYTES,
 )
 from rss2discord.providers.hetzner_cloud.models import (
@@ -33,9 +29,8 @@ from rss2discord.providers.hetzner_cloud.models import (
 from rss2discord.retries import (
     FeedFetchInterruptedError,
     FetchRetryPolicy,
-    parse_retry_after,
 )
-from rss2discord.transports.bounded_http import read_bounded_content
+from rss2discord.transports.paced_scan import fetch_bounded
 
 FetchBytes = Callable[[str, str], bytes]
 
@@ -137,55 +132,12 @@ def _query_names(
 
 
 def _fetch_content(url: str, token: str) -> bytes:
-    try:
-        with requests.get(
-            url,
-            headers={
-                "Accept": "application/json",
-                "Authorization": f"Bearer {token}",
-                "User-Agent": HETZNER_CLOUD_USER_AGENT,
-            },
-            timeout=HETZNER_CLOUD_REQUEST_SECONDS,
-            stream=True,
-        ) as response:
-            try:
-                response.raise_for_status()
-            except requests.HTTPError:
-                status_code = response.status_code
-                if status_code == 401:
-                    cause = "Unauthorized"
-                elif status_code == 403:
-                    cause = "Forbidden"
-                else:
-                    cause = "HTTPError"
-                raise FeedFetchError(
-                    HETZNER_CLOUD_LABEL,
-                    cause,
-                    status_code=status_code,
-                    retryable=status_code == 429 or 500 <= status_code < 600,
-                    retry_after=parse_retry_after(
-                        response.headers.get("Retry-After"),
-                    ),
-                ) from None
-            return read_bounded_content(
-                response,
-                label=HETZNER_CLOUD_LABEL,
-                max_bytes=MAX_HETZNER_CLOUD_RESPONSE_BYTES,
-                chunk_bytes=HETZNER_CLOUD_STREAM_CHUNK_BYTES,
-            )
-    except FeedFetchError:
-        raise
-    except (requests.ConnectionError, requests.Timeout) as error:
-        raise FeedFetchError(
-            HETZNER_CLOUD_LABEL,
-            type(error).__name__,
-            retryable=True,
-        ) from None
-    except requests.RequestException as error:
-        raise FeedFetchError(
-            HETZNER_CLOUD_LABEL,
-            type(error).__name__,
-        ) from None
+    return fetch_bounded(
+        url,
+        label=HETZNER_CLOUD_LABEL,
+        max_bytes=MAX_HETZNER_CLOUD_RESPONSE_BYTES,
+        extra_headers=(("Authorization", f"Bearer {token}"),),
+    )
 
 
 def _parse_server_types(content: bytes) -> tuple[HetznerCloudServerType, ...]:

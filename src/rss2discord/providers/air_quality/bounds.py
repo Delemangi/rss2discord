@@ -11,9 +11,4 @@ AIR_QUALITY_URL: Final = (
     "&current=european_aqi,pm10,pm2_5,us_aqi"
     "&timezone=Europe%2FSkopje"
 )
-AIR_QUALITY_USER_AGENT: Final = (
-    "rss2discord/0.1 (+https://github.com/Delemangi/rss2discord)"
-)
-AIR_QUALITY_REQUEST_SECONDS: Final = 15
 MAX_AIR_QUALITY_RESPONSE_BYTES: Final = 1_048_576
-AIR_QUALITY_STREAM_CHUNK_BYTES: Final = 65_536

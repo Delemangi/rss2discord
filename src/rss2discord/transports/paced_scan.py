@@ -131,6 +131,26 @@ class PacedScan:
         return content
 
 
+def fetch_bounded(
+    url: str,
+    *,
+    label: str,
+    max_bytes: int,
+    extra_headers: tuple[tuple[str, str], ...] = (),
+) -> bytes:
+    """GET one JSON document, leaving every retry to the caller."""
+    limits = PacedScanLimits(
+        label=label,
+        max_seconds=30.0,
+        max_bytes=max_bytes,
+        max_response_bytes=max_bytes,
+        accept="application/json",
+        throttle_retries=0,
+        extra_headers=extra_headers,
+    )
+    return PacedScan(limits, lambda: False, time.sleep).fetch(url)
+
+
 def _check_response_status(response: requests.Response, label: str) -> None:
     try:
         response.raise_for_status()
