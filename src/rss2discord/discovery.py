@@ -713,6 +713,10 @@ class DiscoveryProcessor:
                 delay,
             ),
         )
+        strategy.restore_position(
+            feed.url,
+            lambda: self._store.load_delivered_entry_ids(feed.id),
+        )
         return retry_policy.execute(lambda: strategy.fetch_entries(feed.url))
 
     def _is_too_old(

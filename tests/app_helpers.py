@@ -111,7 +111,7 @@ def make_entry(entry_id: str) -> FakeEntry:
 def make_app(
     store: DeliveryStore,
     sender: FakeSender,
-    strategy: FakeStrategy,
+    strategy: ScraperStrategy,
     feeds: tuple[FeedConfig, ...],
 ) -> RSSToDiscord:
     app = RSSToDiscord(

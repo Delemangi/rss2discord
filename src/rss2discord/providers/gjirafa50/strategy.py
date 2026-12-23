@@ -30,6 +30,19 @@ class Gjirafa50Strategy(ScraperStrategy):
         )
 
     @override
+    def restore_position(
+        self,
+        url: str,
+        load_delivered_ids: Callable[[], set[str]],
+    ) -> None:
+        newest_ids = self._newest_ids[url]
+        if newest_ids:
+            return
+        delivered = [int(entry_id) for entry_id in load_delivered_ids()]
+        if delivered:
+            newest_ids.append(max(delivered))
+
+    @override
     def fetch_entries(self, url: str) -> tuple[list[Gjirafa50Product], str]:
         newest_ids = self._newest_ids[url]
         products = Gjirafa50CatalogClient().fetch_latest_products(
