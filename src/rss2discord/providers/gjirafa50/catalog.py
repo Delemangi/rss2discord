@@ -26,6 +26,8 @@ from rss2discord.retries import FeedFetchInterruptedError, FetchRetryPolicy
 from rss2discord.transports.base import FeedFetchError
 
 GJIRAFA50_WINDOW_SIZE: Final = 30
+# How far a scan follows a bulk import back to the last known product.
+MAX_GJIRAFA50_LATEST_PAGES: Final = 25
 GJIRAFA50_PAGE_SIZE: Final = 24
 MAX_GJIRAFA50_PRICE_EXCLUSIVE_CENTS: Final = 2_147_483_647 * 100 + 1
 MAX_GJIRAFA50_SHARD_PRODUCTS: Final = 8_999
@@ -248,7 +250,14 @@ class Gjirafa50CatalogClient:
         self,
         url: str,
         is_shutdown_requested: Callable[[], bool] = lambda: False,
+        *,
+        newest_known_id: int | None = None,
     ) -> tuple[Gjirafa50Product, ...]:
+        """Return the latest window, oldest first.
+
+        The listing is ordered by product ID. Given the newest ID of the last
+        scan, the window grows to include every product added since then.
+        """
         root_url = Gjirafa50HttpClient.normalize_root_url(url)
         observed_at = datetime.now(UTC)
         products: list[Gjirafa50Product] = []
@@ -258,7 +267,7 @@ class Gjirafa50CatalogClient:
         budget = _OperationBudget(is_shutdown_requested)
         budget.deadline = time.monotonic() + 60
         with Gjirafa50HttpClient() as http:
-            for page_number in (1, 2):
+            for page_number in range(1, MAX_GJIRAFA50_LATEST_PAGES + 1):
                 fetched = http.fetch_page(
                     root_url,
                     Gjirafa50PageRequest(
@@ -273,12 +282,12 @@ class Gjirafa50CatalogClient:
                     expected_total = page.total_hits
                 elif page.total_hits != expected_total:
                     # The live catalog can change between page requests. The
-                    # first page is still a valid latest window, so keep it
-                    # instead of failing the entire discovery scan.
+                    # pages read so far are still a valid latest window, so keep
+                    # them instead of failing the entire discovery scan.
                     logger.info(
                         "Gjirafa50 latest window changed during scan "
                         "(page 1 total=%d, page %d total=%d); "
-                        "returning the first page",
+                        "returning the pages before it",
                         expected_total,
                         page_number,
                         page.total_hits,
@@ -305,9 +314,22 @@ class Gjirafa50CatalogClient:
                     ),
                 )
                 seen_cards += observed_count
-                if seen_cards >= min(page.total_hits, GJIRAFA50_WINDOW_SIZE):
+                if seen_cards >= page.total_hits:
                     break
-        return tuple(reversed(products[:GJIRAFA50_WINDOW_SIZE]))
+                if seen_cards >= GJIRAFA50_WINDOW_SIZE and (
+                    newest_known_id is None
+                    or not page.products
+                    or page.products[-1].id <= newest_known_id
+                ):
+                    break
+        window = products[:GJIRAFA50_WINDOW_SIZE]
+        if newest_known_id is not None:
+            window += [
+                product
+                for product in products[GJIRAFA50_WINDOW_SIZE:]
+                if product.id > newest_known_id
+            ]
+        return tuple(reversed(window))
 
     def fetch_catalog(
         self,

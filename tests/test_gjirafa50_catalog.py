@@ -84,7 +84,63 @@ def test_latest_products_falls_back_to_first_page_on_total_drift(
     # Then
     assert [product.id for product in products] == list(range(7, 31))
     assert [params["pagenumber"] for params in get.params] == [1, 2]
-    assert "returning the first page" in caplog.text
+    assert "returning the pages before it" in caplog.text
+
+
+def latest_ids(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    newest_id: int,
+    newest_known_id: int | None,
+) -> tuple[list[int], int]:
+    """Read a 2,000-product listing whose newest product has the given ID."""
+    ids = list(range(newest_id, newest_id - 2_000, -1))
+    get = RecordingGet(
+        [
+            StubResponse(
+                catalog_payload(
+                    len(ids),
+                    [(product_id, 1_000) for product_id in ids[start : start + 24]],
+                    total_pages=84,
+                ),
+            )
+            for start in range(0, 24 * 30, 24)
+        ],
+    )
+    monkeypatch.setattr(gjirafa50_http, "_create_session", lambda: get)
+    products = Gjirafa50CatalogClient().fetch_latest_products(
+        ROOT_URL,
+        newest_known_id=newest_known_id,
+    )
+    return [product.id for product in products], len(get.params)
+
+
+@pytest.mark.parametrize(
+    ("newest_known_id", "oldest_returned", "pages"),
+    [
+        # Nothing known yet, or few new products: the usual window of 30.
+        (None, 4_971, 2),
+        (4_990, 4_971, 2),
+        # A bulk import of 100 products: everything back to the known one.
+        (4_900, 4_901, 5),
+        # A gap longer than the page limit ends there.
+        (1, 5_001 - 25 * 24, 25),
+    ],
+)
+def test_latest_products_reach_back_to_the_newest_known_one(
+    monkeypatch: pytest.MonkeyPatch,
+    newest_known_id: int | None,
+    oldest_returned: int,
+    pages: int,
+) -> None:
+    ids, requested = latest_ids(
+        monkeypatch,
+        newest_id=5_000,
+        newest_known_id=newest_known_id,
+    )
+
+    assert ids == list(range(oldest_returned, 5_001))
+    assert requested == pages
 
 
 def test_latest_products_stops_before_request_when_shutdown_is_requested(

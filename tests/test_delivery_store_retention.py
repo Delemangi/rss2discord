@@ -80,6 +80,39 @@ def test_prune_old_records_keeps_recent_and_pending(tmp_path: Path) -> None:
         assert {str(row["status"]) for row in remaining} == {"pending", "sent"}
 
 
+def test_sent_notifications_are_pruned_before_other_records(tmp_path: Path) -> None:
+    now = int(time.time())
+    with DeliveryStore(tmp_path / "state.db") as store:
+        for product_id in ("sent-31", "sent-29", "failed-31", "pending-31"):
+            store.record_price_scan(
+                feed_id="feed",
+                group_id=product_id,
+                observed_at=now - 31 * 86_400,
+                baseline_updates=(),
+                notifications=(_notification(product_id),),
+            )
+        with store._connection:
+            store._connection.executemany(
+                "UPDATE price_notifications SET status = ?, sent_at = ?, "
+                "dead_lettered_at = ? WHERE product_id = ?",
+                [
+                    ("sent", now - 31 * 86_400, None, "sent-31"),
+                    ("sent", now - 29 * 86_400, None, "sent-29"),
+                    ("pending", None, now - 31 * 86_400, "failed-31"),
+                ],
+            )
+
+        result = store.prune_old_records(retention_days=RETENTION_DAYS)
+
+        assert result.price_notifications == 1
+        assert {
+            str(row[0])
+            for row in store._connection.execute(
+                "SELECT product_id FROM price_notifications",
+            )
+        } == {"sent-29", "failed-31", "pending-31"}
+
+
 def test_touch_prevents_pruning_entries_still_in_source(tmp_path: Path) -> None:
     with DeliveryStore(tmp_path / "state.db") as store:
         store.mark_delivered_many("feed", ("kept", "dropped"))

@@ -19,12 +19,15 @@ from rss2discord.providers.tolerant_items import malformed_count, valid_items
 from rss2discord.retries import FetchRetryPolicy
 from rss2discord.transports.base import FeedFetchError
 
-MAX_DDSTORE_CATALOG_PRODUCTS = 20_000
-MAX_DDSTORE_CATALOG_PAGES = 40
+# The catalog had 18,000 products in December 2026 and grows by about 100 a day.
+MAX_DDSTORE_CATALOG_PRODUCTS = 50_000
+MAX_DDSTORE_CATALOG_PAGES = 100
 MAX_DDSTORE_RESPONSE_BYTES = 2_097_152
-MAX_DDSTORE_CATALOG_SCAN_BYTES = 83_886_080
+MAX_DDSTORE_CATALOG_SCAN_BYTES = 209_715_200
 MAX_DDSTORE_CATALOG_SCAN_SECONDS = 300.0
-DDSTORE_LATEST_WINDOW_SIZE = 30
+# The shop imports hundreds of products at once. Every scan reads the whole
+# catalog anyway, so a wide window costs nothing.
+DDSTORE_LATEST_WINDOW_SIZE = 1_000
 
 
 class DDStoreCatalogClient:
@@ -39,7 +42,7 @@ class DDStoreCatalogClient:
         *,
         is_shutdown_requested: Callable[[], bool] = lambda: False,
     ) -> tuple[DDStoreProduct, ...]:
-        """Fetch a complete validated catalog and return the latest 30 products."""
+        """Fetch a complete validated catalog and return its latest products."""
         budget = self._new_budget(is_shutdown_requested)
         products = self._scan_catalog(url, budget)
         return tuple(

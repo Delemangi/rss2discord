@@ -31,6 +31,7 @@ max_post_age_days: 7
 
 # Prune delivered entries, sent or dead-lettered price notifications, and idle
 # products with their price snapshots and history at startup and once per day.
+# Sent notifications are kept for at most 30 days.
 # Raw price history is retained for at least two years; a per-product summary
 # keeps all-time highs and lows after older rows are pruned. Set to 0 to disable
 # retention. If max_post_age_days is 0, this must also be 0; otherwise it must

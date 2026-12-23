@@ -22,18 +22,18 @@ class Gjirafa50Strategy(ScraperStrategy):
         is_shutdown_requested: Callable[[], bool] = lambda: False,
     ) -> None:
         self._is_shutdown_requested = is_shutdown_requested
+        self._newest_ids: dict[str, int] = {}
 
     @override
     def fetch_entries(self, url: str) -> tuple[list[Gjirafa50Product], str]:
-        return (
-            list(
-                Gjirafa50CatalogClient().fetch_latest_products(
-                    url,
-                    is_shutdown_requested=self._is_shutdown_requested,
-                ),
-            ),
-            GJIRAFA50_LABEL,
+        products = Gjirafa50CatalogClient().fetch_latest_products(
+            url,
+            is_shutdown_requested=self._is_shutdown_requested,
+            newest_known_id=self._newest_ids.get(url),
         )
+        if products:
+            self._newest_ids[url] = max(product.id for product in products)
+        return list(products), GJIRAFA50_LABEL
 
     @override
     def get_entry_id(self, entry: Gjirafa50Product) -> EntryId:
