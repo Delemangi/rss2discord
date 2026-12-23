@@ -7,32 +7,25 @@ from collections.abc import Callable
 from typing import Final
 from urllib.parse import urlsplit
 
-import requests
-
 from rss2discord.fetch_errors import FeedFetchError
-from rss2discord.providers.catalog_dedupe import append_unique_products
+from rss2discord.providers.paged_catalog import PagedCatalog
 from rss2discord.providers.proxnet.bounds import (
     MAX_PROXNET_LATEST_PAGES,
     MAX_PROXNET_PAGES,
     MAX_PROXNET_PRODUCTS,
     MAX_PROXNET_RESPONSE_BYTES,
     MAX_PROXNET_SCAN_BYTES,
+    MAX_PROXNET_SCAN_SECONDS,
     PROXNET_CATEGORY_PATH_PREFIX,
     PROXNET_HOST,
     PROXNET_INTER_REQUEST_DELAY,
     PROXNET_LABEL,
     PROXNET_PRODUCTS_PER_PAGE,
-    PROXNET_REQUEST_TIMEOUT,
-    PROXNET_USER_AGENT,
 )
 from rss2discord.providers.proxnet.models import ProxnetPage, ProxnetProduct
 from rss2discord.providers.proxnet.parser import parse_proxnet_page
-from rss2discord.retries import (
-    FeedFetchInterruptedError,
-    FetchRetryPolicy,
-    parse_retry_after,
-)
-from rss2discord.transports.bounded_http import read_bounded_content
+from rss2discord.retries import FetchRetryPolicy
+from rss2discord.transports.paced_scan import PacedScan, PacedScanLimits
 
 __all__ = [
     "ProxnetCatalogClient",
@@ -41,7 +34,13 @@ __all__ = [
     "validate_proxnet_url",
 ]
 
-_STREAM_CHUNK_BYTES: Final = 65_536
+SCAN_LIMITS: Final = PacedScanLimits(
+    label=PROXNET_LABEL,
+    max_seconds=MAX_PROXNET_SCAN_SECONDS,
+    max_bytes=MAX_PROXNET_SCAN_BYTES,
+    max_response_bytes=MAX_PROXNET_RESPONSE_BYTES,
+    accept="text/html",
+)
 _ALLOWED_HOSTS: Final = frozenset({"www.proxnet.mk", "proxnet.mk"})
 _RESERVED_CATEGORY_SLUGS: Final = frozenset(
     {
@@ -124,35 +123,14 @@ class ProxnetCatalogClient:
     ) -> ProxnetPage:
         """Fetch up to two newest-first pages and deduplicate their products."""
         base_url = validate_proxnet_url(url)
-        products: list[ProxnetProduct] = []
-        seen: dict[str, ProxnetProduct] = {}
-        title = ""
-        consumed_bytes = 0
-        for page_number in range(1, MAX_PROXNET_LATEST_PAGES + 1):
-            if is_shutdown_requested():
-                raise FeedFetchInterruptedError
-            if page_number > 1:
-                self._sleep(PROXNET_INTER_REQUEST_DELAY)
-            page, page_bytes = self._fetch_page(
-                page_url(base_url, page_number),
-                remaining_bytes=MAX_PROXNET_SCAN_BYTES - consumed_bytes,
-            )
-            consumed_bytes += page_bytes
-            if page_number == 1:
-                title = page.title
-            if not page.products:
-                break
-            append_unique_products(
-                products,
-                seen,
-                page.products,
-                key=lambda product: product.product_id,
-                label=PROXNET_LABEL,
-                mode="keep_first",
-            )
-            if len(products) > MAX_PROXNET_PRODUCTS:
-                raise FeedFetchError(PROXNET_LABEL, "ProductLimitExceeded")
-        return ProxnetPage(products=tuple(products), title=title)
+        titles: list[str] = []
+        products = self._read(
+            base_url,
+            is_shutdown_requested,
+            max_pages=MAX_PROXNET_LATEST_PAGES,
+            titles=titles,
+        )
+        return ProxnetPage(products=products, title=titles[0])
 
     def fetch_catalog(
         self,
@@ -161,135 +139,44 @@ class ProxnetCatalogClient:
         retry_policy: FetchRetryPolicy | None = None,
         is_shutdown_requested: Callable[[], bool] = lambda: False,
     ) -> tuple[ProxnetProduct, ...]:
-        """Fetch every category page newest-first until empty or bounded."""
+        """Fetch every page newest-first until the listing ends."""
         base_url = validate_proxnet_url(url)
 
         def scan() -> tuple[ProxnetProduct, ...]:
-            return self._scan_catalog(base_url, is_shutdown_requested)
+            return self._read(
+                base_url,
+                is_shutdown_requested,
+                max_pages=MAX_PROXNET_PAGES,
+            )
 
         if retry_policy is None:
             return scan()
         return retry_policy.execute(scan)
 
-    def _scan_catalog(
+    def _read(
         self,
         base_url: str,
         is_shutdown_requested: Callable[[], bool],
-    ) -> tuple[ProxnetProduct, ...]:
-        products: list[ProxnetProduct] = []
-        seen: dict[str, ProxnetProduct] = {}
-        consumed_bytes = 0
-        for page_number in range(1, MAX_PROXNET_PAGES + 1):
-            if is_shutdown_requested():
-                raise FeedFetchInterruptedError
-            if page_number > 1:
-                self._sleep(PROXNET_INTER_REQUEST_DELAY)
-            page, page_bytes = self._fetch_page(
-                page_url(base_url, page_number),
-                remaining_bytes=MAX_PROXNET_SCAN_BYTES - consumed_bytes,
-            )
-            consumed_bytes += page_bytes
-            append_unique_products(
-                products,
-                seen,
-                page.products,
-                key=lambda product: product.product_id,
-                label=PROXNET_LABEL,
-                mode="keep_first",
-            )
-            if len(products) > MAX_PROXNET_PRODUCTS:
-                raise FeedFetchError(PROXNET_LABEL, "ProductLimitExceeded")
-            if not page.products:
-                break
-        return tuple(products)
-
-    def _fetch_page(
-        self,
-        url: str,
         *,
-        remaining_bytes: int,
-    ) -> tuple[ProxnetPage, int]:
-        html = self._fetch_html(url, remaining_bytes=remaining_bytes)
-        return parse_proxnet_page(html), len(html.encode("utf-8"))
+        max_pages: int,
+        titles: list[str] | None = None,
+    ) -> tuple[ProxnetProduct, ...]:
+        def parse_products(html: str) -> tuple[ProxnetProduct, ...]:
+            page = parse_proxnet_page(html)
+            if titles is not None:
+                titles.append(page.title)
+            return page.products
 
-    @staticmethod
-    def _fetch_html(url: str, *, remaining_bytes: int) -> str:
-        try:
-            response = requests.get(
-                url,
-                headers={
-                    "Accept": "text/html",
-                    "User-Agent": PROXNET_USER_AGENT,
-                },
-                timeout=PROXNET_REQUEST_TIMEOUT,
-                stream=True,
-                allow_redirects=True,
-            )
-        except requests.Timeout as error:
-            raise FeedFetchError(
-                PROXNET_LABEL,
-                type(error).__name__,
-                retryable=True,
-            ) from None
-        except requests.ConnectionError as error:
-            raise FeedFetchError(
-                PROXNET_LABEL,
-                type(error).__name__,
-                retryable=True,
-            ) from None
-        except requests.TooManyRedirects as error:
-            raise FeedFetchError(
-                PROXNET_LABEL,
-                type(error).__name__,
-            ) from None
-        except requests.RequestException as error:
-            raise FeedFetchError(
-                PROXNET_LABEL,
-                type(error).__name__,
-                retryable=True,
-            ) from None
-        except ValueError:
-            raise FeedFetchError(PROXNET_LABEL, "InvalidUrl") from None
-        try:
-            _validate_final_url(getattr(response, "url", url))
-            _check_response_status(response)
-            content = read_bounded_content(
-                response,
-                label=PROXNET_LABEL,
-                max_bytes=MAX_PROXNET_RESPONSE_BYTES,
-                chunk_bytes=_STREAM_CHUNK_BYTES,
-                remaining_bytes=remaining_bytes,
-            )
-            try:
-                return content.decode("utf-8")
-            except UnicodeDecodeError:
-                try:
-                    return content.decode(response.encoding or "utf-8")
-                except LookupError, UnicodeDecodeError:
-                    raise FeedFetchError(PROXNET_LABEL, "InvalidResponse") from None
-        finally:
-            response.close()
-
-
-def _validate_final_url(url: str) -> None:
-    try:
-        parsed = urlsplit(url)
-    except ValueError:
-        raise FeedFetchError(PROXNET_LABEL, "InvalidRedirect") from None
-    if parsed.scheme != "https" or parsed.hostname not in _ALLOWED_HOSTS:
-        raise FeedFetchError(PROXNET_LABEL, "InvalidRedirect")
-
-
-def _check_response_status(response: requests.Response) -> None:
-    status_code = response.status_code
-    if 300 <= status_code < 400:
-        raise FeedFetchError(PROXNET_LABEL, "InvalidRedirect")
-    if status_code < 400:
-        return
-    raise FeedFetchError(
-        PROXNET_LABEL,
-        "HTTPError",
-        status_code=status_code,
-        retryable=status_code == 429 or 500 <= status_code < 600,
-        retry_after=parse_retry_after(response.headers.get("Retry-After")),
-    )
+        catalog = PagedCatalog(
+            label=PROXNET_LABEL,
+            page_url=page_url,
+            parse_products=parse_products,
+            product_id=lambda product: product.product_id,
+            max_products=MAX_PROXNET_PRODUCTS,
+            page_delay=PROXNET_INTER_REQUEST_DELAY,
+        )
+        return catalog.read(
+            PacedScan(SCAN_LIMITS, is_shutdown_requested, self._sleep),
+            base_url,
+            max_pages=max_pages,
+        )
