@@ -33,10 +33,11 @@ def test_gjirafa50_strategy_maps_product_to_entry() -> None:
     assert entry.source_metrics == (SourceMetric("Price", "13.990 MKD."),)
 
 
-def test_gjirafa50_strategy_remembers_the_newest_product_per_shop(
+def test_gjirafa50_strategy_reads_back_to_the_scan_before_last_per_shop(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     known: list[tuple[str, int | None]] = []
+    newest = iter((42, 52, 62, 72, 7))
 
     def fetch(
         _client: Gjirafa50CatalogClient,
@@ -46,9 +47,9 @@ def test_gjirafa50_strategy_remembers_the_newest_product_per_shop(
         **_options: object,
     ) -> tuple[Gjirafa50Product, ...]:
         known.append((url, newest_known_id))
-        return tuple(
+        return (
             Gjirafa50Product(
-                id=product_id,
+                id=next(newest),
                 title="Laptop",
                 link="https://gjirafa50.mk/laptop",
                 image_url=None,
@@ -56,18 +57,19 @@ def test_gjirafa50_strategy_remembers_the_newest_product_per_shop(
                 currency="MKD",
                 formatted_price="1 MKD.",
                 observed_at=datetime(2026, 12, 23, tzinfo=UTC),
-            )
-            for product_id in (41, 42)
+            ),
         )
 
     monkeypatch.setattr(Gjirafa50CatalogClient, "fetch_latest_products", fetch)
     strategy = Gjirafa50Strategy()
 
-    for url in ("https://a.example/", "https://a.example/", "https://b.example/"):
+    for url in ("https://a.example/",) * 4 + ("https://b.example/",):
         strategy.fetch_entries(url)
 
     assert known == [
         ("https://a.example/", None),
         ("https://a.example/", 42),
+        ("https://a.example/", 42),
+        ("https://a.example/", 52),
         ("https://b.example/", None),
     ]

@@ -1,5 +1,6 @@
 """Gjirafa50 newest-product strategy."""
 
+from collections import defaultdict, deque
 from collections.abc import Callable
 from typing import final, override
 
@@ -22,17 +23,22 @@ class Gjirafa50Strategy(ScraperStrategy):
         is_shutdown_requested: Callable[[], bool] = lambda: False,
     ) -> None:
         self._is_shutdown_requested = is_shutdown_requested
-        self._newest_ids: dict[str, int] = {}
+        # Newest IDs of the last two scans. Reading back to the older one lets a
+        # product whose delivery failed be tried again.
+        self._newest_ids: defaultdict[str, deque[int]] = defaultdict(
+            lambda: deque(maxlen=2),
+        )
 
     @override
     def fetch_entries(self, url: str) -> tuple[list[Gjirafa50Product], str]:
+        newest_ids = self._newest_ids[url]
         products = Gjirafa50CatalogClient().fetch_latest_products(
             url,
             is_shutdown_requested=self._is_shutdown_requested,
-            newest_known_id=self._newest_ids.get(url),
+            newest_known_id=newest_ids[0] if newest_ids else None,
         )
         if products:
-            self._newest_ids[url] = max(product.id for product in products)
+            newest_ids.append(max(product.id for product in products))
         return list(products), GJIRAFA50_LABEL
 
     @override

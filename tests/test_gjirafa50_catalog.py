@@ -92,19 +92,22 @@ def latest_ids(
     *,
     newest_id: int,
     newest_known_id: int | None,
+    added_after_page_two: int = 0,
 ) -> tuple[list[int], int]:
     """Read a 2,000-product listing whose newest product has the given ID."""
     ids = list(range(newest_id, newest_id - 2_000, -1))
+    grown = [*range(newest_id + added_after_page_two, newest_id, -1), *ids]
     get = RecordingGet(
         [
             StubResponse(
                 catalog_payload(
-                    len(ids),
-                    [(product_id, 1_000) for product_id in ids[start : start + 24]],
+                    len(listing),
+                    [(product_id, 1_000) for product_id in listing[start : start + 24]],
                     total_pages=84,
                 ),
             )
             for start in range(0, 24 * 30, 24)
+            for listing in [ids if start < 48 else grown]
         ],
     )
     monkeypatch.setattr(gjirafa50_http, "_create_session", lambda: get)
@@ -141,6 +144,19 @@ def test_latest_products_reach_back_to_the_newest_known_one(
 
     assert ids == list(range(oldest_returned, 5_001))
     assert requested == pages
+
+
+def test_latest_products_leave_no_gap_when_the_shop_adds_more_during_the_scan(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ids, _ = latest_ids(
+        monkeypatch,
+        newest_id=5_000,
+        newest_known_id=4_900,
+        added_after_page_two=10,
+    )
+
+    assert ids == list(range(4_901, 5_001))
 
 
 def test_latest_products_stops_before_request_when_shutdown_is_requested(

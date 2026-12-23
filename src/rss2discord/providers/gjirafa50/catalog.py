@@ -255,7 +255,7 @@ class Gjirafa50CatalogClient:
     ) -> tuple[Gjirafa50Product, ...]:
         """Return the latest window, oldest first.
 
-        The listing is ordered by product ID. Given the newest ID of the last
+        The listing is ordered by product ID. Given the newest ID of an earlier
         scan, the window grows to include every product added since then.
         """
         root_url = Gjirafa50HttpClient.normalize_root_url(url)
@@ -280,10 +280,12 @@ class Gjirafa50CatalogClient:
                 page = fetched.page
                 if expected_total is None:
                     expected_total = page.total_hits
-                elif page.total_hits != expected_total:
+                elif newest_known_id is None and page.total_hits != expected_total:
                     # The live catalog can change between page requests. The
                     # pages read so far are still a valid latest window, so keep
-                    # them instead of failing the entire discovery scan.
+                    # them instead of failing the entire discovery scan. With a
+                    # known product to reach, reading on is safe: a shifted page
+                    # only repeats products, and stopping would skip some.
                     logger.info(
                         "Gjirafa50 latest window changed during scan "
                         "(page 1 total=%d, page %d total=%d); "
@@ -318,8 +320,7 @@ class Gjirafa50CatalogClient:
                     break
                 if seen_cards >= GJIRAFA50_WINDOW_SIZE and (
                     newest_known_id is None
-                    or not page.products
-                    or page.products[-1].id <= newest_known_id
+                    or any(product.id <= newest_known_id for product in page.products)
                 ):
                     break
         window = products[:GJIRAFA50_WINDOW_SIZE]
