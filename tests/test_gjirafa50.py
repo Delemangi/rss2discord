@@ -1,12 +1,15 @@
 from datetime import UTC, datetime
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 
+from rss2discord.delivery_store import DeliveryStore
 from rss2discord.models import SourceMetric
 from rss2discord.providers.gjirafa50.catalog import Gjirafa50CatalogClient
 from rss2discord.providers.gjirafa50.models import Gjirafa50Product
 from rss2discord.providers.gjirafa50.strategy import Gjirafa50Strategy
+from tests.app_helpers import FakeSender, make_app, make_feed
 
 
 def test_gjirafa50_strategy_maps_product_to_entry() -> None:
@@ -73,3 +76,45 @@ def test_gjirafa50_strategy_reads_back_to_the_scan_before_last_per_shop(
         ("https://a.example/", 52),
         ("https://b.example/", None),
     ]
+
+
+def test_gjirafa50_continues_from_the_newest_posted_product_after_a_restart(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    known: list[int | None] = []
+
+    def fetch(
+        _client: Gjirafa50CatalogClient,
+        _url: str,
+        *,
+        newest_known_id: int | None,
+        **_options: object,
+    ) -> tuple[Gjirafa50Product, ...]:
+        known.append(newest_known_id)
+        return (
+            Gjirafa50Product(
+                id=1_000,
+                title="Laptop",
+                link="https://gjirafa50.mk/laptop",
+                image_url=None,
+                price=Decimal(1),
+                currency="MKD",
+                formatted_price="1 MKD.",
+                observed_at=datetime.now(UTC),
+            ),
+        )
+
+    monkeypatch.setattr(Gjirafa50CatalogClient, "fetch_latest_products", fetch)
+    feed = make_feed("shop")
+    with DeliveryStore(tmp_path / "state.db") as store:
+        # The first scan only records what is there.
+        sender = FakeSender([True])
+        make_app(store, sender, Gjirafa50Strategy(), (feed,)).process_feed(feed)
+        assert sender.messages == []
+        # IDs compare as numbers: 999 is older than 1000.
+        store.mark_delivered_many(feed.id, ("999",))
+
+        make_app(store, sender, Gjirafa50Strategy(), (feed,)).process_feed(feed)
+
+    assert known == [None, 1_000]

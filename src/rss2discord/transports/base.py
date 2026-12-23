@@ -1,5 +1,6 @@
 import re
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from datetime import UTC, datetime
 from html import unescape
 from typing import Any
@@ -58,6 +59,16 @@ class ScraperStrategy(ABC):
 
         Returns:
             The normalized entry data
+        """
+
+    def restore_position(  # noqa: B027
+        self,
+        url: str,
+        load_delivered_ids: Callable[[], set[str]],
+    ) -> None:
+        """Pick up where the last run stopped, before a scan of the given URL.
+
+        Only providers that remember how far they have read need this.
         """
 
     def get_initialization_entry_ids(self, entries: list[Any]) -> set[EntryId]:
