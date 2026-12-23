@@ -20,7 +20,7 @@ DEFAULT_MINIMUM_POINTS: Final = "100"
 # Matches how many stories the Hacker News adapter enriches in one scan.
 MAX_SHOW_HN_POSTS: Final = 30
 MAX_SHOW_HN_RESPONSE_BYTES: Final = 4 * 1024 * 1024
-_POINTS: Final = re.compile(r"[1-9][0-9]{0,4}", re.ASCII)
+_POINTS: Final = re.compile(r"[1-9]\d{0,4}", re.ASCII)
 
 SCAN_LIMITS: Final = PacedScanLimits(
     label=SHOW_HN_LABEL,
