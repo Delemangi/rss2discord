@@ -7,7 +7,6 @@ from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
-import requests
 
 from rss2discord.fetch_errors import FeedFetchError
 from rss2discord.models import EntryId, SourceMetric
@@ -15,7 +14,6 @@ from rss2discord.providers.wolfinet import catalog as wolfinet_catalog
 from rss2discord.providers.wolfinet.bounds import (
     MAX_WOLFINET_LATEST_PAGES,
     MAX_WOLFINET_PAGES,
-    MAX_WOLFINET_RESPONSE_BYTES,
     WOLFINET_INTER_REQUEST_DELAY,
     WOLFINET_LABEL,
     WOLFINET_PRODUCTS_PER_PAGE,
@@ -28,9 +26,23 @@ from rss2discord.providers.wolfinet.catalog import (
 from rss2discord.providers.wolfinet.models import WolfinetProduct
 from rss2discord.providers.wolfinet.strategy import WolfinetStrategy
 from rss2discord.retries import FeedFetchInterruptedError
+from rss2discord.transports import paced_scan
 
 BASE_URL = "https://wolfinet.com.mk/en/shop"
 OBSERVED_AT = datetime(2026, 11, 20, 12, 0, tzinfo=UTC)
+
+
+def serve_pages(
+    monkeypatch: pytest.MonkeyPatch,
+    fetch_page: Callable[[str], tuple[WolfinetProduct, ...]],
+) -> None:
+    """Serve one parsed page per URL in place of the network and the parser."""
+    monkeypatch.setattr(
+        paced_scan.PacedScan,
+        "fetch",
+        lambda _scan, url: url.encode(),
+    )
+    monkeypatch.setattr(wolfinet_catalog, "parse_wolfinet_page", fetch_page)
 
 
 def product(
@@ -164,16 +176,11 @@ def test_wolfinet_catalog_dedupes_ids_and_stops_on_an_empty_page(
     }
     calls: list[str] = []
 
-    def fetch_page(
-        url: str,
-        *,
-        remaining_bytes: int,
-    ) -> tuple[tuple[WolfinetProduct, ...], int]:
-        del remaining_bytes
+    def fetch_page(url: str) -> tuple[WolfinetProduct, ...]:
         calls.append(url)
-        return pages[url], 1
+        return pages[url]
 
-    monkeypatch.setattr(WolfinetCatalogClient, "_fetch_page", staticmethod(fetch_page))
+    serve_pages(monkeypatch, fetch_page)
 
     products = WolfinetCatalogClient(sleep=lambda _seconds: None).fetch_catalog(
         BASE_URL,
@@ -197,16 +204,11 @@ def test_wolfinet_catalog_stops_at_the_page_cap(
 ) -> None:
     calls: list[str] = []
 
-    def fetch_page(
-        url: str,
-        *,
-        remaining_bytes: int,
-    ) -> tuple[tuple[WolfinetProduct, ...], int]:
-        del remaining_bytes
+    def fetch_page(url: str) -> tuple[WolfinetProduct, ...]:
         calls.append(url)
-        return (product(str(_page_number(url))),), 1
+        return (product(str(_page_number(url))),)
 
-    monkeypatch.setattr(WolfinetCatalogClient, "_fetch_page", staticmethod(fetch_page))
+    serve_pages(monkeypatch, fetch_page)
 
     products = WolfinetCatalogClient(sleep=lambda _seconds: None).fetch_catalog(
         BASE_URL,
@@ -227,16 +229,11 @@ def test_wolfinet_latest_reads_two_pages_deduped(
     }
     calls: list[str] = []
 
-    def fetch_page(
-        url: str,
-        *,
-        remaining_bytes: int,
-    ) -> tuple[tuple[WolfinetProduct, ...], int]:
-        del remaining_bytes
+    def fetch_page(url: str) -> tuple[WolfinetProduct, ...]:
         calls.append(url)
-        return pages[url], 1
+        return pages[url]
 
-    monkeypatch.setattr(WolfinetCatalogClient, "_fetch_page", staticmethod(fetch_page))
+    serve_pages(monkeypatch, fetch_page)
 
     products = WolfinetCatalogClient(sleep=lambda _seconds: None).fetch_latest(BASE_URL)
 
@@ -250,16 +247,11 @@ def test_wolfinet_latest_stops_when_the_first_page_is_empty(
 ) -> None:
     calls: list[str] = []
 
-    def fetch_page(
-        url: str,
-        *,
-        remaining_bytes: int,
-    ) -> tuple[tuple[WolfinetProduct, ...], int]:
-        del remaining_bytes
+    def fetch_page(url: str) -> tuple[WolfinetProduct, ...]:
         calls.append(url)
-        return (), 1
+        return ()
 
-    monkeypatch.setattr(WolfinetCatalogClient, "_fetch_page", staticmethod(fetch_page))
+    serve_pages(monkeypatch, fetch_page)
 
     products = WolfinetCatalogClient(sleep=lambda _seconds: None).fetch_latest(BASE_URL)
 
@@ -272,15 +264,10 @@ def test_wolfinet_catalog_uses_the_polite_inter_page_delay(
 ) -> None:
     sleeps: list[float] = []
 
-    def fetch_page(
-        url: str,
-        *,
-        remaining_bytes: int,
-    ) -> tuple[tuple[WolfinetProduct, ...], int]:
-        del remaining_bytes
-        return (product(str(_page_number(url))),), 1
+    def fetch_page(url: str) -> tuple[WolfinetProduct, ...]:
+        return (product(str(_page_number(url))),)
 
-    monkeypatch.setattr(WolfinetCatalogClient, "_fetch_page", staticmethod(fetch_page))
+    serve_pages(monkeypatch, fetch_page)
 
     WolfinetCatalogClient(sleep=sleeps.append).fetch_latest(BASE_URL)
 
@@ -294,91 +281,3 @@ def test_wolfinet_catalog_observes_shutdown_before_fetching() -> None:
             BASE_URL,
             is_shutdown_requested=lambda: True,
         )
-
-
-class FakeResponse:
-    def __init__(
-        self,
-        status_code: int,
-        *,
-        content_length: int | None = None,
-        body: bytes = b"",
-    ) -> None:
-        self.status_code = status_code
-        self.headers = (
-            {} if content_length is None else {"Content-Length": str(content_length)}
-        )
-        self.url = BASE_URL
-        self.encoding = "utf-8"
-        self._body = body
-
-    def iter_content(self, chunk_size: int) -> list[bytes]:
-        del chunk_size
-        return [self._body]
-
-    def close(self) -> None:
-        return None
-
-
-@pytest.mark.parametrize(
-    ("status_code", "retryable"),
-    [(404, False), (429, True), (503, True)],
-)
-def test_wolfinet_http_errors_map_to_feed_fetch_errors(
-    monkeypatch: pytest.MonkeyPatch,
-    status_code: int,
-    retryable: bool,
-) -> None:
-    monkeypatch.setattr(
-        wolfinet_catalog.requests,
-        "get",
-        lambda *_args, **_kwargs: FakeResponse(status_code),
-    )
-
-    with pytest.raises(FeedFetchError) as error:
-        WolfinetCatalogClient._fetch_html(
-            page_url(BASE_URL, 1),
-            remaining_bytes=MAX_WOLFINET_RESPONSE_BYTES,
-        )
-
-    assert error.value.cause_type == "HTTPError"
-    assert error.value.status_code == status_code
-    assert error.value.retryable is retryable
-
-
-def test_wolfinet_timeouts_map_to_retryable_errors(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    def timeout(*_args: object, **_kwargs: object) -> FakeResponse:
-        raise requests.Timeout("slow")
-
-    monkeypatch.setattr(wolfinet_catalog.requests, "get", timeout)
-
-    with pytest.raises(FeedFetchError) as error:
-        WolfinetCatalogClient._fetch_html(
-            page_url(BASE_URL, 1),
-            remaining_bytes=MAX_WOLFINET_RESPONSE_BYTES,
-        )
-
-    assert error.value.retryable is True
-
-
-def test_wolfinet_oversized_responses_are_rejected(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(
-        wolfinet_catalog.requests,
-        "get",
-        lambda *_args, **_kwargs: FakeResponse(
-            200,
-            content_length=MAX_WOLFINET_RESPONSE_BYTES + 1,
-        ),
-    )
-
-    with pytest.raises(FeedFetchError) as error:
-        WolfinetCatalogClient._fetch_html(
-            page_url(BASE_URL, 1),
-            remaining_bytes=MAX_WOLFINET_RESPONSE_BYTES,
-        )
-
-    assert error.value.cause_type == "ResponseTooLarge"
