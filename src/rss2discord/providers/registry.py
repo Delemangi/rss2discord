@@ -433,9 +433,13 @@ _STRATEGY_SPECS: Final[dict[str, StrategySpec]] = {
         discovery=lambda dependencies: ShopifyStrategy(
             dependencies.is_shutdown_requested,
         ),
-        price_monitor=lambda feed, dependencies: ShopifyPriceMonitor(
+        price_monitor=lambda feed, dependencies: BackgroundPriceMonitor(
             feed,
-            _monitor_dependencies(ShopifyCatalogClient(), dependencies),
+            dependencies,
+            lambda worker_feed, worker_dependencies: ShopifyPriceMonitor(
+                worker_feed,
+                _monitor_dependencies(ShopifyCatalogClient(), worker_dependencies),
+            ),
         ),
     ),
     "ekupi": StrategySpec(

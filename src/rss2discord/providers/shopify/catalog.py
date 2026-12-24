@@ -5,7 +5,10 @@ import logging
 import re
 import time
 from collections.abc import Callable
+from dataclasses import replace
+from datetime import UTC, datetime
 from ipaddress import ip_address
+from itertools import pairwise
 from typing import Final
 from urllib.parse import urlencode, urlsplit, urlunsplit
 
@@ -13,12 +16,15 @@ from pydantic import ValidationError
 
 from rss2discord.providers.catalog_dedupe import append_unique_products
 from rss2discord.providers.shopify.bounds import (
+    MAX_SHOPIFY_CATALOG_SCAN_SECONDS,
     MAX_SHOPIFY_PAGES,
     MAX_SHOPIFY_RESPONSE_BYTES,
     MAX_SHOPIFY_RESPONSE_SECONDS,
     MAX_SHOPIFY_SCAN_BYTES,
     MAX_SHOPIFY_SCAN_SECONDS,
     MAX_SHOPIFY_VARIANTS,
+    SHOPIFY_CATALOG_THROTTLE_RETRIES,
+    SHOPIFY_DISCOVERY_WINDOW,
     SHOPIFY_LABEL,
     SHOPIFY_PAGE_DELAY_SECONDS,
     SHOPIFY_PAGE_SIZE,
@@ -78,10 +84,11 @@ class ShopifyCatalogClient:
         url: str,
         is_shutdown_requested: Callable[[], bool] = lambda: False,
     ) -> tuple[ShopifyProduct, ...]:
-        """Return the catalog oldest-published first for discovery."""
+        """Return recently published products, oldest first, for discovery."""
         products = self._scan_catalog(
             normalize_store_url(url),
             is_shutdown_requested,
+            published_since=datetime.now(UTC) - SHOPIFY_DISCOVERY_WINDOW,
         )
         return tuple(
             sorted(
@@ -102,16 +109,38 @@ class ShopifyCatalogClient:
     ) -> tuple[ShopifyProduct, ...]:
         """Fetch the complete catalog, restarting every retry from page one."""
         store = normalize_store_url(url)
-        return retry_policy.execute(
-            lambda: self._scan_catalog(store, is_shutdown_requested),
-        )
+
+        def scan() -> tuple[ShopifyProduct, ...]:
+            try:
+                return self._scan_catalog(
+                    store,
+                    is_shutdown_requested,
+                    limits=_CATALOG_SCAN_LIMITS,
+                )
+            except FeedFetchError as error:
+                # Timed refusals were already waited out in place; starting
+                # over would only add more requests.
+                if error.status_code == 429 and error.retry_after is not None:
+                    error.retries_exhausted = True
+                raise
+
+        return retry_policy.execute(scan)
 
     def _scan_catalog(
         self,
         store: ShopifyStore,
         is_shutdown_requested: Callable[[], bool],
+        *,
+        published_since: datetime | None = None,
+        limits: PacedScanLimits | None = None,
     ) -> tuple[ShopifyProduct, ...]:
-        scan = _Scan(store, is_shutdown_requested, self._sleep)
+        """Read every page, or stop once a newest-first listing is old enough."""
+        scan = _Scan(
+            store,
+            is_shutdown_requested,
+            self._sleep,
+            limits or _SCAN_LIMITS,
+        )
         currency = scan.fetch_currency()
         products: list[ShopifyProduct] = []
         seen: dict[str, ShopifyProduct] = {}
@@ -135,7 +164,10 @@ class ShopifyCatalogClient:
             variants += sum(len(product.variants) for product in page_products)
             if variants > MAX_SHOPIFY_VARIANTS:
                 raise FeedFetchError(SHOPIFY_LABEL, "VariantLimitExceeded")
-            if len(raw_products) < SHOPIFY_PAGE_SIZE:
+            if len(raw_products) < SHOPIFY_PAGE_SIZE or (
+                published_since is not None
+                and _reaches_back_to(products, published_since)
+            ):
                 if skipped:
                     logger.warning(
                         "Shopify store %s: skipped %d malformed products",
@@ -144,6 +176,20 @@ class ShopifyCatalogClient:
                     )
                 return tuple(products)
         raise FeedFetchError(SHOPIFY_LABEL, "PageLimitExceeded")
+
+
+def _reaches_back_to(products: list[ShopifyProduct], since: datetime) -> bool:
+    """Whether a newest-first listing has passed the given date.
+
+    A collection can use another order, and then only a full read is safe.
+    """
+    published = [product.published_at for product in products if product.published_at]
+    return (
+        len(published) == len(products)
+        and bool(published)
+        and published[-1] < since
+        and all(newer >= older for newer, older in pairwise(published))
+    )
 
 
 def _parse_page(
@@ -176,6 +222,11 @@ _SCAN_LIMITS: Final = PacedScanLimits(
     accept="application/json",
     response_seconds=MAX_SHOPIFY_RESPONSE_SECONDS,
 )
+_CATALOG_SCAN_LIMITS: Final = replace(
+    _SCAN_LIMITS,
+    max_seconds=MAX_SHOPIFY_CATALOG_SCAN_SECONDS,
+    throttle_retries=SHOPIFY_CATALOG_THROTTLE_RETRIES,
+)
 
 
 class _Scan(PacedScan):
@@ -186,8 +237,9 @@ class _Scan(PacedScan):
         store: ShopifyStore,
         is_shutdown_requested: Callable[[], bool],
         sleep: Callable[[float], None],
+        limits: PacedScanLimits,
     ) -> None:
-        super().__init__(_SCAN_LIMITS, is_shutdown_requested, sleep)
+        super().__init__(limits, is_shutdown_requested, sleep)
         self._store = store
 
     def fetch_currency(self) -> str:

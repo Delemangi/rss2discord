@@ -1,6 +1,7 @@
 import json
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import TracebackType
 from typing import Self
@@ -42,6 +43,7 @@ ROOT = "https://shop.example/"
 STORE = ShopifyStore("https://shop.example", "shop.example", "/products.json")
 IMAGE = "https://cdn.shopify.com/s/files/1/0591/files/phone.jpg?v=1"
 META = {"currency": "MKD"}
+RECENTLY = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
 type Json = dict[str, object]
 
 
@@ -68,7 +70,7 @@ def raw_product(
     product_id: int,
     *variants: Json,
     handle: str | None = None,
-    published_at: str = "2026-12-01T10:00:00+01:00",
+    published_at: str = RECENTLY,
     images: tuple[str, ...] = (IMAGE,),
 ) -> Json:
     return {
@@ -183,6 +185,85 @@ def test_shopify_scans_every_page_and_pauses_between_them(
     assert {product.currency for product in catalog} == {"MKD"}
     assert len(requested) == 3
     assert sum(sleeps) == 3.0
+
+
+def dated(product_id: int, days_ago: int) -> Json:
+    published = datetime.now(UTC) - timedelta(days=days_ago)
+    return raw_product(product_id, published_at=published.isoformat())
+
+
+@pytest.mark.parametrize(
+    ("ages", "found"),
+    [
+        # Newest first: page two already passes 14 days, so page three is skipped.
+        ((1, 2, 3, 20, 30, 40), ["4", "3", "2", "1"]),
+        # Any other order says nothing about later pages, so all are read.
+        ((30, 2, 40, 20, 3, 1), ["3", "1", "4", "5", "2", "6"]),
+    ],
+)
+def test_shopify_discovery_stops_once_a_newest_first_listing_is_old_enough(
+    monkeypatch: pytest.MonkeyPatch,
+    ages: tuple[int, ...],
+    found: list[str],
+) -> None:
+    items = [dated(number, age) for number, age in enumerate(ages, start=1)]
+    requested = serve(
+        monkeypatch,
+        {
+            "/meta.json": META,
+            "/products.json?limit=2&page=1": products(*items[:2]),
+            "/products.json?limit=2&page=2": products(*items[2:4]),
+            "/products.json?limit=2&page=3": products(*items[4:]),
+            "/products.json?limit=2&page=4": products(),
+        },
+    )
+
+    catalog = client().fetch_latest_products(ROOT)
+
+    assert [product.product_id for product in catalog] == found
+    assert len(requested) == (3 if len(found) == 4 else 5)
+
+
+def test_shopify_price_scan_outlasts_a_long_throttle_without_starting_over(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    refusals = {"left": 10}
+    requested: list[str] = []
+
+    def request(_scan: object, url: str, *, timeout: float) -> bytes:
+        del timeout
+        requested.append(url)
+        if "meta.json" in url:
+            return json.dumps(META).encode()
+        if refusals["left"] == 0:
+            return json.dumps(products(raw_product(1))).encode()
+        refusals["left"] -= 1
+        raise FeedFetchError(
+            "Shopify",
+            "HTTPError",
+            status_code=429,
+            retryable=True,
+            retry_after=60,
+        )
+
+    monkeypatch.setattr(shopify_catalog._Scan, "_request", request)
+    policy = FetchRetryPolicy(sleep=lambda _: True, on_retry=lambda *_: None)
+
+    def scan() -> tuple[ShopifyProduct, ...]:
+        return client().fetch_catalog(
+            ROOT,
+            retry_policy=policy,
+            is_shutdown_requested=lambda: False,
+        )
+
+    assert [product.product_id for product in scan()] == ["1"]
+
+    # A store that keeps refusing fails once, not once per outer attempt.
+    refusals["left"] = 1_000
+    requested.clear()
+    with pytest.raises(FeedFetchError, match="HTTP 429"):
+        scan()
+    assert len(requested) == 1 + 11
 
 
 def test_shopify_stops_on_an_empty_page(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -77,7 +77,6 @@ from rss2discord.providers.riversoft.prices import RiverSoftPriceMonitor
 from rss2discord.providers.riversoft.strategy import RiverSoftStrategy
 from rss2discord.providers.setec.prices import SetecPriceMonitor
 from rss2discord.providers.setec.strategy import SetecStrategy
-from rss2discord.providers.shopify.prices import ShopifyPriceMonitor
 from rss2discord.providers.shopify.strategy import ShopifyStrategy
 from rss2discord.providers.show_hn.strategy import ShowHnStrategy
 from rss2discord.providers.statuspage.strategy import StatuspageStrategy
@@ -168,7 +167,7 @@ EXPECTED_MONITOR_TYPES: dict[str, type[object]] = {
     "loging": LogingPriceMonitor,
     "phones_mk": PhonesMkPriceMonitor,
     "riversoft": RiverSoftPriceMonitor,
-    "shopify": ShopifyPriceMonitor,
+    "shopify": BackgroundPriceMonitor,
     "woocommerce": WooCommercePriceMonitor,
 }
 
