@@ -133,7 +133,9 @@ def _is_marked(card: Tag, reason: str) -> bool:
 
 def _flair(card: Tag) -> str | None:
     flair = card.find("shreddit-post-flair")
-    return (" ".join(flair.get_text().split()) or None) if flair is not None else None
+    if flair is None:
+        return None
+    return " ".join(flair.get_text().split()) or None
 
 
 def _primary_image(card: Tag) -> str | None:

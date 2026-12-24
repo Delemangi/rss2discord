@@ -126,10 +126,11 @@ def test_scan_stops_at_the_monthly_limit() -> None:
     full = [{"id": "a", "dataset_size": 1, "errors": 0}] * 1_000
     failed = [{"id": "b", "errors": 1}, {"id": "c"}]
     session = ApiSession(full, failed)
+    client = make_client(session, monthly_limit=1_002)
 
     # When
     with pytest.raises(FeedFetchError) as caught:
-        make_client(session, monthly_limit=1_002).fetch_listing(SCOPE)
+        client.fetch_listing(SCOPE)
 
     # Then
     assert caught.value.cause_type == "MonthlyLimitReached"
@@ -149,10 +150,11 @@ def test_scan_may_use_the_last_credit() -> None:
 def test_scan_spends_nothing_when_usage_is_unknown(usage: object) -> None:
     # Given
     session = ApiSession(usage)
+    client = make_client(session)
 
     # When
     with pytest.raises(FeedFetchError) as caught:
-        make_client(session).fetch_listing(SCOPE)
+        client.fetch_listing(SCOPE)
 
     # Then
     assert not caught.value.retryable
@@ -198,10 +200,11 @@ def test_collection_survives_temporary_status_failures() -> None:
 def test_failed_jobs_are_not_started_twice(replies: list[object], cause: str) -> None:
     # Given
     session = ApiSession([], *replies)
+    client = make_client(session)
 
     # When
     with pytest.raises(FeedFetchError) as caught:
-        make_client(session).fetch_listing(SCOPE)
+        client.fetch_listing(SCOPE)
 
     # Then
     assert caught.value.cause_type == cause
@@ -229,8 +232,9 @@ def test_api_key_comes_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> 
     # Then
     assert session.calls[0][2]["headers"] == {"Authorization": "Bearer env-key"}
     monkeypatch.delenv("BRIGHTDATA_API_KEY")
+    client = make_client(ApiSession(), api_key=None)
     with pytest.raises(FeedFetchError, match="MissingApiKey"):
-        make_client(ApiSession(), api_key=None).fetch_listing(SCOPE)
+        client.fetch_listing(SCOPE)
 
 
 def test_text_posts_keep_their_paragraphs_and_flair() -> None:
@@ -309,8 +313,10 @@ def test_adult_spoiler_and_deleted_posts_are_skipped() -> None:
 def test_other_sorts_send_no_request() -> None:
     # Given
     session = ApiSession()
+    client = make_client(session)
+    scope = RedditScope(subreddit="mkd", sort="hot")
 
     # When / Then
     with pytest.raises(FeedFetchError, match="UnsupportedSort"):
-        make_client(session).fetch_listing(RedditScope(subreddit="mkd", sort="hot"))
+        client.fetch_listing(scope)
     assert not session.calls
