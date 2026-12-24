@@ -19,6 +19,7 @@ from rss2discord.price_notifications import (
     PriceNotificationDeliveryResult,
     PriceNotificationRecord,
 )
+from rss2discord.watchlist import send_watchlist_copy
 
 from .contracts import (
     DeliverablePriceChange,
@@ -149,6 +150,7 @@ def _deliver_inline_change[PriceChangeT: DeliverablePriceChange](
     if result is DiscordDeliveryResult.DELIVERED:
         _persist_delivered_snapshot(change, dependencies)
         _copy_deal(dependencies, message, change.current)
+        _copy_watched(dependencies, message)
         return PriceDeliveryOutcome.DELIVERED, history_contexts, True
     if result is DiscordDeliveryResult.INTERRUPTED:
         return PriceDeliveryOutcome.INTERRUPTED, history_contexts, False
@@ -380,6 +382,7 @@ def _deliver_inline_cards(
         if result is DiscordDeliveryResult.DELIVERED:
             _mark_sent(dependencies, (record.notification_id,))
             _copy_deal(dependencies, message, _record_snapshot(record))
+            _copy_watched(dependencies, message)
             delay_before_next = True
             continue
         if result is DiscordDeliveryResult.INTERRUPTED:
@@ -421,6 +424,18 @@ def _deliver_digest(
     except Exception:  # noqa: RUF100  # noqa: BROAD_EXCEPT_OK
         # The digest is delivered; a failed best-effort copy must not undo that.
         logger.exception("Deal copies for feed %s failed", feed.id)
+    for record in records:
+        if dependencies.delivery.is_shutdown_requested():
+            break
+        if _copy_watched(
+            dependencies,
+            WebhookMessage(
+                feed=feed,
+                entry=record.entry,
+                source_title=record.source_title,
+            ),
+        ) and not _wait_before_next(dependencies, True):
+            break
     return PriceNotificationDeliveryResult.DRAINED
 
 
@@ -476,6 +491,18 @@ def _send_digest_deals(
         # Repeats of a just-posted product are skipped without using a slot.
         if _copy_deal(dependencies, message, current):
             copied += 1
+
+
+def _copy_watched(
+    dependencies: PriceChangeDeliveryDependencies,
+    message: WebhookMessage,
+) -> bool:
+    return send_watchlist_copy(
+        message,
+        dependencies.delivery.watchlist,
+        dependencies.sender,
+        dependencies.delivery.sleep,
+    )
 
 
 def _copy_deal(

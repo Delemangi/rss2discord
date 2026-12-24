@@ -77,6 +77,21 @@ log_file_count: 5
 #     EUR: 15
 #   exclude_feeds: [] # Feed IDs that never post deals.
 
+# Optional watchlist channel. New products, price drops, restocks, and
+# marketplace ads whose title contains an item's match text are also posted to
+# this webhook. The text never matches inside a longer number. Price rises and
+# entries without a price are skipped, except ads on Pazar3, Reklama5, and IT.mk
+# Oglasnik, where sellers often leave the price out. Copies are best effort: a
+# failed copy is logged and not retried.
+# watchlist:
+#   webhook_ref: watchlist # Or webhook: "https://discord.com/api/webhooks/..."
+#   mention_user_id: "YOUR_DISCORD_USER_ID" # Optional; pings you with each post.
+#   items:
+#     - name: "RTX 5090"
+#       match: "5090"
+#       exclude: [] # Skip titles containing any of these, such as "laptop".
+#       min_price_mkd: 60000 # Keeps out accessories; euro prices are converted.
+
 # Optional AI deals for Pazar3 and Reklama5. Each delivered listing is sent to
 # an OpenAI-compatible chat model (OpenCode Go by default), which identifies
 # the product and rejects wanted ads, swaps, replicas, broken items, dealer
