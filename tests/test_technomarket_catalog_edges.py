@@ -63,7 +63,7 @@ class _Response:
             raise curl_requests.exceptions.HTTPError(str(self.status_code))
 
 
-def test_technomarket_perform_request_passes_options(
+def test_catalog_get_passes_options(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     calls: dict[str, object] = {}
@@ -77,7 +77,7 @@ def test_technomarket_perform_request_passes_options(
         return len(chunk)
 
     monkeypatch.setattr(technomarket_catalog.curl_requests, "get", fake_get)
-    technomarket_catalog._perform_request(
+    technomarket_catalog.perform_catalog_get(
         TECHNOMARKET_FEED_URL,
         headers={"Accept": "text/html"},
         timeout=5.0,
@@ -368,7 +368,7 @@ def test_technomarket_fetch_html_tracks_budget(
 ) -> None:
     monkeypatch.setattr(
         technomarket_catalog,
-        "_perform_request",
+        "perform_catalog_get",
         lambda url, **kwargs: _Response(),
     )
     budget = ScanBudget.start(
@@ -400,7 +400,7 @@ def test_technomarket_request_html_reraises_feed_errors(
     error = FeedFetchError("Technomarket", "InvalidResponse")
     monkeypatch.setattr(
         technomarket_catalog,
-        "_perform_request",
+        "perform_catalog_get",
         lambda url, **kwargs: (_ for _ in ()).throw(error),
     )
 
@@ -424,7 +424,7 @@ def test_technomarket_request_html_wraps_transport_errors(
 ) -> None:
     monkeypatch.setattr(
         technomarket_catalog,
-        "_perform_request",
+        "perform_catalog_get",
         lambda url, **kwargs: (_ for _ in ()).throw(error),
     )
 
@@ -445,7 +445,7 @@ def test_technomarket_request_html_prefers_callback_abort(
         callback(b"1234")
         raise curl_requests.exceptions.RequestException("down")
 
-    monkeypatch.setattr(technomarket_catalog, "_perform_request", oversized)
+    monkeypatch.setattr(technomarket_catalog, "perform_catalog_get", oversized)
 
     with pytest.raises(FeedFetchError, match="ResponseTooLarge"):
         TechnomarketCatalogClient._fetch_html(TECHNOMARKET_FEED_URL)

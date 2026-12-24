@@ -1,13 +1,13 @@
 """Recognise exceptional price drops and copy them to a shared deals channel."""
 
-import logging
 import re
 from dataclasses import dataclass, replace
 from decimal import ROUND_DOWN, Decimal
 from typing import Final, cast
 
-from rss2discord.configuration import DealsConfig, FeedConfig
-from rss2discord.discord.client import DiscordDeliveryResult, DiscordSender
+from rss2discord.configuration import DealsConfig
+from rss2discord.discord.channel_copy import send_channel_copy
+from rss2discord.discord.client import DiscordSender
 from rss2discord.discord.message import WebhookMessage
 from rss2discord.models import (
     EntryData,
@@ -17,8 +17,6 @@ from rss2discord.models import (
 )
 
 from .contracts import PriceAlertDelivery
-
-logger = logging.getLogger(__name__)
 
 # A drop this far below the usual price is more often a shop's pricing mistake
 # than a sale, so the card says so instead of presenting it as a bargain.
@@ -165,35 +163,14 @@ def send_deal_copy(
     sender: DiscordSender,
     delivery: PriceAlertDelivery,
 ) -> bool:
-    """Repost a delivered deal card to the deals channel, best effort.
-
-    The source channel already has the alert, so a failed copy is logged and
-    dropped rather than retried; retrying would risk reposting the source card.
-    """
+    """Repost a delivered deal card to the deals channel, best effort."""
     rule = delivery.deals
     if rule is None or message.entry.deal_reason is None:
         return False
-    copy = WebhookMessage(
-        feed=cast(
-            FeedConfig,
-            message.feed.model_copy(update={"webhook": rule.webhook}),
-        ),
-        entry=message.entry,
-        source_title=message.source_title,
+    return send_channel_copy(
+        message,
+        rule.webhook,
+        sender,
+        delivery.sleep,
+        channel="deals",
     )
-    try:
-        result = sender.send(copy, delivery.sleep)
-    except Exception:  # noqa: RUF100  # noqa: BROAD_EXCEPT_OK
-        # The source card is delivered; a failed copy must not fail the feed.
-        logger.exception("Deal copy from feed %s failed", message.feed.id)
-        return False
-    if result is DiscordDeliveryResult.DELIVERED:
-        logger.info("Posted deal from feed %s to the deals channel", message.feed.id)
-        return True
-    if result is not DiscordDeliveryResult.INTERRUPTED:
-        logger.warning(
-            "Deal copy from feed %s failed: %s",
-            message.feed.id,
-            result.name,
-        )
-    return False

@@ -291,7 +291,7 @@ def test_technomarket_http_boundary_rejects_redirects_and_large_streams(
         calls.append(kwargs)
         return _Response(302)
 
-    monkeypatch.setattr(technomarket_catalog, "_perform_request", redirect)
+    monkeypatch.setattr(technomarket_catalog, "perform_catalog_get", redirect)
     with pytest.raises(FeedFetchError, match="InvalidRedirect"):
         TechnomarketCatalogClient._fetch_html(TECHNOMARKET_FEED_URL)
     assert calls[0]["allow_redirects"] is False
@@ -305,6 +305,6 @@ def test_technomarket_http_boundary_rejects_redirects_and_large_streams(
         callback(b"1234")
         return _Response()
 
-    monkeypatch.setattr(technomarket_catalog, "_perform_request", oversized)
+    monkeypatch.setattr(technomarket_catalog, "perform_catalog_get", oversized)
     with pytest.raises(FeedFetchError, match="ResponseTooLarge"):
         TechnomarketCatalogClient._fetch_html(TECHNOMARKET_FEED_URL)

@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from rss2discord.providers.denar_price import parse_comma_grouped_mkd
 from rss2discord.providers.proxnet.parser import (
-    parse_mkd_price,
     parse_proxnet_page,
 )
 
@@ -131,7 +131,7 @@ def test_proxnet_parse_mkd_price_accepts_supported_formats(
     value: str,
     expected: Decimal,
 ) -> None:
-    assert parse_mkd_price(value) == expected
+    assert parse_comma_grouped_mkd(value) == expected
 
 
 @pytest.mark.parametrize(
@@ -149,4 +149,4 @@ def test_proxnet_parse_mkd_price_accepts_supported_formats(
 def test_proxnet_parse_mkd_price_rejects_invalid_or_non_positive_values(
     value: str,
 ) -> None:
-    assert parse_mkd_price(value) is None
+    assert parse_comma_grouped_mkd(value) is None

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, datetime
-from decimal import Decimal, InvalidOperation
 from html import unescape
 from typing import Final
 from urllib.parse import urljoin, urlsplit, urlunsplit
@@ -12,10 +11,7 @@ from urllib.parse import urljoin, urlsplit, urlunsplit
 from bs4 import BeautifulSoup, Tag
 
 from rss2discord.fetch_errors import FeedFetchError
-from rss2discord.price_amount import (
-    PriceAmountValidationError,
-    canonicalize_price_amount,
-)
+from rss2discord.providers.denar_price import parse_comma_grouped_mkd
 from rss2discord.providers.proxnet.bounds import (
     PROXNET_HOST,
     PROXNET_LABEL,
@@ -24,16 +20,11 @@ from rss2discord.providers.proxnet.bounds import (
 from rss2discord.providers.proxnet.models import ProxnetPage, ProxnetProduct
 
 __all__ = [
-    "parse_mkd_price",
     "parse_proxnet_page",
     "parse_proxnet_product_card",
 ]
 
 _HTML_PARSER: Final = "html.parser"
-_AMOUNT_RE: Final = re.compile(
-    r"(?<!\d)((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)(?!\d)",
-)
-_CURRENCY_SUFFIX_RE: Final = re.compile(r"\s*(?:ден\.?|MKD\.?)\s*$", re.IGNORECASE)
 _NUMERIC_GROUP_RE: Final = re.compile(r"(?<!\d)(\d+)(?!\d)")
 _ALLOWED_HOSTS: Final = frozenset({"www.proxnet.mk", "proxnet.mk"})
 _PAGE_TITLE_SELECTORS: Final = (
@@ -48,22 +39,6 @@ _LINK_SELECTOR: Final = "a.product-name[href]"
 _IMAGE_SELECTOR: Final = "a.product_img_link img[src]"
 _PRICE_SELECTOR: Final = "span.price.product-price"
 _DESCRIPTION_SELECTOR: Final = "p.product-desc"
-
-
-def parse_mkd_price(value: str) -> Decimal | None:
-    """Parse one bounded Macedonian denar display amount, or return ``None``."""
-    text = " ".join(unescape(value).replace("\xa0", " ").split())
-    text = _CURRENCY_SUFFIX_RE.sub("", text).strip()
-    match = _AMOUNT_RE.fullmatch(text)
-    if match is None:
-        return None
-    normalized = match.group(1).replace(",", "")
-    try:
-        amount = Decimal(normalized)
-        canonicalize_price_amount(amount)
-    except InvalidOperation, PriceAmountValidationError:
-        return None
-    return amount if amount > 0 else None
 
 
 def _text(node: Tag | None) -> str:
@@ -150,7 +125,7 @@ def parse_proxnet_product_card(
     url, product_id = _safe_product_url(str(link.get("href", "")))
     price_node = card.select_one(_PRICE_SELECTOR)
     formatted_price = _text(price_node)
-    amount = parse_mkd_price(formatted_price)
+    amount = parse_comma_grouped_mkd(formatted_price)
     if amount is None or amount <= 0:
         raise FeedFetchError(PROXNET_LABEL, "InvalidPrice")
     image = card.select_one(_IMAGE_SELECTOR)

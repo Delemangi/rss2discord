@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
+from rss2discord.providers.denar_price import parse_comma_grouped_mkd
 from rss2discord.providers.wolfinet.parser import (
     format_wolfinet_price,
     parse_wolfinet_page,
-    parse_wolfinet_price,
 )
 
 FIXTURES = Path(__file__).parent / "fixtures" / "wolfinet"
@@ -122,7 +122,7 @@ def test_wolfinet_parse_price_accepts_supported_formats(
     value: str,
     expected: Decimal,
 ) -> None:
-    assert parse_wolfinet_price(value) == expected
+    assert parse_comma_grouped_mkd(value) == expected
 
 
 @pytest.mark.parametrize(
@@ -132,7 +132,7 @@ def test_wolfinet_parse_price_accepts_supported_formats(
 def test_wolfinet_parse_price_rejects_invalid_or_non_positive_values(
     value: str,
 ) -> None:
-    assert parse_wolfinet_price(value) is None
+    assert parse_comma_grouped_mkd(value) is None
 
 
 def test_wolfinet_format_price_matches_the_listing_style() -> None:

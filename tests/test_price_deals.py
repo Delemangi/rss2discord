@@ -391,7 +391,7 @@ def test_failed_deal_copy_keeps_the_source_delivery(
     assert deliver_inline(deps) is price_monitor.PriceDeliveryOutcome.DELIVERED
 
     deps.snapshots.upsert_price_snapshot.assert_called_once()
-    assert "Deal copy from feed shop failed: FAILED" in caplog.text
+    assert "Copy from feed shop to deals failed: FAILED" in caplog.text
 
 
 @pytest.mark.parametrize(
@@ -570,7 +570,7 @@ def test_deal_copy_error_does_not_fail_the_delivered_card(
     )
 
     assert deliver_inline(deps) is price_monitor.PriceDeliveryOutcome.DELIVERED
-    assert "Deal copy from feed shop failed" in caplog.text
+    assert "Copy from feed shop to deals failed" in caplog.text
 
 
 def test_digest_deal_error_keeps_the_digest_delivered(

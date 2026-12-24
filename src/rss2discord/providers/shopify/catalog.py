@@ -7,7 +7,6 @@ import time
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
-from ipaddress import ip_address
 from itertools import pairwise
 from typing import Final
 from urllib.parse import urlencode, urlsplit, urlunsplit
@@ -38,6 +37,7 @@ from rss2discord.providers.shopify.models import (
 from rss2discord.retries import FetchRetryPolicy
 from rss2discord.transports.base import FeedFetchError
 from rss2discord.transports.paced_scan import PacedScan, PacedScanLimits
+from rss2discord.url_normalization import is_local_or_ip_hostname
 
 logger = logging.getLogger(__name__)
 
@@ -62,7 +62,7 @@ def normalize_store_url(url: str) -> ShopifyStore:
         or parsed.password is not None
         or parsed.query
         or parsed.fragment
-        or _is_forbidden_hostname(hostname)
+        or is_local_or_ip_hostname(hostname)
         or (path and _COLLECTION_PATH_RE.fullmatch(path) is None)
     ):
         raise FeedFetchError(SHOPIFY_LABEL, "InvalidUrl")
@@ -264,14 +264,3 @@ class _Scan(PacedScan):
             return json.loads(self.fetch(url))
         except ValueError:
             raise FeedFetchError(SHOPIFY_LABEL, "InvalidResponse") from None
-
-
-def _is_forbidden_hostname(hostname: str) -> bool:
-    lowered = hostname.lower()
-    if lowered == "localhost" or lowered.endswith(".localhost"):
-        return True
-    try:
-        ip_address(lowered)
-    except ValueError:
-        return False
-    return True

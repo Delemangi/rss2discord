@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 
+from curl_cffi import requests as curl_requests
 from curl_cffi.curl import CURL_WRITEFUNC_ERROR
 
 from rss2discord.fetch_errors import FeedFetchError
@@ -53,3 +55,23 @@ class BoundedContentCallback:
             self.abort_error = error
             return CURL_WRITEFUNC_ERROR
         return len(chunk)
+
+
+def perform_catalog_get(
+    url: str,
+    *,
+    headers: Mapping[str, str],
+    timeout: float,
+    allow_redirects: bool,
+    stream: bool,
+    content_callback: Callable[[bytes], int],
+) -> Any:  # noqa: ANN401
+    """Fetch one catalog page through curl, streaming it to the callback."""
+    return curl_requests.get(
+        url,
+        headers=headers,
+        timeout=timeout,
+        allow_redirects=allow_redirects,
+        stream=stream,
+        content_callback=content_callback,
+    )

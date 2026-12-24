@@ -118,7 +118,7 @@ class DetailTransport:
 def transport(monkeypatch: pytest.MonkeyPatch) -> DetailTransport:
     result = DetailTransport()
     monkeypatch.setattr(scan_budget_module, "monotonic", lambda: result.now)
-    monkeypatch.setattr(cccenter_catalog, "_perform_request", result.request)
+    monkeypatch.setattr(cccenter_catalog, "perform_catalog_get", result.request)
     return result
 
 
