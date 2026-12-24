@@ -1,11 +1,11 @@
 """Bounded HTTP transport for IT.mk Oglasnik pages."""
 
-import math
 from typing import Final
 from urllib.parse import urljoin
 
 import requests
 
+from rss2discord.retries import parse_retry_after
 from rss2discord.transports.base import FeedFetchError
 from rss2discord.transports.bounded_http import read_bounded_content
 
@@ -72,7 +72,7 @@ def _fetch_page(url: str) -> tuple[bytes, str]:
                     "HTTPError",
                     status_code=status_code,
                     retryable=status_code == 429 or 500 <= status_code < 600,
-                    retry_after=_parse_retry_after(
+                    retry_after=parse_retry_after(
                         response.headers.get("Retry-After"),
                     ),
                 ) from None
@@ -87,13 +87,3 @@ def _read_bounded(response: requests.Response) -> bytes:
         max_bytes=MAX_ITMK_OGLASNIK_PAGE_BYTES,
         chunk_bytes=ITMK_OGLASNIK_STREAM_CHUNK_BYTES,
     )
-
-
-def _parse_retry_after(value: str | None) -> float | None:
-    if value is None:
-        return None
-    try:
-        retry_after = float(value)
-    except ValueError:
-        return None
-    return retry_after if math.isfinite(retry_after) and retry_after >= 0 else None

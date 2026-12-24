@@ -30,7 +30,10 @@ from rss2discord.retries import (
     parse_retry_after,
 )
 from rss2discord.transports.bounded_http import validate_content_length
-from rss2discord.transports.catalog_http import BoundedContentCallback
+from rss2discord.transports.catalog_http import (
+    BoundedContentCallback,
+    perform_catalog_get,
+)
 from rss2discord.transports.scan_budget import ScanBudget, ScanLimits
 
 from .parser import (
@@ -66,25 +69,6 @@ class _HttpResponse(Protocol):
     encoding: str | None
 
     def raise_for_status(self) -> None: ...
-
-
-def _perform_request(
-    url: str,
-    *,
-    headers: Mapping[str, str],
-    timeout: float,
-    allow_redirects: bool,
-    stream: bool,
-    content_callback: Callable[[bytes], int],
-) -> Any:  # noqa: ANN401
-    return curl_requests.get(
-        url,
-        headers=headers,
-        timeout=timeout,
-        allow_redirects=allow_redirects,
-        stream=stream,
-        content_callback=content_callback,
-    )
 
 
 def validate_technomarket_url(url: str) -> str:
@@ -277,7 +261,7 @@ class TechnomarketCatalogClient:
         state: BoundedContentCallback,
     ) -> Any:  # noqa: ANN401
         try:
-            return _perform_request(
+            return perform_catalog_get(
                 url,
                 headers={"Accept": "text/html", "User-Agent": TECHNOMARKET_USER_AGENT},
                 timeout=budget.request_timeout() if budget is not None else 30.0,

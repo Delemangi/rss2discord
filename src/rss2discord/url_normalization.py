@@ -64,3 +64,15 @@ def normalize_remote_media_url(value: str) -> str | None:
             return normalized
         return None
     return normalized if address.is_global and not address.is_multicast else None
+
+
+def is_local_or_ip_hostname(hostname: str) -> bool:
+    """Report a hostname that names this machine or a bare IP address."""
+    lowered = hostname.lower()
+    if lowered == "localhost" or lowered.endswith(".localhost"):
+        return True
+    try:
+        ip_address(lowered)
+    except ValueError:
+        return False
+    return True

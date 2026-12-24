@@ -421,7 +421,7 @@ def test_cccenter_rejects_redirects_without_following_them(
         calls.append(kwargs)
         return _StreamResponse([], status_code=302)
 
-    monkeypatch.setattr(cccenter_catalog, "_perform_request", perform)
+    monkeypatch.setattr(cccenter_catalog, "perform_catalog_get", perform)
 
     budget = ScanBudget.start(CCCENTER_SCAN_LIMITS, lambda: False)
     with pytest.raises(FeedFetchError, match="InvalidRedirect"):
@@ -447,7 +447,7 @@ def test_cccenter_reads_responses_as_bounded_streams(
 
     monkeypatch.setattr(
         cccenter_catalog,
-        "_perform_request",
+        "perform_catalog_get",
         perform,
     )
 
@@ -494,7 +494,7 @@ def test_cccenter_propagates_typed_callback_abort(
             raise curl_requests.exceptions.RequestException("write aborted")
         return _StreamResponse([])
 
-    monkeypatch.setattr(cccenter_catalog, "_perform_request", perform)
+    monkeypatch.setattr(cccenter_catalog, "perform_catalog_get", perform)
     budget = ScanBudget.start(limits, lambda: False)
 
     with pytest.raises(FeedFetchError) as error:
@@ -523,7 +523,7 @@ def test_cccenter_propagates_shutdown_from_callback_abort(
         assert callback(b"12") == CURL_WRITEFUNC_ERROR
         raise curl_requests.exceptions.RequestException("write aborted")
 
-    monkeypatch.setattr(cccenter_catalog, "_perform_request", perform)
+    monkeypatch.setattr(cccenter_catalog, "perform_catalog_get", perform)
     budget = ScanBudget.start(CCCENTER_SCAN_LIMITS, is_shutdown_requested)
 
     with pytest.raises(FeedFetchInterruptedError):
@@ -558,7 +558,7 @@ def test_cccenter_checks_deadline_before_each_stream_read(
         chunks += 1
         return _StreamResponse([])
 
-    monkeypatch.setattr(cccenter_catalog, "_perform_request", perform)
+    monkeypatch.setattr(cccenter_catalog, "perform_catalog_get", perform)
     budget = ScanBudget.start(CCCENTER_SCAN_LIMITS, lambda: False)
 
     with pytest.raises(FeedFetchError, match="ScanTimeLimitExceeded"):

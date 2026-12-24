@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from html import unescape
 from typing import Final
 from urllib.parse import urljoin, urlsplit, urlunsplit
@@ -12,10 +12,7 @@ from urllib.parse import urljoin, urlsplit, urlunsplit
 from bs4 import BeautifulSoup, Tag
 
 from rss2discord.fetch_errors import FeedFetchError
-from rss2discord.price_amount import (
-    PriceAmountValidationError,
-    canonicalize_price_amount,
-)
+from rss2discord.providers.denar_price import parse_comma_grouped_mkd
 from rss2discord.providers.wolfinet.bounds import (
     WOLFINET_HOST,
     WOLFINET_LABEL,
@@ -26,15 +23,10 @@ from rss2discord.providers.wolfinet.models import WolfinetProduct
 __all__ = [
     "format_wolfinet_price",
     "parse_wolfinet_page",
-    "parse_wolfinet_price",
     "parse_wolfinet_product_card",
 ]
 
 _HTML_PARSER: Final = "html.parser"
-_AMOUNT_RE: Final = re.compile(
-    r"(?<!\d)((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)(?!\d)",
-)
-_CURRENCY_SUFFIX_RE: Final = re.compile(r"\s*(?:ден\.?|MKD\.?)\s*$", re.IGNORECASE)
 _DISPLAY_PRICE_RE: Final = re.compile(
     r"(?<!\d)(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)"
     r"\s*(?:ден\.?|MKD\.?)",
@@ -48,22 +40,6 @@ _IMAGE_SELECTOR: Final = "img[itemprop='image']"
 _PRICE_VALUE_SELECTOR: Final = "span.oe_currency_value"
 _PRICE_FALLBACK_SELECTOR: Final = ".product_price"
 _DESCRIPTION_SELECTOR: Final = ".oe_subdescription"
-
-
-def parse_wolfinet_price(value: str) -> Decimal | None:
-    """Parse one bounded Wolfinet display amount, or return ``None``."""
-    text = " ".join(unescape(value).replace("\xa0", " ").split())
-    text = _CURRENCY_SUFFIX_RE.sub("", text).strip()
-    match = _AMOUNT_RE.fullmatch(text)
-    if match is None:
-        return None
-    normalized = match.group(1).replace(",", "")
-    try:
-        amount = Decimal(normalized)
-        canonicalize_price_amount(amount)
-    except InvalidOperation, PriceAmountValidationError:
-        return None
-    return amount if amount > 0 else None
 
 
 def format_wolfinet_price(amount: Decimal) -> str:
@@ -129,13 +105,13 @@ def _safe_image_url(value: str | None) -> str | None:
 
 
 def _card_amount(card: Tag) -> Decimal | None:
-    amount = parse_wolfinet_price(_text(card.select_one(_PRICE_VALUE_SELECTOR)))
+    amount = parse_comma_grouped_mkd(_text(card.select_one(_PRICE_VALUE_SELECTOR)))
     if amount is not None:
         return amount
     match = _DISPLAY_PRICE_RE.search(_text(card.select_one(_PRICE_FALLBACK_SELECTOR)))
     if match is None:
         return None
-    return parse_wolfinet_price(match.group(0))
+    return parse_comma_grouped_mkd(match.group(0))
 
 
 def parse_wolfinet_product_card(

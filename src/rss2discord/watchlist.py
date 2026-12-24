@@ -1,19 +1,16 @@
 """Copy posts about wanted items to a personal watchlist channel."""
 
-import logging
 import re
 from collections.abc import Callable
-from dataclasses import replace
 from decimal import Decimal
-from typing import Final, cast
+from typing import Final
 
 from rss2discord.configuration import FeedConfig, WatchlistConfig, WatchlistItem
-from rss2discord.discord.client import DiscordDeliveryResult, DiscordSender
+from rss2discord.discord.channel_copy import send_channel_copy
+from rss2discord.discord.client import DiscordSender
 from rss2discord.discord.message import WebhookMessage
 from rss2discord.listing_deals.pricing import MIN_REAL_PRICE_MKD, MKD_PER_EUR
 from rss2discord.models import EntryData, PriceDirection
-
-logger = logging.getLogger(__name__)
 
 # Sellers here may leave the price out or type a placeholder such as "1 €".
 # Elsewhere an entry without a price is an article or a discussion.
@@ -51,42 +48,19 @@ def send_watchlist_copy(
     sender: DiscordSender,
     sleep: Callable[[float], bool],
 ) -> bool:
-    """Repost a delivered card about a watched item; return whether it was tried.
-
-    The source channel already has the post, so a failed copy is logged and
-    dropped rather than retried; retrying would risk reposting the source card.
-    """
+    """Repost a delivered card about a watched item; return whether it was tried."""
     if watchlist is None:
         return False
-    item = find_watched_item(message.feed, message.entry, watchlist)
-    if item is None:
+    if find_watched_item(message.feed, message.entry, watchlist) is None:
         return False
-    copy = cast(
-        WebhookMessage,
-        replace(
-            message,
-            feed=message.feed.model_copy(update={"webhook": watchlist.webhook}),
-            mention_user_id=watchlist.mention_user_id,
-        ),
+    send_channel_copy(
+        message,
+        watchlist.webhook,
+        sender,
+        sleep,
+        channel="the watchlist",
+        mention_user_id=watchlist.mention_user_id,
     )
-    try:
-        result = sender.send(copy, sleep)
-    except Exception:  # noqa: RUF100  # noqa: BROAD_EXCEPT_OK
-        # The source card is delivered; a failed copy must not fail the feed.
-        logger.exception("Watchlist copy from feed %s failed", message.feed.id)
-        return True
-    if result is DiscordDeliveryResult.DELIVERED:
-        logger.info(
-            "Posted %s from feed %s to the watchlist",
-            item.name,
-            message.feed.id,
-        )
-    else:
-        logger.warning(
-            "Watchlist copy from feed %s failed: %s",
-            message.feed.id,
-            result.name,
-        )
     return True
 
 

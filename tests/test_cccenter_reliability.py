@@ -116,7 +116,7 @@ class _ApiTransport:
 @pytest.fixture
 def api(monkeypatch: pytest.MonkeyPatch) -> _ApiTransport:
     transport = _ApiTransport()
-    monkeypatch.setattr(cccenter_catalog, "_perform_request", transport.request)
+    monkeypatch.setattr(cccenter_catalog, "perform_catalog_get", transport.request)
     return transport
 
 
@@ -160,7 +160,7 @@ def test_api_drift_and_incomplete_catalog_fail_closed(
     for field, value in updates.items():
         assert hasattr(transport, field)
         setattr(transport, field, value)
-    monkeypatch.setattr(cccenter_catalog, "_perform_request", transport.request)
+    monkeypatch.setattr(cccenter_catalog, "perform_catalog_get", transport.request)
     client = CCCenterCatalogClient()
     with pytest.raises(FeedFetchError, match=error):
         client.fetch_catalog(CCCENTER_FEED_URL)
@@ -180,7 +180,7 @@ def test_api_count_and_page_limits_fail_closed(
     error: str,
 ) -> None:
     transport = _ApiTransport(total=total)
-    monkeypatch.setattr(cccenter_catalog, "_perform_request", transport.request)
+    monkeypatch.setattr(cccenter_catalog, "perform_catalog_get", transport.request)
     client = CCCenterCatalogClient()
     with pytest.raises(FeedFetchError, match=error):
         client.fetch_catalog(CCCENTER_FEED_URL)
@@ -188,7 +188,7 @@ def test_api_count_and_page_limits_fail_closed(
 
 def test_api_requires_exact_json_content_type(monkeypatch: pytest.MonkeyPatch) -> None:
     transport = _ApiTransport(malformed_content_type="application/jsonp")
-    monkeypatch.setattr(cccenter_catalog, "_perform_request", transport.request)
+    monkeypatch.setattr(cccenter_catalog, "perform_catalog_get", transport.request)
     client = CCCenterCatalogClient()
     with pytest.raises(FeedFetchError, match="InvalidResponse"):
         client.fetch_catalog(CCCENTER_FEED_URL)
@@ -198,7 +198,7 @@ def test_detail_inputs_are_validated_before_any_http(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     transport = _ApiTransport()
-    monkeypatch.setattr(cccenter_catalog, "_perform_request", transport.request)
+    monkeypatch.setattr(cccenter_catalog, "perform_catalog_get", transport.request)
     url = "https://cccenter.mk/product/item-1/"
     invalid = CCCenterListing("different", "Item 1", url, Decimal(1250), None, None)
     client = CCCenterCatalogClient()
@@ -317,7 +317,7 @@ def test_shutdown_before_catalog_request_makes_no_transfer(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     transport = _ApiTransport()
-    monkeypatch.setattr(cccenter_catalog, "_perform_request", transport.request)
+    monkeypatch.setattr(cccenter_catalog, "perform_catalog_get", transport.request)
     client = CCCenterCatalogClient()
     with pytest.raises(FeedFetchInterruptedError):
         client.fetch_catalog(

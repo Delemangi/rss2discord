@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 import time
 from collections.abc import Callable
 from typing import Final
@@ -24,7 +23,11 @@ from rss2discord.providers.anhoch.models import (
 )
 from rss2discord.providers.catalog_dedupe import append_unique_products
 from rss2discord.providers.tolerant_items import valid_items
-from rss2discord.retries import FeedFetchInterruptedError, FetchRetryPolicy
+from rss2discord.retries import (
+    FeedFetchInterruptedError,
+    FetchRetryPolicy,
+    parse_retry_after,
+)
 from rss2discord.transports.base import FeedFetchError
 from rss2discord.transports.bounded_http import read_bounded_content
 
@@ -230,15 +233,5 @@ def _check_response_status(response: requests.Response) -> None:
             "HTTPError",
             status_code=status_code,
             retryable=status_code == 429 or 500 <= status_code < 600,
-            retry_after=_parse_retry_after(response.headers.get("Retry-After")),
+            retry_after=parse_retry_after(response.headers.get("Retry-After")),
         ) from None
-
-
-def _parse_retry_after(value: str | None) -> float | None:
-    if value is None:
-        return None
-    try:
-        retry_after = float(value)
-    except ValueError:
-        return None
-    return retry_after if math.isfinite(retry_after) and retry_after >= 0 else None

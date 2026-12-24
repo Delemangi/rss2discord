@@ -2,7 +2,6 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from ipaddress import ip_address
 from typing import Final
 from urllib.parse import unquote, urlencode, urljoin, urlsplit, urlunsplit
 
@@ -30,6 +29,7 @@ from rss2discord.providers.woocommerce.models import (
 from rss2discord.retries import parse_retry_after
 from rss2discord.transports.base import FeedFetchError
 from rss2discord.transports.bounded_http import read_bounded_content
+from rss2discord.url_normalization import is_local_or_ip_hostname
 
 WOOCOMMERCE_STREAM_CHUNK_BYTES: Final = 64 * 1024
 MAX_WOOCOMMERCE_RESPONSE_SECONDS: Final = 30
@@ -59,7 +59,7 @@ def normalize_shop_url(url: str) -> WooCommerceShop:
         or parsed.password is not None
         or parsed.query
         or parsed.fragment
-        or _is_forbidden_hostname(hostname)
+        or is_local_or_ip_hostname(hostname)
     ):
         raise FeedFetchError(WOOCOMMERCE_LABEL, "InvalidUrl")
     path = parsed.path.rstrip("/") or "/"
@@ -282,14 +282,3 @@ def _same_origin_redirect_url(
     ):
         raise FeedFetchError(WOOCOMMERCE_LABEL, "InvalidRedirect")
     return redirected_url
-
-
-def _is_forbidden_hostname(hostname: str) -> bool:
-    lowered = hostname.lower()
-    if lowered == "localhost" or lowered.endswith(".localhost"):
-        return True
-    try:
-        ip_address(lowered)
-    except ValueError:
-        return False
-    return True
