@@ -424,18 +424,7 @@ def _deliver_digest(
     except Exception:  # noqa: RUF100  # noqa: BROAD_EXCEPT_OK
         # The digest is delivered; a failed best-effort copy must not undo that.
         logger.exception("Deal copies for feed %s failed", feed.id)
-    for record in records:
-        if dependencies.delivery.is_shutdown_requested():
-            break
-        if _copy_watched(
-            dependencies,
-            WebhookMessage(
-                feed=feed,
-                entry=record.entry,
-                source_title=record.source_title,
-            ),
-        ) and not _wait_before_next(dependencies, True):
-            break
+    _copy_watched_records(dependencies, feed, records)
     return PriceNotificationDeliveryResult.DRAINED
 
 
@@ -491,6 +480,27 @@ def _send_digest_deals(
         # Repeats of a just-posted product are skipped without using a slot.
         if _copy_deal(dependencies, message, current):
             copied += 1
+
+
+def _copy_watched_records(
+    dependencies: PriceChangeDeliveryDependencies,
+    feed: FeedConfig,
+    records: Sequence[PriceNotificationRecord],
+) -> None:
+    """Copy watched items out of a digest, which hides single products."""
+    for record in records:
+        if dependencies.delivery.is_shutdown_requested():
+            return
+        message = WebhookMessage(
+            feed=feed,
+            entry=record.entry,
+            source_title=record.source_title,
+        )
+        if _copy_watched(dependencies, message) and not _wait_before_next(
+            dependencies,
+            True,
+        ):
+            return
 
 
 def _copy_watched(
