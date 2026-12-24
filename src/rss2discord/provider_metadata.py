@@ -22,6 +22,7 @@ STRATEGY_METADATA: Final[Mapping[str, StrategyMetadata]] = MappingProxyType(
         "anhoch": StrategyMetadata("Anhoch", price=True, restock=True),
         "arctic_shift": StrategyMetadata("Reddit"),
         "arctic_shift_nsfw": StrategyMetadata("Reddit"),
+        "brightdata_reddit": StrategyMetadata("Reddit"),
         "cccenter": StrategyMetadata("CCCenter", price=True, restock=True),
         "ddstore": StrategyMetadata("DDStore", price=True, restock=True),
         "cisa_kev": StrategyMetadata("CISA KEV"),
