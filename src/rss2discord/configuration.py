@@ -262,6 +262,41 @@ class DealsConfig(BaseModel):
         return normalized
 
 
+class WatchlistItem(BaseModel):
+    """One wanted item, recognised by its name in a post's title."""
+
+    model_config: ClassVar[ConfigDict] = ConfigDict(
+        extra="forbid",
+        frozen=True,
+        hide_input_in_errors=True,
+        str_strip_whitespace=True,
+    )
+
+    name: NonEmptyString
+    # Text the title must contain, in any letter case.
+    match: NonEmptyString
+    # Titles containing any of these are skipped.
+    exclude: tuple[NonEmptyString, ...] = ()
+    # Keeps out accessories, which usually name the product they fit.
+    min_price_mkd: Annotated[int, Field(ge=0)] = 0
+
+
+class WatchlistConfig(BaseModel):
+    """Repost offers of wanted items from every shop and marketplace feed."""
+
+    model_config: ClassVar[ConfigDict] = ConfigDict(
+        extra="forbid",
+        frozen=True,
+        hide_input_in_errors=True,
+        str_strip_whitespace=True,
+    )
+
+    webhook: NonEmptyString
+    # Discord user to ping with every post; quote it, since it is a long number.
+    mention_user_id: Annotated[str, Field(pattern=r"^\d{17,20}$")] | None = None
+    items: Annotated[tuple[WatchlistItem, ...], Field(min_length=1)]
+
+
 LISTING_DEAL_STRATEGIES: Final = frozenset({"pazar3", "reklama5"})
 
 
@@ -329,6 +364,7 @@ class AppConfig(BaseModel):
     health_summary_interval: Annotated[float, Field(ge=1, allow_inf_nan=False)] = 86_400
     deals: DealsConfig | None = None
     listing_deals: ListingDealsConfig | None = None
+    watchlist: WatchlistConfig | None = None
     feeds: tuple[FeedConfig, ...] = ()
 
     @model_validator(mode="before")
@@ -340,9 +376,10 @@ class AppConfig(BaseModel):
         if not isinstance(webhooks, Mapping):
             webhooks = {}
         resolved_data = dict(data)
-        deals = data.get("deals")
-        if isinstance(deals, dict):
-            resolved_data["deals"] = _resolve_webhook_ref(deals, webhooks, "deals")
+        for owner in ("deals", "watchlist"):
+            section = data.get(owner)
+            if isinstance(section, dict):
+                resolved_data[owner] = _resolve_webhook_ref(section, webhooks, owner)
         feeds = data.get("feeds")
         if isinstance(feeds, (list, tuple)):
             resolved_data["feeds"] = tuple(

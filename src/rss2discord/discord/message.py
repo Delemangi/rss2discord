@@ -4,7 +4,7 @@ from typing import cast
 
 from rss2discord.configuration import FeedConfig
 from rss2discord.discord.attachments import ReportFile
-from rss2discord.discord.card_spec import IS_COMPONENTS_V2
+from rss2discord.discord.card_spec import IS_COMPONENTS_V2, TEXT_DISPLAY_COMPONENT
 from rss2discord.discord.components import (
     JSONValue,
     build_components_v2_payload,
@@ -29,6 +29,8 @@ class WebhookMessage:
     files: tuple[ReportFile, ...] = ()
     # Prebuilt components for multi-card messages such as the bulk digest.
     components: tuple[JSONValue, ...] | None = None
+    # Discord user to notify; every other mention stays disabled.
+    mention_user_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,6 +113,15 @@ def _render_payload(
             payload["username"] = message.feed.webhook_name
         if message.feed.webhook_avatar:
             payload["avatar_url"] = message.feed.webhook_avatar
+    if message.mention_user_id is not None:
+        payload["allowed_mentions"] = {"parse": [], "users": [message.mention_user_id]}
+        components.insert(
+            0,
+            {
+                "content": f"<@{message.mention_user_id}>",
+                "type": TEXT_DISPLAY_COMPONENT,
+            },
+        )
     if message.files:
         components.extend(_file_component(report.filename) for report in message.files)
     payload["components"] = components

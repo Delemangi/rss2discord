@@ -23,6 +23,7 @@ from .retries import (
 )
 from .runtime.health import record_runtime_health
 from .transports import FeedFetchError, ScraperStrategy
+from .watchlist import send_watchlist_copy
 
 logger = logging.getLogger("rss2discord.app")
 # The front-page RSS carries 30 stories; enrich them all so no card is left
@@ -578,6 +579,13 @@ class DiscoveryProcessor:
             return EntryProcessingOutcome.INTERRUPTED
         for entry_id, entry in pending:
             self._observe_listing(feed, entry_id, entry, source_title)
+            if send_watchlist_copy(
+                WebhookMessage(feed=feed, entry=entry, source_title=source_title),
+                self._config.watchlist,
+                self._sender,
+                self._runtime.sleep,
+            ) and not self._runtime.sleep(self._config.delay_between_posts):
+                return EntryProcessingOutcome.INTERRUPTED
         if not self._runtime.sleep(self._config.delay_between_posts):
             return EntryProcessingOutcome.INTERRUPTED
         return EntryProcessingOutcome.COMPLETED
@@ -602,6 +610,12 @@ class DiscoveryProcessor:
         if not self.persist_delivery(feed.id, entry_id):
             return EntryProcessingOutcome.INTERRUPTED
         self._observe_listing(feed, entry_id, entry, source_title)
+        send_watchlist_copy(
+            message,
+            self._config.watchlist,
+            self._sender,
+            self._runtime.sleep,
+        )
         if not self._runtime.sleep(self._config.delay_between_posts):
             return EntryProcessingOutcome.INTERRUPTED
         return EntryProcessingOutcome.COMPLETED
