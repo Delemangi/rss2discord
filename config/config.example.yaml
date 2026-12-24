@@ -339,9 +339,9 @@ feeds:
     webhook_name: "TechnoSapien Bot"
 
   # iSTYLE and any other public Shopify storefront through products.json. Use
-  # the store root or a /collections/<handle> URL. Discovery and price scans
-  # both read the complete catalog, pausing between pages to respect Shopify's
-  # rate limit. Each variant is tracked separately for price and restock alerts.
+  # the store root or a /collections/<handle> URL. Discovery
+  # reads the last 14 days of the newest-first listing. Price scans read the
+  # complete catalog in the background and wait out Shopify's rate limit. Each variant is tracked separately for price and restock alerts.
   - id: "istyle-products"
     name: "iSTYLE"
     url: "https://istyle.mk/"
