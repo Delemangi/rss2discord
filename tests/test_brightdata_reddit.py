@@ -295,6 +295,11 @@ def test_adult_spoiler_and_deleted_posts_are_skipped() -> None:
         card("t3_b", nsfw=""),
         card("t3_c", spoiler=""),
         card("t3_d", author="[deleted]"),
+        card(
+            "t3_e",
+            inner='<shreddit-blurred-container reason="spoiler">'
+            "</shreddit-blurred-container>",
+        ),
     )
 
     # Then

@@ -53,8 +53,8 @@ def _parse_card(card: Tag) -> RedditPost | None:
         permalink=permalink,
         subreddit=_attribute(card, "subreddit-name"),
         link_flair_text=_flair(card),
-        over_18=card.has_attr("nsfw"),
-        spoiler=card.has_attr("spoiler"),
+        over_18=_is_marked(card, "nsfw"),
+        spoiler=_is_marked(card, "spoiler"),
     )
     target = _attribute(card, "content-href")
     match _attribute(card, "post-type"):
@@ -124,6 +124,11 @@ def _body(card: Tag) -> str:
     text = "\n\n".join(block for block in blocks if block)
     # The strategy strips tags from post bodies, so typed ones must be escaped.
     return escape(text, quote=False)
+
+
+def _is_marked(card: Tag, reason: str) -> bool:
+    blurred = f'shreddit-blurred-container[reason="{reason}"]'
+    return card.has_attr(reason) or card.select_one(blurred) is not None
 
 
 def _flair(card: Tag) -> str | None:
