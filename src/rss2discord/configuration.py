@@ -44,6 +44,7 @@ FeedStrategyName = Literal[
     "reddit",
     "arctic_shift",
     "arctic_shift_nsfw",
+    "brightdata_reddit",
     "setec",
     "shopify",
     "cccenter",

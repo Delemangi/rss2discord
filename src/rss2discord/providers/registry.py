@@ -24,6 +24,7 @@ from rss2discord.providers.background import (
     PriceMonitorFactory,
     SharedPriceMonitorDependencies,
 )
+from rss2discord.providers.brightdata.client import BrightDataRedditClient
 from rss2discord.providers.cccenter.catalog import CCCenterCatalogClient
 from rss2discord.providers.cccenter.prices import CCCenterPriceMonitor
 from rss2discord.providers.cccenter.strategy import CCCenterStrategy
@@ -355,6 +356,17 @@ _STRATEGY_SPECS: Final[dict[str, StrategySpec]] = {
             filter_removed=True,
             max_pages=ARCTIC_SHIFT_MAX_PAGES,
             allow_nsfw=True,
+        ),
+    ),
+    "brightdata_reddit": StrategySpec(
+        discovery=lambda dependencies: RedditStrategy(
+            client=BrightDataRedditClient(
+                is_shutdown_requested=dependencies.is_shutdown_requested,
+                sleep=dependencies.sleep,
+            ),
+            show_engagement=False,
+            filter_removed=True,
+            max_pages=1,
         ),
     ),
     "proxnet": StrategySpec(

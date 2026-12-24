@@ -127,6 +127,7 @@ EXPECTED_DISCOVERY_TYPES: dict[str, type[object]] = {
     "reddit": RedditStrategy,
     "arctic_shift": RedditStrategy,
     "arctic_shift_nsfw": RedditStrategy,
+    "brightdata_reddit": RedditStrategy,
     "reklama5": Reklama5Strategy,
     "rss": RSSStrategy,
     "setec": SetecStrategy,
