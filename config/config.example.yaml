@@ -443,6 +443,8 @@ feeds:
   # the same profile path on a short built-in list of known instances when the
   # configured one fails. Use an English Nitter instance: the filter matches
   # Nitter's English title prefixes.
+  # 'tweets_retweets' adds retweets. 'tweets_all' adds retweets, replies and
+  # pinned tweets; give it the profile's /with_replies/rss URL.
   - id: "opencode-tweets"
     name: "OpenCode Tweets"
     url: "https://ruf.st/opencode/rss"

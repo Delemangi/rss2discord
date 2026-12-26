@@ -1,9 +1,12 @@
 """Generic tweets strategy tests."""
 
+from datetime import UTC, datetime, timedelta
+from io import BytesIO
 from urllib.parse import urlsplit
 
 import feedparser
 import pytest
+import requests
 
 from rss2discord.fetch_errors import FeedFetchError
 from rss2discord.providers.tweets.strategy import (
@@ -1062,3 +1065,106 @@ def test_x_status_link_needs_a_status_segment_under_i_web() -> None:
         _x_status_link("https://nitter.test/i/web/status/123")
         == "https://x.com/i/web/status/123"
     )
+
+
+def _profile(*items: tuple[str, str, datetime]) -> bytes:
+    """Build a profile feed from (ID, title, original date), newest first."""
+    body = "".join(
+        f"<item><title>{title}</title>"
+        f"<link>https://ruf.st/someone/status/{tweet_id}#m</link>"
+        f"<guid>{tweet_id}</guid>"
+        f"<pubDate>{date:%a, %d %b %Y %H:%M:%S} GMT</pubDate></item>"
+        for tweet_id, title, date in items
+    )
+    return (
+        f'<rss version="2.0"><channel><title>T</title>{body}</channel></rss>'
+    ).encode()
+
+
+def _ages(
+    strategy: TweetsStrategy,
+    monkeypatch: pytest.MonkeyPatch,
+    profile: bytes,
+    recorded: set[str],
+) -> dict[str, int]:
+    """Scan a profile feed and return how many whole days old each card is."""
+    response = requests.Response()
+    response.status_code = 200
+    response.headers["Content-Type"] = "application/rss+xml"
+    response.raw = BytesIO(profile)
+    monkeypatch.setattr(requests, "get", lambda *_args, **_kwargs: response)
+    url = "https://ruf.st/stelasync/with_replies/rss"
+    strategy.restore_position(url, lambda: recorded)
+    entries, _title = strategy.fetch_entries(url)
+    ages: dict[str, int] = {}
+    for entry in entries:
+        timestamp = strategy.get_entry_data(entry).timestamp
+        assert timestamp is not None
+        age = datetime.now(UTC) - datetime.fromisoformat(timestamp)
+        ages[str(strategy.get_entry_id(entry))] = age.days
+    return ages
+
+
+def _days_ago(days: int) -> datetime:
+    return datetime.now(UTC) - timedelta(days=days, minutes=5)
+
+
+def test_tweets_date_a_retweet_by_its_place_in_the_listing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    strategy = TweetsStrategy(include_retweets=True, include_pinned=True)
+    profile = _profile(
+        ("1", "Pinned: hello", _days_ago(400)),
+        ("2", "RT by @stelasync: old original", _days_ago(300)),
+        ("3", "Recorded tweet", _days_ago(6)),
+        ("4", "RT by @stelasync: another old original", _days_ago(200)),
+        ("5", "Older tweet", _days_ago(8)),
+        ("6", "RT by @stelasync: oldest", _days_ago(100)),
+    )
+
+    ages = _ages(strategy, monkeypatch, profile, {"1", "3"})
+
+    # Above every recorded entry: new. Below: as recent as what follows it.
+    assert ages == {"1": 400, "2": 0, "3": 6, "4": 8, "5": 8, "6": 100}
+
+
+def test_tweets_do_not_call_a_listing_without_recorded_entries_new(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    strategy = TweetsStrategy(include_retweets=True)
+    profile = _profile(
+        ("2", "RT by @stelasync: old original", _days_ago(300)),
+        ("3", "RT by @stelasync: older original", _days_ago(310)),
+    )
+
+    assert _ages(strategy, monkeypatch, profile, {"99"}) == {"2": 300, "3": 310}
+
+
+def test_tweets_keep_an_undelivered_retweet_new(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    strategy = TweetsStrategy(include_retweets=True)
+    profile = _profile(
+        ("1", "RT by @stelasync: delivered", _days_ago(300)),
+        ("2", "RT by @stelasync: failed", _days_ago(310)),
+        ("3", "Recorded tweet", _days_ago(320)),
+    )
+
+    assert _ages(strategy, monkeypatch, profile, {"3"})["2"] == 0
+    assert _ages(strategy, monkeypatch, profile, {"1", "3"})["2"] == 0
+
+
+def test_tweets_refused_by_every_instance_do_not_pause_the_feed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    strategy = TweetsStrategy()
+
+    def refuse(_url: str) -> None:
+        raise FeedFetchError("RSS", "HTTPError", status_code=403)
+
+    monkeypatch.setattr(strategy._rss, "fetch_entries", refuse)
+
+    with pytest.raises(FeedFetchError, match="AllInstancesRefused") as error:
+        strategy.fetch_entries("https://ruf.st/stelasync/rss")
+
+    assert error.value.status_code is None
