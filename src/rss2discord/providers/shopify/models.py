@@ -7,12 +7,21 @@ from decimal import Decimal
 from typing import Annotated, ClassVar, Final
 from urllib.parse import quote, unquote, urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    JsonValue,
+    field_validator,
+)
+from pydantic.alias_generators import to_camel
 
 from rss2discord.price_amount import canonicalize_price_amount
 from rss2discord.providers.shopify.bounds import (
-    MAX_SHOPIFY_VARIANTS_PER_PRODUCT,
     SHOPIFY_CDN_HOST,
+    SHOPIFY_PAGE_SIZE,
+    SHOPIFY_VARIANTS_PER_PRODUCT,
     ShopifyStore,
 )
 from rss2discord.providers.text_normalization import require_display_text
@@ -22,35 +31,48 @@ _PRICE_PATTERN: Final = r"^\d{1,12}(?:\.\d{1,4})?$"
 _HANDLE_RE: Final = re.compile(r"[\w-]{1,255}")
 
 
-class RawShopifyVariant(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(extra="ignore", frozen=True)
+def _numeric_id(value: JsonValue) -> JsonValue:
+    """Read the number out of an ID such as ``gid://shopify/Product/123``."""
+    return value.rpartition("/")[2] if isinstance(value, str) else value
 
-    id: Annotated[int, Field(gt=0)]
+
+def _nodes(value: JsonValue) -> JsonValue:
+    return value.get("nodes") if isinstance(value, dict) else value
+
+
+def _amount(value: JsonValue) -> JsonValue:
+    return value.get("amount") if isinstance(value, dict) else value
+
+
+type _NumericId = Annotated[int, BeforeValidator(_numeric_id), Field(gt=0)]
+type _Money = Annotated[str, BeforeValidator(_amount), Field(pattern=_PRICE_PATTERN)]
+
+
+class _StorefrontModel(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(
+        extra="ignore",
+        frozen=True,
+        alias_generator=to_camel,
+    )
+
+
+class RawShopifyVariant(_StorefrontModel):
+    id: _NumericId
     title: Annotated[str, Field(max_length=512)] = ""
-    price: Annotated[str, Field(pattern=_PRICE_PATTERN)]
-    compare_at_price: Annotated[str, Field(pattern=_PRICE_PATTERN)] | None = None
-    available: bool = False
+    price: _Money
+    compare_at_price: _Money | None = None
+    available_for_sale: bool = False
     sku: Annotated[str, Field(max_length=128)] | None = None
 
-    @field_validator("compare_at_price", mode="before")
-    @classmethod
-    def blank_compare_at_price(cls, value: JsonValue) -> JsonValue:
-        # Some stores send "" rather than null when there is no sale price.
-        return None if value == "" else value
+
+class RawShopifyImage(_StorefrontModel):
+    url: Annotated[str, Field(max_length=2_048)] = ""
 
 
-class RawShopifyImage(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(extra="ignore", frozen=True)
+class RawShopifyProduct(_StorefrontModel):
+    """The subset of one Storefront API product that cards need."""
 
-    src: Annotated[str, Field(max_length=2_048)] = ""
-
-
-class RawShopifyProduct(BaseModel):
-    """The subset of one ``products.json`` product that cards need."""
-
-    model_config: ClassVar[ConfigDict] = ConfigDict(extra="ignore", frozen=True)
-
-    id: Annotated[int, Field(gt=0)]
+    id: _NumericId
     title: Annotated[str, Field(min_length=1, max_length=512)]
     handle: Annotated[str, Field(min_length=1, max_length=255)]
     published_at: datetime | None = None
@@ -58,20 +80,74 @@ class RawShopifyProduct(BaseModel):
     product_type: Annotated[str, Field(max_length=256)] | None = None
     variants: Annotated[
         tuple[RawShopifyVariant, ...],
-        Field(min_length=1, max_length=MAX_SHOPIFY_VARIANTS_PER_PRODUCT),
+        BeforeValidator(_nodes),
+        Field(min_length=1, max_length=SHOPIFY_VARIANTS_PER_PRODUCT),
     ]
-    images: tuple[RawShopifyImage, ...] = ()
-
-    @field_validator("images", mode="before")
-    @classmethod
-    def keep_first_image(cls, images: JsonValue) -> JsonValue:
-        # Only the first image is used; a long gallery must not fail the page.
-        return images[:1] if isinstance(images, list) else images
+    images: Annotated[tuple[RawShopifyImage, ...], BeforeValidator(_nodes)] = ()
 
     @field_validator("title")
     @classmethod
     def normalize_title(cls, title: str) -> str:
         return require_display_text(title)
+
+
+class _PageInfo(_StorefrontModel):
+    has_next_page: bool
+    end_cursor: str | None = None
+
+
+class StorefrontListing(_StorefrontModel):
+    page_info: _PageInfo
+    # Products are validated one by one, so a malformed one can be skipped.
+    nodes: Annotated[list[JsonValue], Field(max_length=SHOPIFY_PAGE_SIZE)]
+
+    @property
+    def next_cursor(self) -> str | None:
+        return self.page_info.end_cursor if self.page_info.has_next_page else None
+
+
+class _Collection(_StorefrontModel):
+    products: StorefrontListing
+
+
+class _PaymentSettings(_StorefrontModel):
+    currency_code: Annotated[str, Field(pattern=r"^[A-Z]{3}$")]
+
+
+class _Shop(_StorefrontModel):
+    payment_settings: _PaymentSettings
+
+
+class _StorefrontData(_StorefrontModel):
+    shop: _Shop
+    products: StorefrontListing | None = None
+    collection: _Collection | None = None
+
+    @property
+    def currency(self) -> str:
+        return self.shop.payment_settings.currency_code
+
+    def listing(self, *, collection: bool) -> StorefrontListing | None:
+        if collection:
+            return self.collection.products if self.collection else None
+        return self.products
+
+
+class _ErrorExtensions(_StorefrontModel):
+    code: str | None = None
+
+
+class _StorefrontError(_StorefrontModel):
+    extensions: _ErrorExtensions = _ErrorExtensions()
+
+    @property
+    def code(self) -> str | None:
+        return self.extensions.code
+
+
+class StorefrontResponse(_StorefrontModel):
+    data: _StorefrontData | None = None
+    errors: tuple[_StorefrontError, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -153,7 +229,7 @@ def _first_image_url(
     hostname: str,
 ) -> str | None:
     for image in images:
-        url = first_party_image_url(image.src, hostname)
+        url = first_party_image_url(image.url, hostname)
         if url is not None:
             return url
     return None
@@ -199,7 +275,7 @@ def _build_variant(raw: RawShopifyVariant) -> ShopifyVariant | None:
         title=None if title == DEFAULT_VARIANT_TITLE else title,
         price=price,
         compare_at_price=compare_at if compare_at and compare_at > price else None,
-        available=raw.available,
+        available=raw.available_for_sale,
         sku=_optional_text(raw.sku),
     )
 
