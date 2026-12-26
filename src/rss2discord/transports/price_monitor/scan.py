@@ -33,6 +33,7 @@ from .planning import (
     validate_price_currencies,
 )
 from .presentation import with_price_change_percentage, with_restock
+from .shops import record_new_shop_products
 from .timing import current_scan_started_at
 
 NO_SNAPSHOT_LIMIT: Final = 1_000_000
@@ -283,6 +284,20 @@ def _run_price_scan[ProductT](
         message_for=message_for,
         catalog_count=len(observations),
     )
+    if confirm is None:
+        # A catalog that needs confirmation may not name its products yet.
+        record_new_shop_products(
+            feed,
+            tuple(current.values()),
+            dependencies,
+            lambda snapshot: (
+                message_for(
+                    observation_by_id[snapshot.product_id].product,
+                    snapshot,
+                    snapshot,
+                ).entry
+            ),
+        )
     diff = _collect_scan_diff(context, counters)
     records, silent = _delivery_records(diff, current)
     if not records:
@@ -542,6 +557,13 @@ def _deliver_confirmed_changes[ProductT](
             context.message_for,
         )
         for observation in confirmed
+    )
+    view_entries = {view.current.product_id: view.message.entry for view in views}
+    record_new_shop_products(
+        feed,
+        tuple(view.current for view in views),
+        dependencies,
+        lambda snapshot: view_entries[snapshot.product_id],
     )
     confirmed_records = tuple(
         PriceChangeRecord(

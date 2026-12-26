@@ -334,6 +334,7 @@ def dependencies(
     store.load_price_history_context.return_value = (
         {} if history is None else {"1": history}
     )
+    store.find_shop_offers.return_value = ()
     deps = Mock(snapshots=store)
     deps.delivery = price_monitor.PriceAlertDelivery(
         sleep=lambda _seconds: True,

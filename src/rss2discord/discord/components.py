@@ -48,6 +48,7 @@ from rss2discord.discord.pwn_watch import (
     present_pwn_watch,
     severity_color,
 )
+from rss2discord.discord.shop_comparison import build_shop_comparison
 from rss2discord.models import (
     EntryData,
     PriceDirection,
@@ -118,6 +119,7 @@ def build_components_v2_payload(
             include_source_identity=include_source_identity,
         )
     )
+    other_shops = build_shop_comparison(entry.other_shops)
     description = truncate_description(
         presentation.description
         if presentation is not None
@@ -125,7 +127,8 @@ def build_components_v2_payload(
         max(
             0,
             _description_budget(heading, metrics, footer)
-            - (len(badge) if badge else 0),
+            - (len(badge) if badge else 0)
+            - (len(other_shops) if other_shops else 0),
         ),
     )
 
@@ -148,6 +151,8 @@ def build_components_v2_payload(
         description_component,
         badge_component=badge_component,
     )
+    if other_shops is not None:
+        container_components.append(_text_display(other_shops))
     if gallery_component is not None:
         container_components.append(gallery_component)
 

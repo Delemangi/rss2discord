@@ -44,6 +44,25 @@ class PriceHistoryWindow:
 
 
 @dataclass(frozen=True, slots=True)
+class ShopProduct:
+    """One shop's name and page for a product."""
+
+    product_id: str
+    title: str
+    link: str
+
+
+@dataclass(frozen=True, slots=True)
+class ShopOffer:
+    """Another shop's price for a product, relative to the alert's price."""
+
+    shop: str
+    link: str
+    price: str
+    difference: Decimal
+
+
+@dataclass(frozen=True, slots=True)
 class EntryData:
     title: str
     link: str
@@ -88,6 +107,9 @@ class EntryData:
     # Why a price drop counts as a great deal; set at delivery time only, so it
     # is never persisted with the outbox entry.
     deal_reason: str | None = None
+    # The same product in other tracked shops, cheapest first; set at delivery
+    # time only, because prices elsewhere can change while an entry is queued.
+    other_shops: tuple[ShopOffer, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

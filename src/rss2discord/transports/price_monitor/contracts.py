@@ -15,6 +15,8 @@ from rss2discord.models import (
     HealthUpdate,
     PriceHistoryContext,
     PriceSnapshot,
+    ShopOffer,
+    ShopProduct,
 )
 from rss2discord.price_notifications import (
     PriceNotification,
@@ -100,6 +102,22 @@ class PriceRecoveryStore(PriceSnapshotStore, Protocol):
         *,
         since: int,
     ) -> Decimal | None: ...
+
+    def known_shop_products(self, feed_id: str) -> frozenset[str]: ...
+
+    def record_shop_products(
+        self,
+        feed_id: str,
+        products: Iterable[ShopProduct],
+    ) -> None: ...
+
+    def find_shop_offers(
+        self,
+        product: ShopProduct,
+        snapshot: PriceSnapshot,
+        *,
+        now: int | None = None,
+    ) -> tuple[ShopOffer, ...]: ...
 
     def select_price_confirmation_subset(
         self,

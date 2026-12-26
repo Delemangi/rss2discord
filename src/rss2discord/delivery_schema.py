@@ -8,6 +8,8 @@ from decimal import Decimal, InvalidOperation
 from typing import Final
 
 from rss2discord.delivery_listings import listing_item_key
+from rss2discord.delivery_shops import store_shop_products
+from rss2discord.models import ShopProduct
 
 # Children before parents: SQLite enforces the legacy foreign keys during DROP.
 LEGACY_TABLES: Final = (
@@ -45,6 +47,7 @@ def initialize_schema(connection: sqlite3.Connection) -> None:
         _create_listing_observations(connection)
         _create_price_deal_posts(connection)
         _create_price_deal_titles(connection)
+        _create_shop_products(connection)
     connection.execute("PRAGMA foreign_keys = ON")
 
 
@@ -379,6 +382,39 @@ def _create_price_deal_titles(connection: sqlite3.Connection) -> None:
         "posted_at INTEGER NOT NULL, PRIMARY KEY (title_key, currency)) "
         "WITHOUT ROWID",
     )
+
+
+def _create_shop_products(connection: sqlite3.Connection) -> None:
+    """Product names and model numbers, to compare prices between shops."""
+    if _table_exists(connection, "shop_products"):
+        return
+    connection.execute(
+        "CREATE TABLE shop_products ("
+        "feed_id TEXT NOT NULL, product_id TEXT NOT NULL, title TEXT NOT NULL, "
+        "link TEXT NOT NULL, PRIMARY KEY (feed_id, product_id)) WITHOUT ROWID",
+    )
+    connection.execute(
+        "CREATE TABLE shop_product_codes ("
+        "code TEXT NOT NULL, feed_id TEXT NOT NULL, product_id TEXT NOT NULL, "
+        "PRIMARY KEY (code, feed_id, product_id)) WITHOUT ROWID",
+    )
+    connection.execute(
+        "CREATE INDEX shop_product_codes_product "
+        "ON shop_product_codes (feed_id, product_id)",
+    )
+    _seed_shop_products(connection)
+
+
+def _seed_shop_products(connection: sqlite3.Connection) -> None:
+    """Take names from past alerts; Setec's price list has none of its own."""
+    seeded: dict[str, list[ShopProduct]] = {}
+    for feed_id, product_id, title, link in connection.execute(
+        "SELECT feed_id, product_id, title, link FROM price_notifications "
+        "WHERE currency = 'MKD' ORDER BY notification_id",
+    ):
+        seeded.setdefault(feed_id, []).append(ShopProduct(product_id, title, link))
+    for feed_id, products in seeded.items():
+        store_shop_products(connection, feed_id, products)
 
 
 def _create_listing_observations(connection: sqlite3.Connection) -> None:
