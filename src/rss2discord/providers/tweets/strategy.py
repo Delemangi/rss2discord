@@ -5,6 +5,8 @@ import re
 import time
 from collections.abc import Callable
 from dataclasses import replace
+from datetime import UTC, datetime
+from http import HTTPStatus
 from threading import Lock
 from typing import Any, Final, cast, final, override
 from urllib.parse import unquote, urlsplit, urlunsplit
@@ -370,6 +372,20 @@ def _is_retweet(entry: Any) -> bool:  # noqa: ANN401
     return False
 
 
+def _is_pinned(entry: Any) -> bool:  # noqa: ANN401
+    return str(entry.get("title", "")).strip().startswith(PINNED_TITLE_PREFIX)
+
+
+def _published_at(timestamp: str | None) -> datetime | None:
+    if timestamp is None:
+        return None
+    try:
+        published_at = datetime.fromisoformat(timestamp)
+    except ValueError:
+        return None
+    return published_at if published_at.tzinfo is not None else None
+
+
 def _tweet_body(
     title_source: str,
     tweet_text: str,
@@ -473,6 +489,17 @@ class TweetsStrategy(ScraperStrategy):
         self._include_retweets = include_retweets
         self._include_replies = include_replies
         self._include_pinned = include_pinned
+        self._recorded_ids: set[str] = set()
+        self._retweeted_at: dict[EntryId, datetime] = {}
+
+    @override
+    def restore_position(
+        self,
+        url: str,
+        load_delivered_ids: Callable[[], set[str]],
+    ) -> None:
+        if self._include_retweets:
+            self._recorded_ids = load_delivered_ids()
 
     @override
     def fetch_entries(self, url: str) -> tuple[list[Any], str]:
@@ -498,10 +525,57 @@ class TweetsStrategy(ScraperStrategy):
             if candidate != url:
                 _log_failover(url, candidate)
             filtered = [entry for entry in entries if not self._is_excluded(entry)]
+            if self._include_retweets:
+                self._date_retweets(filtered)
             return filtered, source_title or TWEETS_FALLBACK_LABEL
         if last_error is None:
             raise FeedFetchError("Tweets", "NoNitterInstance")
+        if last_error.status_code == HTTPStatus.FORBIDDEN:
+            # A plain 403 pauses the feed for hours. Instances recover sooner,
+            # and each one already has its own cooldown.
+            raise FeedFetchError(last_error.strategy, "AllInstancesRefused")
         raise last_error
+
+    def _date_retweets(self, entries: list[Any]) -> None:
+        """Work out when each retweet was made.
+
+        Nitter dates a retweet by its original tweet, so a retweet of an older
+        tweet would look too old to post. The entries themselves run from the
+        oldest activity to the newest. A retweet after every recorded entry is
+        therefore new, and any other one is at least as recent as the entries
+        before it.
+        """
+        now = datetime.now(UTC)
+        listed = [
+            (self._rss.get_entry_id(entry), entry)
+            for entry in entries
+            if not _is_pinned(entry)
+        ]
+        newest_recorded = max(
+            (
+                index
+                for index, (entry_id, _) in enumerate(listed)
+                if entry_id in self._recorded_ids
+            ),
+            default=len(listed),
+        )
+        # Keep earlier results, so a retweet whose delivery failed stays new.
+        known = {
+            entry_id: retweeted_at
+            for entry_id, retweeted_at in self._retweeted_at.items()
+            if entry_id not in self._recorded_ids
+        }
+        latest_before: datetime | None = None
+        for index, (entry_id, entry) in enumerate(listed):
+            published_at = _published_at(self._rss.get_entry_timestamp(entry))
+            if published_at is not None:
+                latest_before = max(latest_before or published_at, published_at)
+            if entry_id is None or not _is_retweet(entry):
+                continue
+            retweeted_at = now if index > newest_recorded else latest_before
+            if retweeted_at is not None:
+                known.setdefault(entry_id, retweeted_at)
+        self._retweeted_at = known
 
     @override
     def get_entry_id(self, entry: Any) -> EntryId | None:
@@ -532,6 +606,12 @@ class TweetsStrategy(ScraperStrategy):
                 fallback=(title, description),
             )
         link, nitter_link = _tweet_links(data.link)
+        entry_id = self.get_entry_id(entry)
+        retweeted_at = (
+            self._retweeted_at.get(entry_id)
+            if entry_id is not None and _is_retweet(entry)
+            else None
+        )
         images = _tweet_image_urls(entry, self._rss)
         if not images and data.image_url is not None:
             images = (data.image_url,)
@@ -546,6 +626,9 @@ class TweetsStrategy(ScraperStrategy):
                 discussion_label=NITTER_LINK_LABEL if nitter_link else None,
                 image_url=images[0] if images else None,
                 image_urls=images,
+                timestamp=(
+                    retweeted_at.isoformat() if retweeted_at else data.timestamp
+                ),
             ),
         )
 
@@ -553,6 +636,6 @@ class TweetsStrategy(ScraperStrategy):
         title = str(entry.get("title", "")).strip()
         if not self._include_replies and title.startswith(REPLY_TITLE_PREFIX):
             return True
-        if not self._include_pinned and title.startswith(PINNED_TITLE_PREFIX):
+        if not self._include_pinned and _is_pinned(entry):
             return True
         return not self._include_retweets and _is_retweet(entry)
