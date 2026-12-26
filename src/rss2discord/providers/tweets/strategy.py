@@ -529,8 +529,7 @@ class TweetsStrategy(ScraperStrategy):
             if candidate != url:
                 _log_failover(url, candidate)
             filtered = [entry for entry in entries if not self._is_excluded(entry)]
-            if self._include_retweets:
-                self._date_retweets(filtered)
+            self._date_retweets(filtered)
             return filtered, source_title or TWEETS_FALLBACK_LABEL
         if last_error is None:
             raise FeedFetchError("Tweets", "NoNitterInstance")
