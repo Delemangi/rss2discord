@@ -17,3 +17,8 @@ class TrendingRepository:
     @property
     def full_name(self) -> str:
         return f"{self.owner}/{self.name}"
+
+    @property
+    def gained_stars(self) -> int | None:
+        count = (self.gained or "").partition(" ")[0].replace(",", "")
+        return int(count) if count else None

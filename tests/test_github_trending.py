@@ -7,7 +7,7 @@ from rss2discord.configuration import AppConfig, FeedConfig
 from rss2discord.delivery_store import DeliveryStore
 from rss2discord.fetch_errors import FeedFetchError
 from rss2discord.models import SourceMetric
-from rss2discord.providers.github_trending.catalog import validate_trending_url
+from rss2discord.providers.github_trending.catalog import parse_trending_url
 from rss2discord.providers.github_trending.parser import parse_trending_page
 from rss2discord.providers.github_trending.strategy import GitHubTrendingStrategy
 from rss2discord.transports import paced_scan
@@ -157,7 +157,7 @@ def test_a_page_without_readable_cards_fails(content: bytes) -> None:
     ],
 )
 def test_trending_urls_are_accepted(url: str) -> None:
-    validate_trending_url(url)
+    parse_trending_url(url)
 
 
 @pytest.mark.parametrize(
@@ -184,4 +184,35 @@ def test_trending_urls_are_accepted(url: str) -> None:
 )
 def test_other_urls_are_rejected(url: str) -> None:
     with pytest.raises(FeedFetchError, match="InvalidUrl"):
-        validate_trending_url(url)
+        parse_trending_url(url)
+
+
+def test_repositories_below_the_minimum_stars_are_left_out(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fetched: list[str] = []
+    content = page(
+        card("/a/above", gained="1,826 stars today"),
+        card("/a/equal", gained="100 stars today"),
+        card("/a/below", gained="99 stars today"),
+        card("/a/unreadable", gained="many"),
+    )
+
+    def fetch(_scan: object, url: str) -> bytes:
+        fetched.append(url)
+        return content
+
+    monkeypatch.setattr(paced_scan.PacedScan, "fetch", fetch)
+
+    entries, _ = GitHubTrendingStrategy().fetch_entries(
+        f"{URL}/c%2B%2B?since=daily&min_stars=100",
+    )
+
+    assert [entry.name for entry in entries] == ["unreadable", "equal", "above"]
+    assert fetched == [f"{URL}/c%2B%2B?since=daily"]
+
+
+@pytest.mark.parametrize("minimum", ["", "0", "-5", "1.5", "many", "1000000"])
+def test_an_invalid_minimum_is_rejected(minimum: str) -> None:
+    with pytest.raises(FeedFetchError, match="InvalidUrl"):
+        parse_trending_url(f"{URL}?min_stars={minimum}")

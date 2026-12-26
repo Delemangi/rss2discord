@@ -509,8 +509,10 @@ feeds:
     digest_threshold: 10
 
   # GitHub Trending. Add /<language> for one language and ?since=weekly or
-  # ?since=monthly for a longer period. Each repository posts once
-  # while its delivery record is kept (state_retention_days).
+  # ?since=monthly for a longer period. Add ?min_stars=100 to post only
+  # repositories that gained at least that many stars in the period. Each
+  # repository posts once while its delivery record is kept
+  # (state_retention_days).
   - id: "github-trending"
     name: "GitHub Trending"
     url: "https://github.com/trending"
