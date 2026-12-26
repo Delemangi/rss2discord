@@ -447,7 +447,7 @@ feeds:
   # pinned tweets; give it the profile's /with_replies/rss URL.
   - id: "opencode-tweets"
     name: "OpenCode Tweets"
-    url: "https://ruf.st/opencode/rss"
+    url: "https://nitter.netbub.com/opencode/rss"
     webhook: "https://discord.com/api/webhooks/YOUR_WEBHOOK_ID/YOUR_WEBHOOK_TOKEN"
     strategy: "tweets"
     seed_existing_on_first_fetch: true
