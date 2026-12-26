@@ -1168,3 +1168,30 @@ def test_tweets_refused_by_every_instance_do_not_pause_the_feed(
         strategy.fetch_entries("https://nitter.netbub.com/stelasync/rss")
 
     assert error.value.status_code is None
+
+
+@pytest.mark.parametrize(
+    ("title", "summary", "expected"),
+    [
+        ("RT by @stelasync: Image", "", "Retweeted @someone"),
+        ("Image", "", "Media tweet"),
+        ("R to @friend: Video", "", "R to @friend: Media tweet"),
+        ("RT by @stelasync: Image", "Image of a cat", "RT by @stelasync: Image"),
+    ],
+)
+def test_tweets_name_a_tweet_that_has_no_text(
+    title: str,
+    summary: str,
+    expected: str,
+) -> None:
+    entry = feedparser.FeedParserDict(
+        title=title,
+        link="https://nitter.netbub.com/someone/status/1#m",
+        id="1",
+        summary=f'{summary}<img src="https://pbs.twimg.com/media/a.jpg" />',
+    )
+
+    data = TweetsStrategy(include_retweets=True).get_entry_data(entry)
+
+    assert data.title == expected
+    assert data.image_url == "https://pbs.twimg.com/media/a.jpg"
