@@ -52,10 +52,9 @@ NITTER_MEDIA_LABEL: Final = re.compile(
     re.IGNORECASE,
 )
 NITTER_FALLBACK_HOSTS: Final = (
+    "nitter.netbub.com",
     "nitter.kareem.one",
     "nitter.mie.foundation",
-    "nitter.jaydenha.uk",
-    "ruf.st",
 )
 ATTACHED_MEDIA_PATH_HINTS: Final = (
     "/pic/media",

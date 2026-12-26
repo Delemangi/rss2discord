@@ -879,7 +879,7 @@ def test_tweets_fails_over_when_an_instance_serves_a_bot_check_page(
     monkeypatch.setattr(strategy._rss, "fetch_entries", fetch)
 
     # When
-    _filtered, title = strategy.fetch_entries("https://ruf.st/opencode/rss")
+    _filtered, title = strategy.fetch_entries("https://nitter.netbub.com/opencode/rss")
 
     # Then
     assert title == "OpenCode / @opencode"
@@ -901,7 +901,7 @@ def test_tweets_does_not_fail_over_on_an_oversized_response(
 
     # When / Then
     with pytest.raises(FeedFetchError):
-        strategy.fetch_entries("https://ruf.st/opencode/rss")
+        strategy.fetch_entries("https://nitter.netbub.com/opencode/rss")
     assert len(calls) == 1
 
 
@@ -969,7 +969,7 @@ def test_tweets_starts_with_the_instance_that_last_answered(
 
     def fetch(url: str) -> tuple[list[object], str]:
         calls.append(url)
-        if urlsplit(url).hostname != "ruf.st":
+        if urlsplit(url).hostname != "nitter.netbub.com":
             raise FeedFetchError("RSS", "HTTPError", status_code=429, retryable=True)
         return entries, "OpenCode / @opencode"
 
@@ -981,7 +981,7 @@ def test_tweets_starts_with_the_instance_that_last_answered(
     strategy.fetch_entries("https://nitter.mie.foundation/sst_dev/rss")
 
     # Then - the working instance is tried first
-    assert calls == ["https://ruf.st/sst_dev/rss"]
+    assert calls == ["https://nitter.netbub.com/sst_dev/rss"]
 
 
 def test_tweets_tries_cooling_instances_last_until_cooldown_expires(
@@ -1071,7 +1071,7 @@ def _profile(*items: tuple[str, str, datetime]) -> bytes:
     """Build a profile feed from (ID, title, original date), newest first."""
     body = "".join(
         f"<item><title>{title}</title>"
-        f"<link>https://ruf.st/someone/status/{tweet_id}#m</link>"
+        f"<link>https://nitter.netbub.com/someone/status/{tweet_id}#m</link>"
         f"<guid>{tweet_id}</guid>"
         f"<pubDate>{date:%a, %d %b %Y %H:%M:%S} GMT</pubDate></item>"
         for tweet_id, title, date in items
@@ -1093,7 +1093,7 @@ def _ages(
     response.headers["Content-Type"] = "application/rss+xml"
     response.raw = BytesIO(profile)
     monkeypatch.setattr(requests, "get", lambda *_args, **_kwargs: response)
-    url = "https://ruf.st/stelasync/with_replies/rss"
+    url = "https://nitter.netbub.com/stelasync/with_replies/rss"
     strategy.restore_position(url, lambda: recorded)
     entries, _title = strategy.fetch_entries(url)
     ages: dict[str, int] = {}
@@ -1165,6 +1165,6 @@ def test_tweets_refused_by_every_instance_do_not_pause_the_feed(
     monkeypatch.setattr(strategy._rss, "fetch_entries", refuse)
 
     with pytest.raises(FeedFetchError, match="AllInstancesRefused") as error:
-        strategy.fetch_entries("https://ruf.st/stelasync/rss")
+        strategy.fetch_entries("https://nitter.netbub.com/stelasync/rss")
 
     assert error.value.status_code is None
