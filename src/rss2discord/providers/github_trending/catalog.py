@@ -23,7 +23,7 @@ from rss2discord.transports.paced_scan import PacedScan, PacedScanLimits
 _PATH_RE: Final = re.compile(r"/trending(?:/([A-Za-z0-9%.+_-]{1,100}))?")
 _LANGUAGE_RE: Final = re.compile(r"(?!developers$|\.+$)[^/\\]+", re.IGNORECASE)
 _SPOKEN_LANGUAGE_RE: Final = re.compile(r"[a-z]{2}")
-_MINIMUM_STARS_RE: Final = re.compile(r"[1-9][0-9]{0,5}")
+_MINIMUM_STARS_RE: Final = re.compile(r"[1-9]\d{0,5}", re.ASCII)
 
 SCAN_LIMITS: Final = PacedScanLimits(
     label=GITHUB_TRENDING_LABEL,
