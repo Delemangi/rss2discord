@@ -35,6 +35,7 @@ from .planning import (
     record_price_health,
     requires_digest,
 )
+from .shops import with_other_shops
 
 logger = logging.getLogger(__name__)
 
@@ -169,7 +170,7 @@ def _price_change_message[PriceChangeT: DeliverablePriceChange](
     WebhookMessage,
     Mapping[tuple[str, str], PriceHistoryContext] | None,
 ]:
-    message = message_for(change)
+    message = with_other_shops(message_for(change), change.current, dependencies)
     if message.entry.price_change_percentage is None and not message.entry.restocked:
         return message, history_contexts
     if history_contexts is None:
@@ -367,10 +368,14 @@ def _deliver_inline_cards(
         context = contexts.get((record.feed_id, record.product_id))
         message = _with_deal(
             _with_price_history(
-                WebhookMessage(
-                    feed=feed,
-                    entry=record.entry,
-                    source_title=record.source_title,
+                with_other_shops(
+                    WebhookMessage(
+                        feed=feed,
+                        entry=record.entry,
+                        source_title=record.source_title,
+                    ),
+                    _record_snapshot(record),
+                    dependencies,
                 ),
                 context,
             ),
@@ -478,7 +483,11 @@ def _send_digest_deals(
         if copied and not _wait_before_next(dependencies, True):
             return
         # Repeats of a just-posted product are skipped without using a slot.
-        if _copy_deal(dependencies, message, current):
+        if _copy_deal(
+            dependencies,
+            with_other_shops(message, current, dependencies),
+            current,
+        ):
             copied += 1
 
 

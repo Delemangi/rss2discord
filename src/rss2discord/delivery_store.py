@@ -24,6 +24,7 @@ from rss2discord.delivery_listings import ListingObservationRepository
 from rss2discord.delivery_notifications import PriceNotificationRepository
 from rss2discord.delivery_prices import PriceSnapshotRepository
 from rss2discord.delivery_schema import initialize_schema
+from rss2discord.delivery_shops import ShopProductRepository, prune_shop_products
 from rss2discord.models import (
     HEALTH_REMINDER_SECONDS,
     HealthNotice,
@@ -31,6 +32,8 @@ from rss2discord.models import (
     HealthUpdate,
     PriceHistoryContext,
     PriceSnapshot,
+    ShopOffer,
+    ShopProduct,
 )
 from rss2discord.price_notifications import (
     PriceNotification,
@@ -113,6 +116,7 @@ class DeliveryStore:
         self._notifications = PriceNotificationRepository(self._connection)
         self._health = HealthRepository(self._connection)
         self._listings = ListingObservationRepository(self._connection)
+        self._shops = ShopProductRepository(self._connection)
 
     def _initialize_with_retry(self) -> None:
         """Retry a transient lock; a real schema or I/O failure still escapes."""
@@ -253,6 +257,27 @@ class DeliveryStore:
         since: int,
     ) -> Decimal | None:
         return self._history.recent_deal_title(title_key, currency, since=since)
+
+    # The same product in other shops -------------------------------------
+
+    def known_shop_products(self, feed_id: str) -> frozenset[str]:
+        return self._shops.known_shop_products(feed_id)
+
+    def record_shop_products(
+        self,
+        feed_id: str,
+        products: Iterable[ShopProduct],
+    ) -> None:
+        self._shops.record_shop_products(feed_id, products)
+
+    def find_shop_offers(
+        self,
+        product: ShopProduct,
+        snapshot: PriceSnapshot,
+        *,
+        now: int | None = None,
+    ) -> tuple[ShopOffer, ...]:
+        return self._shops.find_shop_offers(product, snapshot, now=now)
 
     # Durable price-notification outbox ----------------------------------
 
@@ -448,6 +473,7 @@ class DeliveryStore:
                 "DELETE FROM price_snapshots WHERE last_seen_at < ?",
                 (cutoff,),
             ).rowcount
+            prune_shop_products(self._connection)
         return RetentionResult(
             delivered_entries=max(0, delivered),
             price_notifications=max(0, notifications),
