@@ -386,6 +386,10 @@ def _published_at(timestamp: str | None) -> datetime | None:
     return published_at if published_at.tzinfo is not None else None
 
 
+def _latest(first: datetime | None, second: datetime | None) -> datetime | None:
+    return max((date for date in (first, second) if date is not None), default=None)
+
+
 def _tweet_body(
     title_source: str,
     tweet_text: str,
@@ -559,23 +563,24 @@ class TweetsStrategy(ScraperStrategy):
             ),
             default=len(listed),
         )
-        # Keep earlier results, so a retweet whose delivery failed stays new.
-        known = {
-            entry_id: retweeted_at
-            for entry_id, retweeted_at in self._retweeted_at.items()
-            if entry_id not in self._recorded_ids
-        }
+        dated: dict[EntryId, datetime] = {}
         latest_before: datetime | None = None
         for index, (entry_id, entry) in enumerate(listed):
-            published_at = _published_at(self._rss.get_entry_timestamp(entry))
-            if published_at is not None:
-                latest_before = max(latest_before or published_at, published_at)
+            latest_before = _latest(
+                latest_before,
+                _published_at(self._rss.get_entry_timestamp(entry)),
+            )
             if entry_id is None or not _is_retweet(entry):
                 continue
             retweeted_at = now if index > newest_recorded else latest_before
             if retweeted_at is not None:
-                known.setdefault(entry_id, retweeted_at)
-        self._retweeted_at = known
+                dated[entry_id] = retweeted_at
+        # Earlier results win, so a retweet whose delivery failed stays new.
+        self._retweeted_at = {
+            entry_id: retweeted_at
+            for entry_id, retweeted_at in (dated | self._retweeted_at).items()
+            if entry_id not in self._recorded_ids
+        }
 
     @override
     def get_entry_id(self, entry: Any) -> EntryId | None:
