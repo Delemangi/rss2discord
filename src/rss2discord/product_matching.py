@@ -10,7 +10,7 @@ MIN_CODE_CHARACTERS: Final = 6
 FULL_PART_NUMBER_CHARACTERS: Final = 10
 _CODE: Final = re.compile(r"[a-z0-9][a-z0-9\-/.+]*[a-z0-9]")
 # "Toner for HP M201" names what it fits, not what it is.
-_FITS: Final = re.compile(r"(?i:\b(?:for|за|për|compatible with))\s+(?=[A-Z])")
+_FITS: Final = re.compile(r"\b(?i:for|за|për|compatible with)\s+(?=[A-Z])")
 # Specifications that look like model numbers but are shared by many products.
 _SPECIFICATION: Final = re.compile(
     r"\d+(?:[.,]\d+)?(?:[kmgt]?b|[kmg]?hz|[kmg]?bps|[km]?wh?|m?ah|k?va?|[mck]?m"
