@@ -42,6 +42,8 @@ NITTER_FAILOVER_STATUS_CODES: Final = frozenset({403, 404})
 NITTER_FAILOVER_CAUSES: Final = frozenset(
     {"SAXParseException", "NonXMLContentType", "CharacterEncodingUnknown"},
 )
+# Nitter titles a tweet without text after its attachment.
+MEDIA_ONLY_TITLES: Final = frozenset({"image", "video", "gif"})
 EMPTY_TITLES: Final = frozenset({"", "...", "…", "No Title"})
 NITTER_STATUS_LINK: Final = re.compile(
     r"https?://[^\s/]+/[^\s/]+/status/\d+(?:#m)?\s*$",
@@ -473,6 +475,17 @@ def _fallback_title(title: str, description: str) -> str:
     return first_line[:120] if first_line else TWEETS_MEDIA_TITLE
 
 
+def _media_only_title(title: str, entry: Any) -> str:  # noqa: ANN401
+    """Replace the attachment type that Nitter shows for a tweet without text."""
+    payload = _retweet_payload(title)
+    if payload.strip().casefold() not in MEDIA_ONLY_TITLES:
+        return title
+    author = _link_handle(str(entry.get("link", "")))
+    if _is_retweet(entry) and author is not None:
+        return f"Retweeted @{author}"
+    return f"{title.removesuffix(payload)}{TWEETS_MEDIA_TITLE}"
+
+
 @final
 class TweetsStrategy(ScraperStrategy):
     """Keep original tweets from a Nitter profile feed."""
@@ -590,6 +603,8 @@ class TweetsStrategy(ScraperStrategy):
         tweet_text, card_text = _split_summary(entry, self._rss)
         tweet_text = tweet_text or _clean_description(data.description)
         title_source = _fallback_title(data.title, tweet_text)
+        if not tweet_text:
+            title_source = _media_only_title(title_source, entry)
         if _is_quote_tweet(entry) and title_source.startswith(LEGACY_RETWEET_PREFIX):
             title_source = (
                 f"{QUOTE_TITLE_LABEL}{title_source[len(LEGACY_RETWEET_PREFIX) :]}"

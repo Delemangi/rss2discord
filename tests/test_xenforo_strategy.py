@@ -2,6 +2,7 @@ import traceback
 from pathlib import Path
 
 import pytest
+import requests
 
 import rss2discord.transports.xenforo as xenforo_module
 from rss2discord.transports import FeedFetchError, XenForoStrategy
@@ -316,3 +317,84 @@ def test_xenforo_strategy_keeps_only_the_outer_quote_of_a_quote() -> None:
     data = XenForoStrategy().get_entry_data({"id": 1, "text": nested})
 
     assert data.description == "> **Some\\_One:** The quoted point.\n\nMy reply."
+
+
+THREAD_URL = "https://forum.example.test/threads/topic.1"
+
+
+def _serve_thread(
+    monkeypatch: pytest.MonkeyPatch,
+    pages: dict[str, list[int]],
+    location: str,
+) -> list[str]:
+    """Serve posts by page and record the pages that were read."""
+    read: list[str] = []
+
+    class PagedScraper:
+        def get_thread(self, url: str) -> dict[str, object]:
+            page = url.removeprefix(f"{THREAD_URL}/")
+            read.append(page)
+            posts = [{"id": post_id} for post_id in pages[page]]
+            return {"data": {"threads": [{"title": "T", "url": url, "posts": posts}]}}
+
+    def head(_url: str, **_options: object) -> requests.Response:
+        response = requests.Response()
+        response.headers["Location"] = location
+        return response
+
+    monkeypatch.setattr(xenforo_module, "xenforo", lambda **_options: PagedScraper())
+    monkeypatch.setattr(requests, "head", head)
+    return read
+
+
+@pytest.mark.parametrize(
+    ("recorded", "location", "expected"),
+    [
+        # A new page started since the last scan, which had read up to post 2.
+        ({"1", "2"}, f"{THREAD_URL}/page-9#post-5", [1, 2, 3, 4, 5]),
+        ({"1", "2"}, "/threads/topic.1/page-9", [1, 2, 3, 4, 5]),
+        # The newest page was already read before.
+        ({"4"}, f"{THREAD_URL}/page-9#post-5", [4, 5]),
+        # The first scan, a one-page thread and another site have no such page.
+        (set(), f"{THREAD_URL}/page-9#post-5", [4, 5]),
+        ({"1"}, f"{THREAD_URL}/#post-5", [4, 5]),
+        ({"1"}, "https://other.test/threads/topic.1/page-9", [4, 5]),
+    ],
+)
+def test_xenforo_reads_the_previous_page_when_a_new_one_started(
+    monkeypatch: pytest.MonkeyPatch,
+    recorded: set[str],
+    location: str,
+    expected: list[int],
+) -> None:
+    read = _serve_thread(
+        monkeypatch,
+        {"latest": [4, 5], "page-8": [1, 2, 3]},
+        location,
+    )
+    strategy = XenForoStrategy()
+    strategy.restore_position(f"{THREAD_URL}/latest", lambda: recorded)
+
+    entries, title = strategy.fetch_entries(f"{THREAD_URL}/latest")
+
+    assert [entry["id"] for entry in entries] == expected
+    assert title == "T"
+    assert read == (["latest", "page-8"] if expected[0] == 1 else ["latest"])
+
+
+def test_xenforo_retries_when_the_page_number_is_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _serve_thread(monkeypatch, {"latest": [4, 5]}, "")
+
+    def fail(_url: str, **_options: object) -> requests.Response:
+        raise requests.ConnectionError
+
+    monkeypatch.setattr(requests, "head", fail)
+    strategy = XenForoStrategy()
+    strategy.restore_position(f"{THREAD_URL}/latest", lambda: {"1"})
+
+    with pytest.raises(FeedFetchError, match="ConnectionError") as error:
+        strategy.fetch_entries(f"{THREAD_URL}/latest")
+
+    assert error.value.retryable

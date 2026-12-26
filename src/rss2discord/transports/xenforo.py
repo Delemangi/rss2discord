@@ -1,9 +1,11 @@
 """XenForo forum scraping strategy."""
 
 import re
+from collections.abc import Callable
 from typing import Any, Final
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import urljoin, urlsplit, urlunsplit
 
+import requests
 from bs4 import BeautifulSoup
 from forumscraper import Outputs, xenforo  # type: ignore[import-untyped]
 
@@ -16,17 +18,46 @@ from rss2discord.url_normalization import (
 
 # A quote is context for the reply, so only its opening is kept.
 MAX_QUOTE_CHARACTERS: Final = 160
+THREAD_PAGE_PATH: Final = re.compile(r"(?P<thread>.+/page-)(?P<number>\d{1,6})")
+REQUEST_TIMEOUT_SECONDS: Final = 30
 MARKDOWN_SPECIAL: Final = re.compile(r"([\\*_`~|>\[\]])")
 
 
 class XenForoStrategy(ScraperStrategy):
     """Strategy for scraping XenForo forums."""
 
+    def __init__(self) -> None:
+        self._recorded_ids: set[str] = set()
+
+    def restore_position(
+        self,
+        url: str,
+        load_delivered_ids: Callable[[], set[str]],
+    ) -> None:
+        self._recorded_ids = load_delivered_ids()
+
     def fetch_entries(self, url: str) -> tuple[list[Any], str]:
-        """Fetch posts from a XenForo forum thread."""
+        """Fetch the newest posts from a XenForo forum thread.
+
+        The newest page may have started since the last scan. The page before it
+        can then hold posts that no scan has seen, so it is read as well.
+        """
+        posts, title = self._fetch_page(url)
+        if (
+            posts
+            and self._recorded_ids
+            and self.get_entry_id(posts[0]) not in self._recorded_ids
+            and (previous_url := _previous_page_url(url)) is not None
+        ):
+            earlier_posts, _ = self._fetch_page(previous_url)
+            posts = [*earlier_posts, *posts]
+        return posts, title
+
+    def _fetch_page(self, url: str) -> tuple[list[Any], str]:
         try:
             scraper = xenforo(
                 output=Outputs.data,
+                thread_pages_max=1,
                 requests={
                     "allow_redirects": True,
                 },
@@ -130,6 +161,32 @@ class XenForoStrategy(ScraperStrategy):
                     return self._parse_timestamp(entry[field])
 
         return None
+
+
+def _previous_page_url(latest_url: str) -> str | None:
+    """Return the page before the one that a thread's latest link leads to."""
+    try:
+        response = requests.head(
+            latest_url,
+            allow_redirects=False,
+            timeout=REQUEST_TIMEOUT_SECONDS,
+        )
+    except requests.RequestException as error:
+        raise FeedFetchError(
+            "XenForo",
+            type(error).__name__,
+            retryable=True,
+        ) from None
+    target = urlsplit(urljoin(latest_url, response.headers.get("Location", "")))
+    page = THREAD_PAGE_PATH.fullmatch(target.path)
+    if (
+        page is None
+        or int(page["number"]) <= 1
+        or target.netloc != urlsplit(latest_url).netloc
+    ):
+        return None
+    path = f"{page['thread']}{int(page['number']) - 1}"
+    return urlunsplit((target.scheme, target.netloc, path, "", ""))
 
 
 def _quotes_as_markdown(html: str) -> str:
