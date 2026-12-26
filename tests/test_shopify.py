@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import TracebackType
 from typing import Self
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import requests
@@ -33,6 +34,7 @@ from rss2discord.retries import (
     FetchRetryPolicy,
     SQLiteRetryPolicy,
 )
+from rss2discord.transports.paced_scan import PacedScan
 from rss2discord.transports.price_monitor import (
     PriceAlertDelivery,
     PriceMonitorDependencies,
@@ -40,9 +42,8 @@ from rss2discord.transports.price_monitor import (
 from tests.setec_price_monitor_helpers import RecordingSender
 
 ROOT = "https://shop.example/"
-STORE = ShopifyStore("https://shop.example", "shop.example", "/products.json")
+STORE = ShopifyStore("https://shop.example", "shop.example")
 IMAGE = "https://cdn.shopify.com/s/files/1/0591/files/phone.jpg?v=1"
-META = {"currency": "MKD"}
 RECENTLY = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
 type Json = dict[str, object]
 
@@ -57,11 +58,11 @@ def variant(
     sku: str | None = "SKU1",
 ) -> Json:
     return {
-        "id": variant_id,
+        "id": f"gid://shopify/ProductVariant/{variant_id}",
         "title": title,
-        "price": price,
-        "compare_at_price": compare_at,
-        "available": available,
+        "price": {"amount": price},
+        "compareAtPrice": None if compare_at is None else {"amount": compare_at},
+        "availableForSale": available,
         "sku": sku,
     }
 
@@ -71,42 +72,65 @@ def raw_product(
     *variants: Json,
     handle: str | None = None,
     published_at: str = RECENTLY,
-    images: tuple[str, ...] = (IMAGE,),
 ) -> Json:
     return {
-        "id": product_id,
+        "id": f"gid://shopify/Product/{product_id}",
         "title": f"Product {product_id}",
         "handle": handle or f"product-{product_id}",
-        "published_at": published_at,
+        "publishedAt": published_at,
         "vendor": "Apple",
-        "product_type": "iPhone",
-        "variants": list(variants) or [variant(product_id * 10, "1000.00")],
-        "images": [{"src": src} for src in images],
+        "productType": "iPhone",
+        "variants": {
+            "nodes": list(variants) or [variant(product_id * 10, "1000.0")],
+        },
+        "images": {"nodes": [{"url": IMAGE}]},
     }
 
 
-def products(*items: Json) -> Json:
-    return {"products": list(items)}
+def page(*items: Json, after: str | None = None, currency: str = "MKD") -> Json:
+    """One store page; ``after`` is the cursor of the next page."""
+    return {
+        "data": {
+            "shop": {"paymentSettings": {"currencyCode": currency}},
+            "products": {
+                "pageInfo": {"hasNextPage": after is not None, "endCursor": after},
+                "nodes": list(items),
+            },
+        },
+    }
 
 
 def serve(
     monkeypatch: pytest.MonkeyPatch,
-    documents: Mapping[str, object],
-    *,
-    page_size: int = 2,
-) -> list[str]:
-    """Answer each request path from ``documents``; record requested URLs."""
-    requested: list[str] = []
-    monkeypatch.setattr(shopify_catalog, "SHOPIFY_PAGE_SIZE", page_size)
+    *answers: Json | FeedFetchError,
+) -> list[Json]:
+    """Answer requests in order; record the query variables of each."""
+    requested: list[Json] = []
+    remaining = list(answers)
 
     def request(_scan: object, url: str, *, timeout: float) -> bytes:
         del timeout
-        requested.append(url)
-        key = url.removeprefix("https://shop.example")
-        return json.dumps(documents[key]).encode()
+        parsed = urlsplit(url)
+        assert parsed.hostname == "shop.example"
+        assert parsed.path == "/api/2026-10/graphql.json"
+        requested.append(json.loads(parse_qs(parsed.query)["variables"][0]))
+        answer = remaining.pop(0)
+        if isinstance(answer, FeedFetchError):
+            raise answer
+        return json.dumps(answer).encode()
 
-    monkeypatch.setattr(shopify_catalog._Scan, "_request", request)
+    monkeypatch.setattr(PacedScan, "_request", request)
     return requested
+
+
+def throttle(retry_after: float | None) -> FeedFetchError:
+    return FeedFetchError(
+        "Shopify",
+        "HTTPError",
+        status_code=429,
+        retryable=True,
+        retry_after=retry_after,
+    )
 
 
 def client(sleeps: list[float] | None = None) -> ShopifyCatalogClient:
@@ -121,24 +145,21 @@ def build(raw: Json) -> ShopifyProduct:
 
 
 @pytest.mark.parametrize(
-    ("url", "products_path"),
+    ("url", "collection"),
     [
-        ("https://shop.example", "/products.json"),
-        ("https://shop.example/", "/products.json"),
-        (
-            "https://shop.example/collections/iphone-17/",
-            "/collections/iphone-17/products.json",
-        ),
+        ("https://shop.example", None),
+        ("https://shop.example/", None),
+        ("https://shop.example/collections/iphone-17/", "iphone-17"),
     ],
 )
 def test_shopify_accepts_store_roots_and_collections(
     url: str,
-    products_path: str,
+    collection: str | None,
 ) -> None:
     store = normalize_store_url(url)
 
     assert store.origin == "https://shop.example"
-    assert store.products_path == products_path
+    assert store.collection == collection
 
 
 @pytest.mark.parametrize(
@@ -167,11 +188,8 @@ def test_shopify_scans_every_page_and_pauses_between_them(
 ) -> None:
     requested = serve(
         monkeypatch,
-        {
-            "/meta.json": META,
-            "/products.json?limit=2&page=1": products(raw_product(1), raw_product(2)),
-            "/products.json?limit=2&page=2": products(raw_product(3)),
-        },
+        page(raw_product(1), raw_product(2), after="next"),
+        page(raw_product(3)),
     )
     sleeps: list[float] = []
 
@@ -183,120 +201,48 @@ def test_shopify_scans_every_page_and_pauses_between_them(
 
     assert [product.product_id for product in catalog] == ["1", "2", "3"]
     assert {product.currency for product in catalog} == {"MKD"}
-    assert len(requested) == 3
-    assert sum(sleeps) == 3.0
+    assert requested == [
+        {"first": 250, "after": None, "variants": 100},
+        {"first": 250, "after": "next", "variants": 100},
+    ]
+    assert sleeps == [1.0]
 
 
-def dated(product_id: int, days_ago: int) -> Json:
-    published = datetime.now(UTC) - timedelta(days=days_ago)
-    return raw_product(product_id, published_at=published.isoformat())
+def test_shopify_reads_one_collection(monkeypatch: pytest.MonkeyPatch) -> None:
+    listing = page(raw_product(1))
+    data = listing["data"]
+    assert isinstance(data, dict)
+    data["collection"] = {"products": data.pop("products")}
+    missing = page()
+    missing_data = missing["data"]
+    assert isinstance(missing_data, dict)
+    missing_data["collection"] = None
+    requested = serve(monkeypatch, listing, missing)
+    url = f"{ROOT}collections/iphone-17"
 
+    assert len(client().fetch_latest_products(url)) == 1
+    assert requested[0]["handle"] == "iphone-17"
 
-@pytest.mark.parametrize(
-    ("ages", "found"),
-    [
-        # Newest first: page two already passes 14 days, so page three is skipped.
-        ((1, 2, 3, 20, 30, 40), ["4", "3", "2", "1"]),
-        # Any other order says nothing about later pages, so all are read.
-        ((30, 2, 40, 20, 3, 1), ["3", "1", "4", "5", "2", "6"]),
-    ],
-)
-def test_shopify_discovery_stops_once_a_newest_first_listing_is_old_enough(
-    monkeypatch: pytest.MonkeyPatch,
-    ages: tuple[int, ...],
-    found: list[str],
-) -> None:
-    items = [dated(number, age) for number, age in enumerate(ages, start=1)]
-    requested = serve(
-        monkeypatch,
-        {
-            "/meta.json": META,
-            "/products.json?limit=2&page=1": products(*items[:2]),
-            "/products.json?limit=2&page=2": products(*items[2:4]),
-            "/products.json?limit=2&page=3": products(*items[4:]),
-            "/products.json?limit=2&page=4": products(),
-        },
-    )
-
-    catalog = client().fetch_latest_products(ROOT)
-
-    assert [product.product_id for product in catalog] == found
-    assert len(requested) == (3 if len(found) == 4 else 5)
-
-
-def test_shopify_price_scan_outlasts_a_long_throttle_without_starting_over(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    refusals = {"left": 10}
-    requested: list[str] = []
-
-    def request(_scan: object, url: str, *, timeout: float) -> bytes:
-        del timeout
-        requested.append(url)
-        if "meta.json" in url:
-            return json.dumps(META).encode()
-        if refusals["left"] == 0:
-            return json.dumps(products(raw_product(1))).encode()
-        refusals["left"] -= 1
-        raise FeedFetchError(
-            "Shopify",
-            "HTTPError",
-            status_code=429,
-            retryable=True,
-            retry_after=60,
-        )
-
-    monkeypatch.setattr(shopify_catalog._Scan, "_request", request)
-    policy = FetchRetryPolicy(sleep=lambda _: True, on_retry=lambda *_: None)
-
-    def scan() -> tuple[ShopifyProduct, ...]:
-        return client().fetch_catalog(
-            ROOT,
-            retry_policy=policy,
-            is_shutdown_requested=lambda: False,
-        )
-
-    assert [product.product_id for product in scan()] == ["1"]
-
-    # A store that keeps refusing fails once, not once per outer attempt.
-    refusals["left"] = 1_000
-    requested.clear()
-    with pytest.raises(FeedFetchError, match="HTTP 429"):
-        scan()
-    assert len(requested) == 1 + 11
-
-
-def test_shopify_stops_on_an_empty_page(monkeypatch: pytest.MonkeyPatch) -> None:
-    serve(
-        monkeypatch,
-        {
-            "/meta.json": META,
-            "/products.json?limit=2&page=1": products(raw_product(1), raw_product(2)),
-            "/products.json?limit=2&page=2": products(),
-        },
-    )
-
-    assert len(client().fetch_latest_products(ROOT)) == 2
+    # A deleted collection must not look like an empty shop.
+    catalog_client = client()
+    with pytest.raises(FeedFetchError, match="InvalidResponse"):
+        catalog_client.fetch_latest_products(url)
 
 
 def test_shopify_skips_only_the_unusable_products(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     missing_variants = raw_product(2)
-    missing_variants["variants"] = []
+    missing_variants["variants"] = {"nodes": []}
     serve(
         monkeypatch,
-        {
-            "/meta.json": META,
-            "/products.json?limit=6&page=1": products(
-                raw_product(1),
-                missing_variants,
-                raw_product(3, handle="bad/handle"),
-                raw_product(4, variant(40, "12,00")),
-                raw_product(5),
-            ),
-        },
-        page_size=6,
+        page(
+            raw_product(1),
+            missing_variants,
+            raw_product(3, handle="bad/handle"),
+            raw_product(4, variant(40, "12,00")),
+            raw_product(5),
+        ),
     )
 
     catalog = client().fetch_latest_products(ROOT)
@@ -307,14 +253,7 @@ def test_shopify_skips_only_the_unusable_products(
 def test_shopify_retries_a_catalog_that_shifts_during_the_scan(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    serve(
-        monkeypatch,
-        {
-            "/meta.json": META,
-            "/products.json?limit=2&page=1": products(raw_product(1), raw_product(2)),
-            "/products.json?limit=2&page=2": products(raw_product(2)),
-        },
-    )
+    serve(monkeypatch, page(raw_product(2), after="next"), page(raw_product(2)))
 
     catalog_client = client()
 
@@ -324,17 +263,33 @@ def test_shopify_retries_a_catalog_that_shifts_during_the_scan(
     assert error.value.retryable
 
 
-@pytest.mark.parametrize("meta", [{}, {"currency": "mkd"}, []])
-def test_shopify_requires_the_store_currency(
+@pytest.mark.parametrize(
+    ("answer", "cause", "retryable"),
+    [
+        ({}, "InvalidResponse", False),
+        (page(currency="mkd"), "InvalidResponse", False),
+        (
+            {"errors": [{"message": "m", "extensions": {"code": "THROTTLED"}}]},
+            "Throttled",
+            True,
+        ),
+        ({"errors": [{"message": "Unknown field"}]}, "QueryRejected", False),
+    ],
+)
+def test_shopify_rejects_unusable_responses(
     monkeypatch: pytest.MonkeyPatch,
-    meta: object,
+    answer: Json,
+    cause: str,
+    retryable: bool,
 ) -> None:
-    serve(monkeypatch, {"/meta.json": meta})
+    serve(monkeypatch, answer)
 
     catalog_client = client()
 
-    with pytest.raises(FeedFetchError, match="InvalidResponse"):
+    with pytest.raises(FeedFetchError, match=cause) as error:
         catalog_client.fetch_latest_products(ROOT)
+
+    assert error.value.retryable is retryable
 
 
 def test_shopify_rejects_a_catalog_above_the_page_limit(
@@ -343,11 +298,8 @@ def test_shopify_rejects_a_catalog_above_the_page_limit(
     monkeypatch.setattr(shopify_catalog, "MAX_SHOPIFY_PAGES", 2)
     serve(
         monkeypatch,
-        {
-            "/meta.json": META,
-            "/products.json?limit=2&page=1": products(raw_product(1), raw_product(2)),
-            "/products.json?limit=2&page=2": products(raw_product(3), raw_product(4)),
-        },
+        page(raw_product(1), after="a"),
+        page(raw_product(2), after="b"),
     )
 
     catalog_client = client()
@@ -429,15 +381,11 @@ def test_shopify_discovery_lists_priced_products_oldest_first(
 ) -> None:
     serve(
         monkeypatch,
-        {
-            "/meta.json": META,
-            "/products.json?limit=5&page=1": products(
-                raw_product(1, published_at="2026-12-10T10:00:00+01:00"),
-                raw_product(2, variant(20, "0.00")),
-                raw_product(3, published_at="2026-12-01T10:00:00+01:00"),
-            ),
-        },
-        page_size=5,
+        page(
+            raw_product(1, published_at="2026-12-10T10:00:00+01:00"),
+            raw_product(2, variant(20, "0.0")),
+            raw_product(3, published_at="2026-12-01T10:00:00+01:00"),
+        ),
     )
 
     entries, label = ShopifyStrategy().fetch_entries(ROOT)
@@ -546,36 +494,19 @@ def test_shopify_price_monitor_alerts_each_variant_separately(
 def test_shopify_waits_out_a_throttled_page_and_resumes_it(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(shopify_catalog, "SHOPIFY_PAGE_SIZE", 2)
-    pages: dict[str, list[bytes | FeedFetchError]] = {
-        "/meta.json": [json.dumps(META).encode()],
-        "/products.json?limit=2&page=1": [
-            json.dumps(products(raw_product(1), raw_product(2))).encode(),
-        ],
-        "/products.json?limit=2&page=2": [
-            FeedFetchError("Shopify", "HTTPError", status_code=429, retry_after=5),
-            json.dumps(products(raw_product(3))).encode(),
-        ],
-    }
-    requested: list[str] = []
-
-    def request(_scan: object, url: str, *, timeout: float) -> bytes:
-        del timeout
-        key = url.removeprefix("https://shop.example")
-        requested.append(key)
-        answer = pages[key].pop(0)
-        if isinstance(answer, FeedFetchError):
-            raise answer
-        return answer
-
-    monkeypatch.setattr(shopify_catalog._Scan, "_request", request)
+    requested = serve(
+        monkeypatch,
+        page(raw_product(1), after="next"),
+        throttle(5),
+        page(raw_product(2)),
+    )
     sleeps: list[float] = []
 
     catalog = client(sleeps).fetch_latest_products(ROOT)
 
-    assert [product.product_id for product in catalog] == ["1", "2", "3"]
-    assert requested.count("/products.json?limit=2&page=1") == 1
-    assert sum(sleeps) == 3.0 + 5.0
+    assert [product.product_id for product in catalog] == ["1", "2"]
+    assert [request["after"] for request in requested] == [None, "next", "next"]
+    assert sum(sleeps) == 1.0 + 5.0
 
 
 @pytest.mark.parametrize("retry_after", [None, 600.0])
@@ -583,17 +514,7 @@ def test_shopify_gives_up_on_a_throttle_without_a_short_retry_after(
     monkeypatch: pytest.MonkeyPatch,
     retry_after: float | None,
 ) -> None:
-    def request(_scan: object, url: str, *, timeout: float) -> bytes:
-        del url, timeout
-        raise FeedFetchError(
-            "Shopify",
-            "HTTPError",
-            status_code=429,
-            retryable=True,
-            retry_after=retry_after,
-        )
-
-    monkeypatch.setattr(shopify_catalog._Scan, "_request", request)
+    serve(monkeypatch, throttle(retry_after))
     sleeps: list[float] = []
 
     catalog_client = client(sleeps)
@@ -607,13 +528,7 @@ def test_shopify_gives_up_on_a_throttle_without_a_short_retry_after(
 def test_shopify_stops_waiting_when_shutdown_is_requested(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    serve(
-        monkeypatch,
-        {
-            "/meta.json": META,
-            "/products.json?limit=2&page=1": products(raw_product(1), raw_product(2)),
-        },
-    )
+    serve(monkeypatch, page(raw_product(1), after="next"))
     sleeps: list[float] = []
 
     catalog_client = client(sleeps)
@@ -625,9 +540,3 @@ def test_shopify_stops_waiting_when_shutdown_is_requested(
         )
 
     assert sleeps == [1.0]
-
-
-def test_shopify_treats_a_blank_sale_price_as_none() -> None:
-    product = build(raw_product(9, variant(90, "500.00", compare_at="")))
-
-    assert product.variants[0].compare_at_price is None
