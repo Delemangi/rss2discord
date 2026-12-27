@@ -2,6 +2,7 @@ from collections.abc import Mapping
 from typing import Final, Literal
 from urllib.parse import quote, unquote, urlsplit, urlunsplit
 
+WORDPRESS_IMAGE_PATH_PREFIXES: Final = ("/wp-content/uploads/",)
 ANANAS_IMAGE_HOST: Final = "static.ananas.rs"
 ANANAS_IMAGE_PATH_PREFIXES: Final = ("/assets/",)
 ANHOCH_IMAGE_HOST: Final = "www.anhoch.com"
@@ -9,15 +10,15 @@ ANHOCH_IMAGE_PATH_PREFIXES: Final = ("/images/", "/storage/media/")
 DDSTORE_IMAGE_HOST: Final = "ddstore.mk"
 DDSTORE_IMAGE_PATH_PREFIXES: Final = ("/media/",)
 GALERIJA_IMAGE_HOST: Final = "galerija.com.mk"
-GALERIJA_IMAGE_PATH_PREFIXES: Final = ("/wp-content/uploads/",)
+GALERIJA_IMAGE_PATH_PREFIXES: Final = WORDPRESS_IMAGE_PATH_PREFIXES
 ITMK_FORUM_IMAGE_HOST: Final = "forum.it.mk"
 ITMK_FORUM_IMAGE_PATH_PREFIXES: Final = ("/data/attachments/",)
 JOBS_COM_MK_IMAGE_HOST: Final = "jobs.com.mk"
-JOBS_COM_MK_IMAGE_PATH_PREFIXES: Final = ("/wp-content/uploads/",)
+JOBS_COM_MK_IMAGE_PATH_PREFIXES: Final = WORDPRESS_IMAGE_PATH_PREFIXES
 LAPTOP_MK_IMAGE_HOST: Final = "laptop.mk"
 LAPTOP_MK_IMAGE_PATH_PREFIXES: Final = ("/image/",)
 SMARTSHOP_IMAGE_HOST: Final = "smartshop.mk"
-SMARTSHOP_IMAGE_PATH_PREFIXES: Final = ("/wp-content/uploads/",)
+SMARTSHOP_IMAGE_PATH_PREFIXES: Final = WORDPRESS_IMAGE_PATH_PREFIXES
 # These hosts refuse both Discord and rss2discord, so a card shows no picture
 # rather than an empty box.
 UNAVAILABLE_IMAGE_HOSTS: Final = frozenset({"all4net.mk"})
