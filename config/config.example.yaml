@@ -93,6 +93,10 @@ log_file_count: 5
 #       min_price_mkd: 60000 # Keeps out accessories; euro prices are converted.
 #       min_price_drop_percentage: 10 # Optional; skips smaller price drops, but
 #       # never new offers or restocks.
+#     - name: "DDR5 computers"
+#       match: ["DDR5", "7800X3D"] # Any one of these is enough.
+#       match_description: true # Optional; also searches the ad's description.
+#       marketplaces_only: true # Optional; skips shops.
 
 # Optional AI deals for Pazar3 and Reklama5. Each delivered listing is sent to
 # an OpenAI-compatible chat model (OpenCode Go by default), which identifies

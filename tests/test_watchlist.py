@@ -143,6 +143,47 @@ def test_small_price_drops_can_be_skipped(
     assert find_watched_item(feed(), offer, WATCHLIST) is not None
 
 
+def test_item_can_have_several_names() -> None:
+    item = WATCHLIST.items[0].model_copy(update={"match": ("7800X3D", "DDR5")})
+    watchlist = WATCHLIST.model_copy(update={"items": (item,)})
+
+    for title in ("Ryzen 7 7800x3d PC", "Core i7 32GB DDR5"):
+        offer = replace(entry(), title=title)
+        assert find_watched_item(feed(), offer, watchlist) is not None
+    other = replace(entry(), title="Core i7 32GB DDR4")
+    assert find_watched_item(feed(), other, watchlist) is None
+
+
+@pytest.mark.parametrize("search_description", [True, False])
+def test_description_is_searched_only_when_asked(search_description: bool) -> None:
+    item = WATCHLIST.items[0].model_copy(
+        update={
+            "match": "DDR5",
+            "exclude": ("wanted",),
+            "match_description": search_description,
+        },
+    )
+    watchlist = WATCHLIST.model_copy(update={"items": (item,)})
+    offer = replace(entry(), title="Gaming PC", description="32GB DDR5")
+    wanted = replace(offer, description="Wanted: 32GB DDR5")
+
+    found = find_watched_item(feed(), offer, watchlist)
+    assert (found is not None) is search_description
+    assert find_watched_item(feed(), wanted, watchlist) is None
+
+
+@pytest.mark.parametrize(
+    ("strategy", "copied"),
+    [("reklama5", True), ("itmk_oglasnik", True), ("anhoch", False)],
+)
+def test_item_can_be_limited_to_marketplaces(strategy: str, copied: bool) -> None:
+    item = WATCHLIST.items[0].model_copy(update={"marketplaces_only": True})
+    watchlist = WATCHLIST.model_copy(update={"items": (item,)})
+    source = feed().model_copy(update={"strategy": strategy})
+
+    assert (find_watched_item(source, entry(), watchlist) is not None) is copied
+
+
 def test_copy_pings_only_the_configured_user() -> None:
     sender = Mock()
     sender.send.return_value = DiscordDeliveryResult.DELIVERED

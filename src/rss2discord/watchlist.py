@@ -29,18 +29,18 @@ def find_watched_item(
     if entry.price_direction is PriceDirection.INCREASE:
         return None
     price = _price_mkd(entry)
-    if price is None and feed.strategy not in MARKETPLACE_STRATEGIES:
+    is_marketplace = feed.strategy in MARKETPLACE_STRATEGIES
+    if price is None and not is_marketplace:
         return None
     drop = _drop_percentage(entry)
-    title = " ".join(entry.title.casefold().split())
     for item in watchlist.items:
+        if item.marketplaces_only and not is_marketplace:
+            continue
         if price is not None and price < item.min_price_mkd:
             continue
         if drop is not None and drop < item.min_price_drop_percentage:
             continue
-        if _contains(title, item.match) and not any(
-            word.casefold() in title for word in item.exclude
-        ):
+        if _offers(entry, item):
             return item
     return None
 
@@ -65,6 +65,18 @@ def send_watchlist_copy(
         mention_user_id=watchlist.mention_user_id,
     )
     return True
+
+
+def _offers(entry: EntryData, item: WatchlistItem) -> bool:
+    """Check the searched text for a wanted name and for excluded words."""
+    text = entry.title
+    if item.match_description:
+        text = f"{text} {entry.description}"
+    text = " ".join(text.casefold().split())
+    names = (item.match,) if isinstance(item.match, str) else item.match
+    return any(_contains(text, name) for name in names) and not any(
+        word.casefold() in text for word in item.exclude
+    )
 
 
 def _contains(title: str, wanted: str) -> bool:

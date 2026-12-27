@@ -264,7 +264,7 @@ class DealsConfig(BaseModel):
 
 
 class WatchlistItem(BaseModel):
-    """One wanted item, recognised by its name in a post's title."""
+    """One wanted item, recognised by its name in a post."""
 
     model_config: ClassVar[ConfigDict] = ConfigDict(
         extra="forbid",
@@ -274,9 +274,13 @@ class WatchlistItem(BaseModel):
     )
 
     name: NonEmptyString
-    # Text the title must contain, in any letter case.
-    match: NonEmptyString
-    # Titles containing any of these are skipped.
+    # Text the title must contain, in any letter case; one of them is enough.
+    match: NonEmptyString | Annotated[tuple[NonEmptyString, ...], Field(min_length=1)]
+    # Also looks in the description, where sellers list a computer's parts.
+    match_description: bool = False
+    # Skips shops, for items that only matter when resold.
+    marketplaces_only: bool = False
+    # Posts containing any of these in the searched text are skipped.
     exclude: tuple[NonEmptyString, ...] = ()
     # Keeps out accessories, which usually name the product they fit.
     min_price_mkd: Annotated[int, Field(ge=0)] = 0
