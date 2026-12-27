@@ -81,7 +81,7 @@ def _remove_interrupted_backups(directory: Path, stem: str) -> None:
     pattern = re.compile(
         rf"{re.escape(stem)}-\d{{8}}T\d{{6}}Z\.db\.partial(-wal|-shm|-journal)?",
     )
-    for path in list(directory.iterdir()):
+    for path in directory.iterdir():
         if not pattern.fullmatch(path.name):
             continue
         try:
