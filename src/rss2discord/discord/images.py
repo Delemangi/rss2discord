@@ -274,8 +274,7 @@ def _read_image(
     content_type = (
         (_header(response.headers, "content-type") or "").partition(";")[0].lower()
     )
-    extension = IMAGE_EXTENSIONS.get(content_type)
-    if extension is None:
+    if content_type not in IMAGE_EXTENSIONS:
         raise _ImageUnavailableError(f"content type {_loggable(content_type)}")
     declared_length = _header(response.headers, "content-length")
     if declared_length is not None:
@@ -288,20 +287,28 @@ def _read_image(
 
     if not content:
         raise _ImageUnavailableError("empty body")
-    if not _has_image_signature(content_type, content):
+    # Some shops label a JPEG as PNG, so the content decides the format.
+    actual_type = _image_type(content)
+    if actual_type is None:
         raise _ImageUnavailableError("not an image")
     return DownloadedImage(
-        filename=f"product-image.{extension}",
-        content_type=content_type,
+        filename=f"product-image.{IMAGE_EXTENSIONS[actual_type]}",
+        content_type=actual_type,
         content=content,
     )
 
 
-def _has_image_signature(content_type: str, content: bytes) -> bool:
-    if content_type == "image/webp":
-        return content.startswith(b"RIFF") and content[8:12] == b"WEBP"
-    signatures = IMAGE_SIGNATURES.get(content_type, ())
-    return any(content.startswith(signature) for signature in signatures)
+def _image_type(content: bytes) -> str | None:
+    if content.startswith(b"RIFF") and content[8:12] == b"WEBP":
+        return "image/webp"
+    return next(
+        (
+            content_type
+            for content_type, signatures in IMAGE_SIGNATURES.items()
+            if content.startswith(signatures)
+        ),
+        None,
+    )
 
 
 def _loggable(value: str) -> str:
