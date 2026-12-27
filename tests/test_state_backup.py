@@ -96,6 +96,32 @@ def test_backup_keeps_the_newest_copy_of_each_day_and_ignores_other_files(
     ]
 
 
+def test_backup_removes_partial_copies_left_by_an_interrupted_backup(
+    tmp_path: Path,
+) -> None:
+    # Given
+    database = tmp_path / "state.db"
+    _seed(database)
+    directory = backup_directory(database)
+    directory.mkdir()
+    for name in (
+        "state-20261212T131210Z.db.partial",
+        "state-20261212T131210Z.db.partial-journal",
+        "other.db.partial",
+    ):
+        (directory / name).write_bytes(b"unfinished")
+
+    # When
+    target = backup_state(database, keep=3, now=lambda: START)
+
+    # Then
+    assert target is not None
+    assert {path.name for path in directory.iterdir()} == {
+        target.name,
+        "other.db.partial",
+    }
+
+
 @pytest.mark.parametrize("keep", [0])
 def test_backup_is_disabled_when_keep_is_zero(tmp_path: Path, keep: int) -> None:
     # Given
