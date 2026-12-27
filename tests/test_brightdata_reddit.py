@@ -190,7 +190,6 @@ def test_collection_survives_temporary_status_failures() -> None:
         ([JOB, 401], "HTTPError"),
         ([JOB, READY, [{"error": "captcha"}]], "PageUnavailable"),
         ([JOB, READY, []], "PageUnavailable"),
-        ([JOB, READY, [{"page_html": "<p>Log in</p>"}]], "NoReadablePosts"),
         (
             [JOB, *[{"status": "running"}] * BRIGHTDATA_MAX_POLLS],
             "JobTimeLimitExceeded",
@@ -210,6 +209,29 @@ def test_failed_jobs_are_not_started_twice(replies: list[object], cause: str) ->
     assert caught.value.cause_type == cause
     assert not caught.value.retryable
     assert [method for method, _, _ in session.calls].count("POST") == 1
+
+
+def test_a_page_without_posts_is_fetched_once_more() -> None:
+    # Given
+    empty = [[], JOB, READY, [{"page_html": "<p>Welcome to Reddit</p>"}]]
+    recovered = ApiSession(*empty, *scan(card()).replies)
+    failing = ApiSession(*empty, *empty)
+
+    # When / Then
+    assert len(make_client(recovered).fetch_listing(SCOPE).posts) == 1
+    with pytest.raises(FeedFetchError, match="NoReadablePosts"):
+        make_client(failing).fetch_listing(SCOPE)
+    assert [method for method, _, _ in failing.calls].count("POST") == 2
+
+
+def test_the_second_page_respects_the_monthly_limit() -> None:
+    # Given
+    session = scan("<p>Welcome to Reddit</p>")
+    session.replies.append([{"id": "a", "dataset_size": 4_900, "errors": 0}])
+
+    # When / Then
+    with pytest.raises(FeedFetchError, match="MonthlyLimitReached"):
+        make_client(session).fetch_listing(SCOPE)
 
 
 def test_shutdown_interrupts_the_wait() -> None:

@@ -472,7 +472,8 @@ feeds:
   #
   # Reddit posts through Bright Data, which fetches the subreddit's page with
   # the 25 newest posts. Requires BRIGHTDATA_API_KEY in the environment. Every
-  # check uses one of the 5,000 free credits a month, and checks stop at 4,900.
+  # check uses one of the 5,000 free credits a month, or two when the first page
+  # has no posts, and checks stop at 4,900.
   # Adult subreddits are not readable through this source.
   # - id: "reddit-selfhosted"
   #   name: "r/selfhosted"
@@ -766,7 +767,8 @@ feeds:
 #   - 'arctic_shift_nsfw': Same as arctic_shift but includes over_18 posts for
 #     adult subreddits; spoilers and stickied/pinned posts are still skipped.
 #   - 'brightdata_reddit': Reddit /new posts through Bright Data; requires
-#     BRIGHTDATA_API_KEY and uses one credit per check.
+#     BRIGHTDATA_API_KEY and uses one credit per check, or two when the first
+#     page has no posts.
 #   - 'ananas': For new products and optional price monitoring from any Ananas category URL
 #   - 'anhoch': For new products from Anhoch's public catalog
 #   - 'cccenter': For new products from CCCenter's public WooCommerce catalog

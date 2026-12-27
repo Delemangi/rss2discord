@@ -19,6 +19,9 @@ BRIGHTDATA_MONTHLY_CREDIT_LIMIT: Final = 4_900
 BRIGHTDATA_USAGE_PAGE_SIZE: Final = 1_000
 BRIGHTDATA_REQUEST_SECONDS: Final = 30.0
 BRIGHTDATA_POLL_SECONDS: Final = 5.0
+# About one page in ten is Reddit's empty welcome page instead of the listing.
+# A second page costs another credit but saves waiting for the next scan.
+BRIGHTDATA_PAGE_ATTEMPTS: Final = 2
 # Pages took 30 to 105 seconds when measured. The scheduler waits meanwhile, so
 # a slower page is given up and the next scheduled scan tries again.
 BRIGHTDATA_MAX_POLLS: Final = 36
