@@ -216,11 +216,12 @@ def test_a_page_without_posts_is_fetched_once_more() -> None:
     empty = [[], JOB, READY, [{"page_html": "<p>Welcome to Reddit</p>"}]]
     recovered = ApiSession(*empty, *scan(card()).replies)
     failing = ApiSession(*empty, *empty)
+    failing_client = make_client(failing)
 
     # When / Then
     assert len(make_client(recovered).fetch_listing(SCOPE).posts) == 1
     with pytest.raises(FeedFetchError, match="NoReadablePosts"):
-        make_client(failing).fetch_listing(SCOPE)
+        failing_client.fetch_listing(SCOPE)
     assert [method for method, _, _ in failing.calls].count("POST") == 2
 
 
@@ -228,10 +229,11 @@ def test_the_second_page_respects_the_monthly_limit() -> None:
     # Given
     session = scan("<p>Welcome to Reddit</p>")
     session.replies.append([{"id": "a", "dataset_size": 4_900, "errors": 0}])
+    client = make_client(session)
 
     # When / Then
     with pytest.raises(FeedFetchError, match="MonthlyLimitReached"):
-        make_client(session).fetch_listing(SCOPE)
+        client.fetch_listing(SCOPE)
 
 
 def test_shutdown_interrupts_the_wait() -> None:
