@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import pytest
 
 from rss2discord.configuration import FeedConfig
+from rss2discord.discord.components import build_components_v2_payload
 from rss2discord.discord.image_urls import (
     canonical_product_image_url,
     image_source_for,
@@ -40,6 +41,9 @@ class RecordingDownloader:
         ("woocommerce", "https://www.galerija.com.mk/shop/", "galerija"),
         ("itmk_oglasnik", "https://forum.it.mk/oglasnik/", "itmk_forum"),
         ("ddstore", "https://ddstore.mk/", "ddstore"),
+        ("woocommerce", "https://smartshop.mk/product-category/tv/", "smartshop"),
+        ("laptop_mk", "https://laptop.mk/laptops", "laptop_mk"),
+        ("rss", "https://jobs.com.mk/oglas/feed/", "jobs_com_mk"),
         ("woocommerce", "https://setra.mk/", None),
         ("woocommerce", "https://galerija.com.mk.example.test/", None),
         ("rss", "https://galerija.com.mk/feed/", None),
@@ -61,6 +65,9 @@ def test_image_source_for_feed(
         ("https://galerija.com.mk/wp-admin/x.jpg", "galerija", False),
         ("https://evil.example/wp-content/uploads/x.jpg", "galerija", False),
         (OGLASNIK_IMAGE, "itmk_forum", True),
+        ("https://smartshop.mk/wp-content/uploads/2026/12/a.png", "smartshop", True),
+        ("https://laptop.mk/image/cache/catalog/a-200x160.Jpeg", "laptop_mk", True),
+        ("https://jobs.com.mk/wp-content/uploads/a.png", "jobs_com_mk", True),
         ("https://forum.it.mk/members/1/avatar.jpg", "itmk_forum", False),
     ],
 )
@@ -112,3 +119,24 @@ def test_delivery_uploads_the_thumbnail(
     assert downloader.calls == [image_url]
     assert delivery.request.image == IMAGE
     assert image_url not in str(delivery.request.payload)
+
+
+def test_a_picture_nobody_can_load_leaves_no_empty_box() -> None:
+    entry = EntryData(
+        title="Drive",
+        link="https://all4net.mk/product/drive/",
+        description="",
+        author="",
+        timestamp=None,
+        image_url="https://all4net.mk/wp-content/uploads/drive.jpg",
+    )
+    feed = FeedConfig(
+        id="shop",
+        url="https://all4net.mk/",
+        webhook="https://discord.test/api/webhooks/id/token",
+        strategy="woocommerce",
+    )
+
+    payload = build_components_v2_payload(feed, entry, "Shop")
+
+    assert "drive.jpg" not in str(payload)

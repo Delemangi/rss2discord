@@ -12,24 +12,48 @@ GALERIJA_IMAGE_HOST: Final = "galerija.com.mk"
 GALERIJA_IMAGE_PATH_PREFIXES: Final = ("/wp-content/uploads/",)
 ITMK_FORUM_IMAGE_HOST: Final = "forum.it.mk"
 ITMK_FORUM_IMAGE_PATH_PREFIXES: Final = ("/data/attachments/",)
-type ImageSource = Literal["ananas", "anhoch", "ddstore", "galerija", "itmk_forum"]
+JOBS_COM_MK_IMAGE_HOST: Final = "jobs.com.mk"
+JOBS_COM_MK_IMAGE_PATH_PREFIXES: Final = ("/wp-content/uploads/",)
+LAPTOP_MK_IMAGE_HOST: Final = "laptop.mk"
+LAPTOP_MK_IMAGE_PATH_PREFIXES: Final = ("/image/",)
+SMARTSHOP_IMAGE_HOST: Final = "smartshop.mk"
+SMARTSHOP_IMAGE_PATH_PREFIXES: Final = ("/wp-content/uploads/",)
+# These hosts refuse both Discord and rss2discord, so a card shows no picture
+# rather than an empty box.
+UNAVAILABLE_IMAGE_HOSTS: Final = frozenset({"all4net.mk"})
+type ImageSource = Literal[
+    "ananas",
+    "anhoch",
+    "ddstore",
+    "galerija",
+    "itmk_forum",
+    "jobs_com_mk",
+    "laptop_mk",
+    "smartshop",
+]
 IMAGE_POLICY_BY_SOURCE: Final[Mapping[ImageSource, tuple[str, tuple[str, ...]]]] = {
     "ananas": (ANANAS_IMAGE_HOST, ANANAS_IMAGE_PATH_PREFIXES),
     "anhoch": (ANHOCH_IMAGE_HOST, ANHOCH_IMAGE_PATH_PREFIXES),
     "ddstore": (DDSTORE_IMAGE_HOST, DDSTORE_IMAGE_PATH_PREFIXES),
     "galerija": (GALERIJA_IMAGE_HOST, GALERIJA_IMAGE_PATH_PREFIXES),
     "itmk_forum": (ITMK_FORUM_IMAGE_HOST, ITMK_FORUM_IMAGE_PATH_PREFIXES),
+    "jobs_com_mk": (JOBS_COM_MK_IMAGE_HOST, JOBS_COM_MK_IMAGE_PATH_PREFIXES),
+    "laptop_mk": (LAPTOP_MK_IMAGE_HOST, LAPTOP_MK_IMAGE_PATH_PREFIXES),
+    "smartshop": (SMARTSHOP_IMAGE_HOST, SMARTSHOP_IMAGE_PATH_PREFIXES),
 }
 IMAGE_SOURCE_BY_STRATEGY: Final[Mapping[str, ImageSource]] = {
     "ananas": "ananas",
     "anhoch": "anhoch",
     "ddstore": "ddstore",
     "itmk_oglasnik": "itmk_forum",
+    "laptop_mk": "laptop_mk",
 }
-# Shops on a shared strategy whose images Discord cannot fetch for itself:
+# Sites on a shared strategy whose images Discord cannot fetch for itself:
 # their hosts refuse Discord's image proxy, which left an empty image box.
 IMAGE_SOURCE_BY_SHOP_HOST: Final[Mapping[tuple[str, str], ImageSource]] = {
+    ("rss", JOBS_COM_MK_IMAGE_HOST): "jobs_com_mk",
     ("woocommerce", GALERIJA_IMAGE_HOST): "galerija",
+    ("woocommerce", SMARTSHOP_IMAGE_HOST): "smartshop",
 }
 
 
@@ -45,6 +69,15 @@ def image_source_for(strategy: str, feed_url: str) -> ImageSource | None:
     if hostname is None:
         return None
     return IMAGE_SOURCE_BY_SHOP_HOST.get((strategy, hostname.removeprefix("www.")))
+
+
+def is_unavailable_image(url: str) -> bool:
+    """Report whether the picture's host is known to refuse every request."""
+    try:
+        hostname = urlsplit(url).hostname
+    except ValueError:
+        return False
+    return (hostname or "").removeprefix("www.") in UNAVAILABLE_IMAGE_HOSTS
 
 
 def canonical_product_image_url(url: str, source: ImageSource) -> str | None:

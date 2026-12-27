@@ -40,9 +40,9 @@ def _with_metrics(*metrics: SourceMetric) -> WebhookMessage:
 def test_metrics_lead_with_headline_and_group_supporting_values() -> None:
     # Given
     message = _with_metrics(
-        SourceMetric(label="Price", value="7.990 ден"),
+        SourceMetric(label="Price", value="7.990 ден."),
         SourceMetric(label="Stock", value="3"),
-        SourceMetric(label="Installments", value="12 × 5.749 ден"),
+        SourceMetric(label="Installments", value="12 × 5.749 ден."),
     )
 
     # When
@@ -50,17 +50,17 @@ def test_metrics_lead_with_headline_and_group_supporting_values() -> None:
 
     # Then - first metric at body size, related details share one subtext line
     assert metrics == (
-        f"Price: **7.990 ден**\n{METRICS_GAP}\n"
-        "-# Stock: 3 · Installments: 12 × 5.749 ден"
+        f"Price: **7.990 ден.**\n{METRICS_GAP}\n"
+        "-# Stock: 3 · Installments: 12 × 5.749 ден."
     )
 
 
 def test_dense_alert_groups_related_details_on_one_line() -> None:
     # Given - the shape a Neksio price alert actually emits
     message = _with_metrics(
-        SourceMetric(label="Price", value="11.450 ден"),
-        SourceMetric(label="Previous", value="9.990 ден", prior=True),
-        SourceMetric(label="Original", value="13.990 ден"),
+        SourceMetric(label="Price", value="11.450 ден."),
+        SourceMetric(label="Previous", value="9.990 ден.", prior=True),
+        SourceMetric(label="Original", value="13.990 ден."),
         SourceMetric(label="Product code", value="KF560C36-32"),
         SourceMetric(label="Manufacturer", value="Kingston"),
         SourceMetric(label="Stock", value="7"),
@@ -71,9 +71,9 @@ def test_dense_alert_groups_related_details_on_one_line() -> None:
 
     # Then - one detail line, so the card stays scannable
     assert metrics == (
-        "Price: **11.450 ден** ~~9.990 ден~~\n"
+        "Price: **11.450 ден.** ~~9.990 ден.~~\n"
         f"{METRICS_GAP}\n"
-        "-# List price: 13.990 ден · Product code: KF560C36-32 · "
+        "-# List price: 13.990 ден. · Product code: KF560C36-32 · "
         "Manufacturer: Kingston · Stock: 7"
     )
 
@@ -89,22 +89,22 @@ def test_metrics_gap_is_a_blank_subtext_line() -> None:
 
 def test_no_gap_without_supporting_metrics() -> None:
     # Given - a headline and nothing to separate it from
-    message = _with_metrics(SourceMetric(label="Price", value="7.990 ден"))
+    message = _with_metrics(SourceMetric(label="Price", value="7.990 ден."))
 
     # When
     metrics = get_metrics_content(message)
 
     # Then - the gap must not leave a blank line hanging off the end
-    assert metrics == "Price: **7.990 ден**"
+    assert metrics == "Price: **7.990 ден.**"
     assert METRICS_GAP not in metrics
 
 
 def test_gap_is_not_charged_against_the_supporting_metrics() -> None:
     # Given - the densest shape any transport emits
     message = _with_metrics(
-        SourceMetric(label="Price", value="11.450 ден"),
-        SourceMetric(label="Previous", value="9.990 ден", prior=True),
-        SourceMetric(label="Original", value="13.990 ден"),
+        SourceMetric(label="Price", value="11.450 ден."),
+        SourceMetric(label="Previous", value="9.990 ден.", prior=True),
+        SourceMetric(label="Original", value="13.990 ден."),
         SourceMetric(label="Product code", value="KF560C36-32"),
         SourceMetric(label="Manufacturer", value="Kingston"),
         SourceMetric(label="Stock", value="7"),
@@ -137,7 +137,7 @@ def test_gap_reservation_keeps_the_block_inside_its_budget() -> None:
 
 def test_metrics_render_outside_the_provenance_footer() -> None:
     # Given
-    message = _with_metrics(SourceMetric(label="Price", value="7.990 ден"))
+    message = _with_metrics(SourceMetric(label="Price", value="7.990 ден."))
 
     # When
     contents = get_text_display_contents(message)
@@ -145,7 +145,7 @@ def test_metrics_render_outside_the_provenance_footer() -> None:
     # Then - metrics sit in the body; the footer carries provenance only
     assert contents == [
         "## [Entry](https://example.test/entry)",
-        "Price: **7.990 ден**",
+        "Price: **7.990 ден.**",
         "-# News",
     ]
 
@@ -153,9 +153,9 @@ def test_metrics_render_outside_the_provenance_footer() -> None:
 def test_prior_metric_renders_struck_through_beside_the_headline() -> None:
     # Given
     message = _with_metrics(
-        SourceMetric(label="Price", value="7.990 ден"),
-        SourceMetric(label="Previous", value="9.490 ден", prior=True),
-        SourceMetric(label="Original", value="10.990 ден"),
+        SourceMetric(label="Price", value="7.990 ден."),
+        SourceMetric(label="Previous", value="9.490 ден.", prior=True),
+        SourceMetric(label="Original", value="10.990 ден."),
     )
 
     # When
@@ -164,7 +164,7 @@ def test_prior_metric_renders_struck_through_beside_the_headline() -> None:
     # Then - the strike-through says "was", so the prior label is dropped, and
     # the prior value does not also appear in the supporting line
     assert metrics == (
-        f"Price: **7.990 ден** ~~9.490 ден~~\n{METRICS_GAP}\n-# List price: 10.990 ден"
+        f"Price: **7.990 ден.** ~~9.490 ден.~~\n{METRICS_GAP}\n-# List price: 10.990 ден."
     )
 
 
@@ -214,7 +214,7 @@ def test_prior_flag_on_the_headline_does_not_rename_a_reference_price() -> None:
 def test_prior_metric_without_a_value_leaves_no_empty_strike_through() -> None:
     # Given - a superseded figure the source never supplied
     message = _with_metrics(
-        SourceMetric(label="Price", value="7.990 ден"),
+        SourceMetric(label="Price", value="7.990 ден."),
         SourceMetric(label="Previous", value="", prior=True),
     )
 
@@ -222,7 +222,7 @@ def test_prior_metric_without_a_value_leaves_no_empty_strike_through() -> None:
     metrics = get_metrics_content(message)
 
     # Then - an empty strike-through would render as literal tildes
-    assert metrics == "Price: **7.990 ден**"
+    assert metrics == "Price: **7.990 ден.**"
 
 
 def test_unlabelled_metric_renders_as_a_bare_value() -> None:
@@ -455,7 +455,7 @@ def test_blank_headline_metric_leaves_no_leading_newline() -> None:
 def test_low_value_provider_fields_are_not_rendered() -> None:
     # Given - fields that add no decision value for a normal reader
     message = _with_metrics(
-        SourceMetric(label="Price", value="80 MKD"),
+        SourceMetric(label="Price", value="80 ден."),
         SourceMetric(label="Views", value="1,234"),
         SourceMetric(label="Expires", value="2026-12-10"),
         SourceMetric(label="Online", value="Available"),
@@ -483,7 +483,7 @@ def test_default_stock_and_title_duplicates_are_not_rendered() -> None:
             author="",
             timestamp=None,
             source_metrics=(
-                SourceMetric("Price", "11.450 MKD"),
+                SourceMetric("Price", "11.450 ден."),
                 SourceMetric("Manufacturer", "Kingston"),
                 SourceMetric("Stock", "In stock"),
             ),
@@ -494,13 +494,13 @@ def test_default_stock_and_title_duplicates_are_not_rendered() -> None:
     metrics = get_metrics_content(message)
 
     # Then - neither the repeated manufacturer nor the default stock is shown
-    assert metrics == "Price: **11.450 MKD**"
+    assert metrics == "Price: **11.450 ден.**"
 
 
 def test_unavailable_online_state_is_still_rendered() -> None:
     # Given - an availability signal that matters
     message = _with_metrics(
-        SourceMetric(label="Price", value="80 MKD"),
+        SourceMetric(label="Price", value="80 ден."),
         SourceMetric(label="Online", value="Unavailable"),
     )
 
@@ -521,8 +521,8 @@ def test_discount_badges_headline_for_discovery_cards() -> None:
             author="",
             timestamp=None,
             source_metrics=(
-                SourceMetric("Price", "80 MKD"),
-                SourceMetric("Original", "100 MKD"),
+                SourceMetric("Price", "80 ден."),
+                SourceMetric("Original", "100 ден."),
             ),
             discount_percentage="20.0%",
         ),
@@ -533,7 +533,7 @@ def test_discount_badges_headline_for_discovery_cards() -> None:
 
     # Then - the discount is prominent in the headline and the old price is
     # struck through beside it instead of taking a supporting line
-    assert metrics == "Price: **80 MKD** ~~100 MKD~~ · **20% off list**"
+    assert metrics == "Price: **80 ден.** ~~100 ден.~~ · **20% off list**"
     assert "Discount:" not in metrics
 
 
@@ -547,9 +547,9 @@ def test_discount_stays_supporting_for_price_change_cards() -> None:
             author="",
             timestamp=None,
             source_metrics=(
-                SourceMetric("Price", "80 MKD"),
-                SourceMetric("Previous", "90 MKD", prior=True),
-                SourceMetric("Original", "100 MKD"),
+                SourceMetric("Price", "80 ден."),
+                SourceMetric("Previous", "90 ден.", prior=True),
+                SourceMetric("Original", "100 ден."),
             ),
             price_change_percentage="-10.0%",
             discount_percentage="20.0%",
@@ -561,7 +561,7 @@ def test_discount_stays_supporting_for_price_change_cards() -> None:
 
     # Then - the headline carries the price move only, while Change and Discount
     # are labeled so the two percentages cannot be confused
-    assert "Price: **80 MKD** ~~90 MKD~~" in metrics
+    assert "Price: **80 ден.** ~~90 ден.~~" in metrics
     assert "Change: -10.0%" in metrics
     assert "Discount: 20% off list" in metrics
 
@@ -583,7 +583,7 @@ def test_discount_badge_formats_whole_and_fractional_percentages() -> None:
                 description="",
                 author="",
                 timestamp=None,
-                source_metrics=(SourceMetric("Price", "80 MKD"),),
+                source_metrics=(SourceMetric("Price", "80 ден."),),
                 discount_percentage=discount,
             ),
         )
@@ -605,13 +605,13 @@ def test_period_low_badges_headline_for_price_drop() -> None:
             author="",
             timestamp=None,
             source_metrics=(
-                SourceMetric("Price", "80 MKD"),
-                SourceMetric("Previous", "90 MKD", prior=True),
+                SourceMetric("Price", "80 ден."),
+                SourceMetric("Previous", "90 ден.", prior=True),
             ),
             price_change_percentage="-11.1%",
             price_direction=PriceDirection.DECREASE,
-            price_period_low="80 MKD",
-            price_period_high="120 MKD",
+            price_period_low="80 ден.",
+            price_period_high="120 ден.",
             price_is_period_low=True,
         ),
     )
@@ -621,7 +621,7 @@ def test_period_low_badges_headline_for_price_drop() -> None:
 
     # Then - the low is prominent in the headline and not duplicated below
     assert metrics == (
-        "Price: **80 MKD** ~~90 MKD~~ · **30-day low**\n"
+        "Price: **80 ден.** ~~90 ден.~~ · **30-day low**\n"
         f"{METRICS_GAP}\n"
         "-# Change: -11.1%"
     )
@@ -638,13 +638,13 @@ def test_period_range_supports_price_drop_not_at_low() -> None:
             author="",
             timestamp=None,
             source_metrics=(
-                SourceMetric("Price", "85 MKD"),
-                SourceMetric("Previous", "90 MKD", prior=True),
+                SourceMetric("Price", "85 ден."),
+                SourceMetric("Previous", "90 ден.", prior=True),
             ),
             price_change_percentage="-5.6%",
             price_direction=PriceDirection.DECREASE,
-            price_period_low="80 MKD",
-            price_period_high="120 MKD",
+            price_period_low="80 ден.",
+            price_period_high="120 ден.",
             price_is_period_low=False,
         ),
     )
@@ -653,9 +653,9 @@ def test_period_range_supports_price_drop_not_at_low() -> None:
     metrics = get_metrics_content(message)
 
     # Then - the range is compact context that does not steal the headline
-    assert "Price: **85 MKD** ~~90 MKD~~" in metrics
+    assert "Price: **85 ден.** ~~90 ден.~~" in metrics
     assert "-# Change: -5.6%" in metrics
-    assert "-# 30-day range: 80 MKD – 120 MKD" in metrics
+    assert "-# 30-day range: 80 ден. – 120 ден." in metrics
     assert "**30-day low**" not in metrics
 
 
@@ -669,13 +669,13 @@ def test_period_low_badge_not_shown_for_price_rise() -> None:
             author="",
             timestamp=None,
             source_metrics=(
-                SourceMetric("Price", "80 MKD"),
-                SourceMetric("Previous", "70 MKD", prior=True),
+                SourceMetric("Price", "80 ден."),
+                SourceMetric("Previous", "70 ден.", prior=True),
             ),
             price_change_percentage="+14.3%",
             price_direction=PriceDirection.INCREASE,
-            price_period_low="80 MKD",
-            price_period_high="120 MKD",
+            price_period_low="80 ден.",
+            price_period_high="120 ден.",
             price_is_period_low=True,
         ),
     )
@@ -691,9 +691,9 @@ def test_period_low_badge_not_shown_for_price_rise() -> None:
 def test_period_range_skipped_when_values_missing_or_equal() -> None:
     # Given - a price drop that lacks a usable range
     cases: tuple[tuple[str | None, str | None], ...] = (
-        (None, "120 MKD"),
-        ("80 MKD", None),
-        ("100 MKD", "100 MKD"),
+        (None, "120 ден."),
+        ("80 ден.", None),
+        ("100 ден.", "100 ден."),
     )
 
     for low, high in cases:
@@ -704,7 +704,7 @@ def test_period_range_skipped_when_values_missing_or_equal() -> None:
                 description="",
                 author="",
                 timestamp=None,
-                source_metrics=(SourceMetric("Price", "90 MKD"),),
+                source_metrics=(SourceMetric("Price", "90 ден."),),
                 price_change_percentage="-10.0%",
                 price_is_period_low=False,
                 price_period_low=low,
@@ -729,15 +729,15 @@ def test_discount_stays_supporting_when_period_low_badges_headline() -> None:
             author="",
             timestamp=None,
             source_metrics=(
-                SourceMetric("Price", "80 MKD"),
-                SourceMetric("Previous", "90 MKD", prior=True),
-                SourceMetric("Original", "100 MKD"),
+                SourceMetric("Price", "80 ден."),
+                SourceMetric("Previous", "90 ден.", prior=True),
+                SourceMetric("Original", "100 ден."),
             ),
             price_change_percentage="-11.1%",
             discount_percentage="20.0%",
             price_direction=PriceDirection.DECREASE,
-            price_period_low="80 MKD",
-            price_period_high="120 MKD",
+            price_period_low="80 ден.",
+            price_period_high="120 ден.",
             price_is_period_low=True,
         ),
     )
@@ -746,7 +746,7 @@ def test_discount_stays_supporting_when_period_low_badges_headline() -> None:
     metrics = get_metrics_content(message)
 
     # Then - the low owns the headline; discount and change share the next line
-    assert "Price: **80 MKD** ~~90 MKD~~ · **30-day low**" in metrics
+    assert "Price: **80 ден.** ~~90 ден.~~ · **30-day low**" in metrics
     assert "Change: -11.1%" in metrics
     assert "Discount: 20% off list" in metrics
     assert "30-day range" not in metrics
@@ -762,12 +762,12 @@ def test_discovery_card_ignores_history_fields() -> None:
             author="",
             timestamp=None,
             source_metrics=(
-                SourceMetric("Price", "80 MKD"),
-                SourceMetric("Original", "100 MKD"),
+                SourceMetric("Price", "80 ден."),
+                SourceMetric("Original", "100 ден."),
             ),
             discount_percentage="20.0%",
-            price_period_low="80 MKD",
-            price_period_high="120 MKD",
+            price_period_low="80 ден.",
+            price_period_high="120 ден.",
             price_is_period_low=True,
         ),
     )
@@ -776,7 +776,7 @@ def test_discovery_card_ignores_history_fields() -> None:
     metrics = get_metrics_content(message)
 
     # Then - discovery cards keep the discount headline with the old price struck
-    assert metrics == "Price: **80 MKD** ~~100 MKD~~ · **20% off list**"
+    assert metrics == "Price: **80 ден.** ~~100 ден.~~ · **20% off list**"
     assert "30-day low" not in metrics
     assert "30-day range" not in metrics
 
@@ -790,12 +790,12 @@ def test_period_low_badge_uses_price_period_days() -> None:
             description="",
             author="",
             timestamp=None,
-            source_metrics=(SourceMetric("Price", "80 MKD"),),
+            source_metrics=(SourceMetric("Price", "80 ден."),),
             price_change_percentage="-10.0%",
             price_direction=PriceDirection.DECREASE,
             price_period_days=7,
-            price_period_low="80 MKD",
-            price_period_high="120 MKD",
+            price_period_low="80 ден.",
+            price_period_high="120 ден.",
             price_is_period_low=True,
         ),
     )
@@ -817,11 +817,11 @@ def test_period_low_falls_back_to_percentage_sign_when_direction_missing() -> No
             description="",
             author="",
             timestamp=None,
-            source_metrics=(SourceMetric("Price", "80 MKD"),),
+            source_metrics=(SourceMetric("Price", "80 ден."),),
             price_change_percentage="-10.0%",
             price_direction=None,
-            price_period_low="80 MKD",
-            price_period_high="120 MKD",
+            price_period_low="80 ден.",
+            price_period_high="120 ден.",
             price_is_period_low=True,
         ),
     )
@@ -842,11 +842,11 @@ def test_period_low_suppressed_by_positive_percentage_without_direction() -> Non
             description="",
             author="",
             timestamp=None,
-            source_metrics=(SourceMetric("Price", "80 MKD"),),
+            source_metrics=(SourceMetric("Price", "80 ден."),),
             price_change_percentage="+10.0%",
             price_direction=None,
-            price_period_low="80 MKD",
-            price_period_high="120 MKD",
+            price_period_low="80 ден.",
+            price_period_high="120 ден.",
             price_is_period_low=True,
         ),
     )
@@ -869,16 +869,16 @@ def test_history_line_includes_record_low_date_and_last_cheap() -> None:
             description="",
             author="",
             timestamp=None,
-            source_metrics=(SourceMetric("Price", "90 MKD"),),
+            source_metrics=(SourceMetric("Price", "90 ден."),),
             price_change_percentage="-10.0%",
             price_direction=PriceDirection.DECREASE,
             price_history=(
-                PriceHistoryWindow(30, "30-day", "100 MKD", "120 MKD", False),
+                PriceHistoryWindow(30, "30-day", "100 ден.", "120 ден.", False),
                 PriceHistoryWindow(
                     None,
                     "all-time",
-                    "70 MKD",
-                    "120 MKD",
+                    "70 ден.",
+                    "120 ден.",
                     False,
                     low_observed_at=record_low_at,
                 ),
@@ -891,7 +891,7 @@ def test_history_line_includes_record_low_date_and_last_cheap() -> None:
     metrics = get_metrics_content(message)
 
     # Then - the record-low date and last matching price are both available
-    assert f"All-time low: 70 MKD · <t:{record_low_at}:R>" in metrics
+    assert f"All-time low: 70 ден. · <t:{record_low_at}:R>" in metrics
     assert f"Last this cheap: <t:{last_cheap_at}:R>" in metrics
 
 
@@ -945,14 +945,14 @@ def test_multi_window_history_badges_the_strongest_low_and_keeps_longer_lows() -
             description="",
             author="",
             timestamp=None,
-            source_metrics=(SourceMetric("Price", "80 MKD"),),
+            source_metrics=(SourceMetric("Price", "80 ден."),),
             price_change_percentage="-10.0%",
             price_direction=PriceDirection.DECREASE,
             price_history=(
-                PriceHistoryWindow(30, "30-day", "80 MKD", "120 MKD", True),
-                PriceHistoryWindow(90, "90-day", "75 MKD", "120 MKD", False),
-                PriceHistoryWindow(180, "6-month", "80 MKD", "140 MKD", True),
-                PriceHistoryWindow(None, "all-time", "70 MKD", "150 MKD", False),
+                PriceHistoryWindow(30, "30-day", "80 ден.", "120 ден.", True),
+                PriceHistoryWindow(90, "90-day", "75 ден.", "120 ден.", False),
+                PriceHistoryWindow(180, "6-month", "80 ден.", "140 ден.", True),
+                PriceHistoryWindow(None, "all-time", "70 ден.", "150 ден.", False),
             ),
         ),
     )
@@ -964,7 +964,7 @@ def test_multi_window_history_badges_the_strongest_low_and_keeps_longer_lows() -
     assert "**6-month low**" in metrics
     assert "30-day low" not in metrics
     assert "90-day low" not in metrics
-    assert "All-time low: 70 MKD" in metrics
+    assert "All-time low: 70 ден." in metrics
 
 
 def test_multi_window_history_shows_range_and_longer_lows_when_not_a_low() -> None:
@@ -976,13 +976,13 @@ def test_multi_window_history_shows_range_and_longer_lows_when_not_a_low() -> No
             description="",
             author="",
             timestamp=None,
-            source_metrics=(SourceMetric("Price", "120 MKD"),),
+            source_metrics=(SourceMetric("Price", "120 ден."),),
             price_change_percentage="-5.0%",
             price_direction=PriceDirection.DECREASE,
             price_history=(
-                PriceHistoryWindow(30, "30-day", "100 MKD", "140 MKD", False),
-                PriceHistoryWindow(180, "6-month", "80 MKD", "150 MKD", False),
-                PriceHistoryWindow(None, "all-time", "70 MKD", "160 MKD", False),
+                PriceHistoryWindow(30, "30-day", "100 ден.", "140 ден.", False),
+                PriceHistoryWindow(180, "6-month", "80 ден.", "150 ден.", False),
+                PriceHistoryWindow(None, "all-time", "70 ден.", "160 ден.", False),
             ),
         ),
     )
@@ -991,9 +991,9 @@ def test_multi_window_history_shows_range_and_longer_lows_when_not_a_low() -> No
     metrics = get_metrics_content(message)
 
     # Then - the short range plus the older reference lows are all available
-    assert "30-day range: 100 MKD – 140 MKD" in metrics
-    assert "6-month low: 80 MKD" in metrics
-    assert "All-time low: 70 MKD" in metrics
+    assert "30-day range: 100 ден. – 140 ден." in metrics
+    assert "6-month low: 80 ден." in metrics
+    assert "All-time low: 70 ден." in metrics
 
 
 def test_multi_window_history_all_time_low_uses_one_badge() -> None:
@@ -1005,13 +1005,13 @@ def test_multi_window_history_all_time_low_uses_one_badge() -> None:
             description="",
             author="",
             timestamp=None,
-            source_metrics=(SourceMetric("Price", "70 MKD"),),
+            source_metrics=(SourceMetric("Price", "70 ден."),),
             price_change_percentage="-12.5%",
             price_direction=PriceDirection.DECREASE,
             price_history=(
-                PriceHistoryWindow(30, "30-day", "70 MKD", "120 MKD", True),
-                PriceHistoryWindow(180, "6-month", "70 MKD", "140 MKD", True),
-                PriceHistoryWindow(None, "all-time", "70 MKD", "150 MKD", True),
+                PriceHistoryWindow(30, "30-day", "70 ден.", "120 ден.", True),
+                PriceHistoryWindow(180, "6-month", "70 ден.", "140 ден.", True),
+                PriceHistoryWindow(None, "all-time", "70 ден.", "150 ден.", True),
             ),
         ),
     )
@@ -1035,8 +1035,8 @@ def test_equal_price_restock_badges_without_redundant_previous_or_change() -> No
             author="",
             timestamp=None,
             source_metrics=(
-                SourceMetric("Price", "80 MKD"),
-                SourceMetric("Previous", "80 MKD", prior=True),
+                SourceMetric("Price", "80 ден."),
+                SourceMetric("Previous", "80 ден.", prior=True),
                 SourceMetric("Stock", "In stock"),
                 SourceMetric("Merchant", "Example"),
             ),
@@ -1049,7 +1049,7 @@ def test_equal_price_restock_badges_without_redundant_previous_or_change() -> No
 
     # Then - the restock is prominent and nothing repeats the same figure
     assert metrics == (
-        f"Price: **80 MKD** · **Back in stock**\n{METRICS_GAP}\n-# Merchant: Example"
+        f"Price: **80 ден.** · **Back in stock**\n{METRICS_GAP}\n-# Merchant: Example"
     )
     assert "Previous" not in metrics
     assert "Change" not in metrics
@@ -1067,7 +1067,7 @@ def test_restock_reports_outage_duration_and_prior_restocks() -> None:
             author="",
             timestamp=None,
             source_metrics=(
-                SourceMetric("Price", "80 MKD"),
+                SourceMetric("Price", "80 ден."),
                 SourceMetric("Stock", "In stock"),
                 SourceMetric("Merchant", "Example"),
             ),
@@ -1095,7 +1095,7 @@ def test_restock_hides_a_brief_stock_flicker() -> None:
             description="",
             author="",
             timestamp=None,
-            source_metrics=(SourceMetric("Price", "80 MKD"),),
+            source_metrics=(SourceMetric("Price", "80 ден."),),
             restocked=True,
             restock_outage_seconds=3_600,
         ),
@@ -1121,7 +1121,7 @@ def test_restock_outage_duration_formatting(seconds: int, expected: str) -> None
             description="",
             author="",
             timestamp=None,
-            source_metrics=(SourceMetric("Price", "80 MKD"),),
+            source_metrics=(SourceMetric("Price", "80 ден."),),
             restocked=True,
             restock_outage_seconds=seconds,
         ),
@@ -1140,8 +1140,8 @@ def test_restock_with_price_drop_keeps_previous_and_change() -> None:
             author="",
             timestamp=None,
             source_metrics=(
-                SourceMetric("Price", "80 MKD"),
-                SourceMetric("Previous", "90 MKD", prior=True),
+                SourceMetric("Price", "80 ден."),
+                SourceMetric("Previous", "90 ден.", prior=True),
                 SourceMetric("Stock", "7"),
             ),
             price_change_percentage="-11.1%",
@@ -1154,7 +1154,7 @@ def test_restock_with_price_drop_keeps_previous_and_change() -> None:
 
     # Then - the restock badge, previous price, and change all remain readable
     assert metrics == (
-        "Price: **80 MKD** ~~90 MKD~~ · **Back in stock**\n"
+        "Price: **80 ден.** ~~90 ден.~~ · **Back in stock**\n"
         f"{METRICS_GAP}\n"
         "-# Change: -11.1%\n"
         "-# Stock: 7"
@@ -1171,13 +1171,13 @@ def test_restock_with_period_low_shows_both_signals() -> None:
             author="",
             timestamp=None,
             source_metrics=(
-                SourceMetric("Price", "80 MKD"),
-                SourceMetric("Previous", "90 MKD", prior=True),
+                SourceMetric("Price", "80 ден."),
+                SourceMetric("Previous", "90 ден.", prior=True),
             ),
             price_change_percentage="-11.1%",
             price_direction=PriceDirection.DECREASE,
-            price_period_low="80 MKD",
-            price_period_high="120 MKD",
+            price_period_low="80 ден.",
+            price_period_high="120 ден.",
             price_is_period_low=True,
             restocked=True,
         ),
@@ -1189,7 +1189,7 @@ def test_restock_with_period_low_shows_both_signals() -> None:
     # Then - both the restock and the period-low signals survive, neither
     # overwriting the other
     assert metrics == (
-        "Price: **80 MKD** ~~90 MKD~~ · **Back in stock** · **30-day low**\n"
+        "Price: **80 ден.** ~~90 ден.~~ · **Back in stock** · **30-day low**\n"
         f"{METRICS_GAP}\n"
         "-# Change: -11.1%"
     )
@@ -1205,13 +1205,13 @@ def test_restock_at_period_low_without_price_change_shows_both_badges() -> None:
             author="",
             timestamp=None,
             source_metrics=(
-                SourceMetric("Price", "80 MKD"),
-                SourceMetric("Previous", "80 MKD", prior=True),
+                SourceMetric("Price", "80 ден."),
+                SourceMetric("Previous", "80 ден.", prior=True),
                 SourceMetric("Stock", "7"),
             ),
             restocked=True,
-            price_period_low="80 MKD",
-            price_period_high="120 MKD",
+            price_period_low="80 ден.",
+            price_period_high="120 ден.",
             price_is_period_low=True,
         ),
     )
@@ -1221,7 +1221,7 @@ def test_restock_at_period_low_without_price_change_shows_both_badges() -> None:
 
     # Then - both signals are in the headline; no duplicate previous or change
     assert metrics == (
-        "Price: **80 MKD** · **Back in stock** · **30-day low**\n"
+        "Price: **80 ден.** · **Back in stock** · **30-day low**\n"
         f"{METRICS_GAP}\n"
         "-# Stock: 7"
     )
@@ -1241,15 +1241,15 @@ def test_restock_not_at_period_low_shows_no_low_badge() -> None:
             author="",
             timestamp=None,
             source_metrics=(
-                SourceMetric("Price", "85 MKD"),
-                SourceMetric("Previous", "90 MKD", prior=True),
+                SourceMetric("Price", "85 ден."),
+                SourceMetric("Previous", "90 ден.", prior=True),
                 SourceMetric("Stock", "7"),
             ),
             restocked=True,
             price_change_percentage="-5.6%",
             price_direction=PriceDirection.DECREASE,
-            price_period_low="80 MKD",
-            price_period_high="120 MKD",
+            price_period_low="80 ден.",
+            price_period_high="120 ден.",
             price_is_period_low=False,
         ),
     )
@@ -1258,10 +1258,10 @@ def test_restock_not_at_period_low_shows_no_low_badge() -> None:
     metrics = get_metrics_content(message)
 
     # Then - no low badge, but the range line adds useful context at the tail
-    assert "Price: **85 MKD** ~~90 MKD~~ · **Back in stock**" in metrics
+    assert "Price: **85 ден.** ~~90 ден.~~ · **Back in stock**" in metrics
     assert "**30-day low**" not in metrics
     assert "-# Change: -5.6%" in metrics
-    assert "-# 30-day range: 80 MKD – 120 MKD" in metrics
+    assert "-# 30-day range: 80 ден. – 120 ден." in metrics
 
 
 def test_restock_without_history_fields_is_unchanged() -> None:
@@ -1274,8 +1274,8 @@ def test_restock_without_history_fields_is_unchanged() -> None:
             author="",
             timestamp=None,
             source_metrics=(
-                SourceMetric("Price", "80 MKD"),
-                SourceMetric("Previous", "80 MKD", prior=True),
+                SourceMetric("Price", "80 ден."),
+                SourceMetric("Previous", "80 ден.", prior=True),
                 SourceMetric("Stock", "7"),
             ),
             restocked=True,
@@ -1287,7 +1287,7 @@ def test_restock_without_history_fields_is_unchanged() -> None:
 
     # Then - the card renders exactly as before history fields were introduced
     assert metrics == (
-        f"Price: **80 MKD** · **Back in stock**\n{METRICS_GAP}\n-# Stock: 7"
+        f"Price: **80 ден.** · **Back in stock**\n{METRICS_GAP}\n-# Stock: 7"
     )
 
 
@@ -1301,17 +1301,17 @@ def test_period_range_precedes_catalog_details() -> None:
             author="",
             timestamp=None,
             source_metrics=(
-                SourceMetric("Price", "11.450 ден"),
-                SourceMetric("Previous", "12.450 ден", prior=True),
-                SourceMetric("Original", "13.990 ден"),
+                SourceMetric("Price", "11.450 ден."),
+                SourceMetric("Previous", "12.450 ден.", prior=True),
+                SourceMetric("Original", "13.990 ден."),
                 SourceMetric("Product code", "KF560C36-32"),
                 SourceMetric("Manufacturer", "Kingston"),
                 SourceMetric("Stock", "7"),
             ),
             price_change_percentage="-8.0%",
             price_direction=PriceDirection.DECREASE,
-            price_period_low="11.450 ден",
-            price_period_high="13.990 ден",
+            price_period_low="11.450 ден.",
+            price_period_high="13.990 ден.",
             price_is_period_low=False,
         ),
     )
@@ -1321,13 +1321,13 @@ def test_period_range_precedes_catalog_details() -> None:
 
     # Then - the range is kept now that details share a line
     lines = metrics.splitlines()
-    assert lines[0] == "Price: **11.450 ден** ~~12.450 ден~~"
+    assert lines[0] == "Price: **11.450 ден.** ~~12.450 ден.~~"
     assert "Change: -8.0%" in metrics
-    assert "30-day range: 11.450 ден – 13.990 ден" in metrics
-    assert "List price: 13.990 ден" in metrics
+    assert "30-day range: 11.450 ден. – 13.990 ден." in metrics
+    assert "List price: 13.990 ден." in metrics
     assert "Product code: KF560C36-32" in metrics
     assert "Manufacturer: Kingston" in metrics
     assert "Stock: 7" in metrics
-    assert "-# 30-day range: 11.450 ден – 13.990 ден" in metrics
+    assert "-# 30-day range: 11.450 ден. – 13.990 ден." in metrics
     # History is more decision-relevant than catalog trivia
     assert metrics.index("30-day range") < metrics.index("Stock: 7")

@@ -15,6 +15,11 @@ from rss2discord.discord.card_text import (
     escape_metadata_text,
     truncate_rendered_text,
 )
+from rss2discord.discord.price_text import (
+    UNSTATED_PRICE,
+    is_placeholder_price,
+    tidy_prices,
+)
 from rss2discord.models import (
     EntryData,
     PriceDirection,
@@ -72,11 +77,42 @@ def metrics_with_price_details(
     _apply_period_history(entry, metrics, headline_badges)
     if entry.restocked:
         _append_restock_history(entry, metrics)
+    _drop_repeated_list_price(metrics)
+    _name_placeholder_price(entry, metrics)
 
     headline_badge = (
         HEADLINE_BADGE_SEPARATOR.join(headline_badges) if headline_badges else None
     )
     return tuple(_disambiguate_reference_price(metrics)), headline_badge
+
+
+def _drop_repeated_list_price(metrics: list[SourceMetric]) -> None:
+    """Drop a list price equal to the struck-through one, and its discount.
+
+    The previous price and the change already say both.
+    """
+    prior = next((metric for metric in metrics[1:] if metric.prior), None)
+    if prior is None or not any(
+        metric.label == "Original" and not metric.prior and metric.value == prior.value
+        for metric in metrics
+    ):
+        return
+    metrics[:] = [
+        metric
+        for metric in metrics
+        if metric.prior or metric.label not in {"Original", "Discount"}
+    ]
+
+
+def _name_placeholder_price(entry: EntryData, metrics: list[SourceMetric]) -> None:
+    """Say that a listing states no price instead of showing "1 €"."""
+    if (
+        metrics
+        and entry.price_change_percentage is None
+        and metrics[0].label == "Price"
+        and is_placeholder_price(metrics[0].value)
+    ):
+        metrics[0] = SourceMetric("Price", UNSTATED_PRICE)
 
 
 def _disambiguate_reference_price(
@@ -271,7 +307,12 @@ def _apply_period_history(
     if not entry.restocked and entry.price_change_percentage is None:
         return
     low_index = next(
-        (index for index in range(len(windows) - 1, -1, -1) if windows[index].is_low),
+        (
+            index
+            for index in range(len(windows) - 1, -1, -1)
+            # A price that never moved is not a low.
+            if windows[index].is_low and windows[index].low != windows[index].high
+        ),
         None,
     )
     if low_index is not None:
@@ -283,8 +324,11 @@ def _apply_period_history(
             _append_period_low_metric(window, metrics)
         _append_last_cheap_metric(entry, metrics)
         return
-    _append_period_range_metric(windows[0], metrics)
-    for window in _distinct_low_windows(windows[1:], None):
+    longer_lows = _distinct_low_windows(windows[1:], None)
+    # A longer window's low says more than a range that starts at the same price.
+    if all(window.low != windows[0].low for window in longer_lows):
+        _append_period_range_metric(windows[0], metrics)
+    for window in longer_lows:
         _append_period_low_metric(window, metrics)
     _append_last_cheap_metric(entry, metrics)
 
@@ -521,7 +565,7 @@ def _metric_parts(metric: SourceMetric) -> tuple[str, str]:
         truncate_rendered_text(metric.label, MAX_METRIC_LABEL_CHARACTERS),
     )
     value = _escape_metric_value(
-        truncate_rendered_text(metric.value, MAX_METRIC_VALUE_CHARACTERS),
+        truncate_rendered_text(tidy_prices(metric.value), MAX_METRIC_VALUE_CHARACTERS),
     )
     return label, value
 

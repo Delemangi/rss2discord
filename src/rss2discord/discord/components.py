@@ -43,6 +43,8 @@ from rss2discord.discord.card_text import (
     truncate_description,
     truncate_escaped_text,
 )
+from rss2discord.discord.image_urls import is_unavailable_image
+from rss2discord.discord.price_text import tidy_prices
 from rss2discord.discord.pwn_watch import (
     is_pwn_watch_feed,
     present_pwn_watch,
@@ -255,7 +257,7 @@ def _badge(severity: str | None, deal_reason: str | None) -> str | None:
     if severity:
         return f"**{severity.upper()} SEVERITY**"
     if deal_reason is not None:
-        return f"🔥 **{deal_reason}**"
+        return f"🔥 **{tidy_prices(deal_reason)}**"
     return None
 
 
@@ -298,7 +300,9 @@ def _resolve_image_presentation(
 
 
 def _resolve_image_url(entry: EntryData) -> str | None:
-    return safe_remote_media_url(entry.image_url) if entry.image_url else None
+    if not entry.image_url or is_unavailable_image(entry.image_url):
+        return None
+    return safe_remote_media_url(entry.image_url)
 
 
 def _build_media_gallery(

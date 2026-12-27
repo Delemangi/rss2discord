@@ -52,7 +52,7 @@ def prepare_delivery(
         image = image_downloader.download(message.entry.image_url)
         if not sleep(0):
             raise ImageDownloadInterruptedError
-        rendered_entry = replace(message.entry, image_url=None)
+        rendered_entry = replace(message.entry, image_url=None, image_urls=())
         if image is None:
             logger.warning(
                 "%s thumbnail unavailable for feed %s",

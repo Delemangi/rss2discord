@@ -242,13 +242,13 @@ def test_card_says_where_the_product_is_cheaper() -> None:
     assert card_line(entry) == []
     assert card_line(entry, ("a.mk", -500), ("b.mk", -100), ("c.mk", 10)) == [
         (
-            "**Cheaper elsewhere:** [a.mk](https://a.mk/p) 8500 ден. · "
-            "[b.mk](https://b.mk/p) 8900 ден."
+            "**Cheaper elsewhere:** [a.mk](https://a.mk/p) 8.500 ден. · "
+            "[b.mk](https://b.mk/p) 8.900 ден."
         ),
     ]
     assert card_line(entry, ("a.mk", 0), ("b.mk", 10)) == [
         "**Same price:** [a.mk](https://a.mk/p)",
     ]
     assert card_line(entry, ("a.mk", 100), ("b.mk", 200)) == [
-        "**Cheapest of 3 shops** · next [a.mk](https://a.mk/p) 9100 ден.",
+        "**Cheapest of 3 shops** · next [a.mk](https://a.mk/p) 9.100 ден.",
     ]

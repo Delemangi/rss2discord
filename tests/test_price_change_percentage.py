@@ -71,8 +71,8 @@ def test_components_render_price_change_percentage_as_supporting_metric() -> Non
         author="",
         timestamp=None,
         source_metrics=(
-            SourceMetric("Price", "90 MKD"),
-            SourceMetric("Previous", "100 MKD", prior=True),
+            SourceMetric("Price", "90 ден."),
+            SourceMetric("Previous", "100 ден.", prior=True),
         ),
         price_change_percentage="-10.0%",
     )
@@ -105,8 +105,8 @@ def test_components_render_discount_percentage_as_headline_badge() -> None:
         author="",
         timestamp=None,
         source_metrics=(
-            SourceMetric("Price", "80 MKD"),
-            SourceMetric("Original", "100 MKD"),
+            SourceMetric("Price", "80 ден."),
+            SourceMetric("Original", "100 ден."),
         ),
         discount_percentage="20.0%",
     )
@@ -114,7 +114,7 @@ def test_components_render_discount_percentage_as_headline_badge() -> None:
     contents = get_text_display_contents(make_message(entry=entry))
 
     assert any(
-        "Price: **80 MKD** ~~100 MKD~~ · **20% off list**" in content
+        "Price: **80 ден.** ~~100 ден.~~ · **20% off list**" in content
         for content in contents
     )
     assert not any("Discount:" in content for content in contents)
