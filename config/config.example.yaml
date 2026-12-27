@@ -120,7 +120,7 @@ feeds:
     name: "Example Tech Blog"
     url: "https://example.com/feed.xml"
     webhook: "https://discord.com/api/webhooks/YOUR_WEBHOOK_ID/YOUR_WEBHOOK_TOKEN"
-    strategy: "rss" # Optional: 'rss' (default), 'xenforo', 'itmk_oglasnik', 'pazar3', 'proxnet', 'reklama5', 'reddit', 'arctic_shift', 'arctic_shift_nsfw', 'brightdata_reddit', 'air_quality', 'ananas', 'anhoch', 'cccenter', 'ddstore', 'ekupi', 'fakulteti_mk', 'gjirafa50', 'hetzner_auction', 'hetzner_cloud', 'hivetec', 'neksio', 'neptun', 'openrouter_models', 'openrouter_prices', 'laptop_mk', 'loging', 'phones_mk', 'riversoft', 'setec', 'shopify', 'technomarket', 'time_mk', 'tweets', 'tweets_retweets', 'tweets_all', 'cisa_kev', 'kariera_mk', 'vrabotuvanje', 'github_trending', 'awesome_selfhosted', 'huggingface_trending', 'statuspage', 'show_hn', 'emsc', 'meteoalarm', 'wolfinet', or 'woocommerce'
+    strategy: "rss" # Optional: 'rss' (default), 'xenforo', 'itmk_oglasnik', 'pazar3', 'proxnet', 'reklama5', 'reddit', 'arctic_shift', 'arctic_shift_nsfw', 'brightdata_reddit', 'air_quality', 'ananas', 'anhoch', 'cccenter', 'ddstore', 'ekupi', 'fakulteti_mk', 'gjirafa50', 'hetzner_auction', 'hetzner_cloud', 'hivetec', 'neksio', 'neptun', 'openrouter_models', 'openrouter_prices', 'laptop_mk', 'loging', 'phones_mk', 'riversoft', 'setec', 'shopify', 'technomarket', 'time_mk', 'tweets', 'tweets_retweets', 'tweets_all', 'cisa_kev', 'kariera_mk', 'vrabotuvanje', 'github_advisories', 'github_trending', 'awesome_selfhosted', 'huggingface_trending', 'statuspage', 'show_hn', 'emsc', 'meteoalarm', 'wolfinet', or 'woocommerce'
     # ordinary_check_interval: 3600 # Optional seconds between discovery checks; omit/null inherits refresh_interval
     webhook_name: "RSS Bot" # Optional: Custom name for the webhook
     webhook_avatar: "https://example.com/avatar.png" # Optional: Custom avatar URL
@@ -508,6 +508,19 @@ feeds:
     webhook_name: "CISA KEV"
     digest_threshold: 10
 
+  # Security advisories a GitHub repository publishes, one feed per repository.
+  # ?min_severity= sets the lowest severity to post: low, medium, high (default)
+  # or critical. GitHub allows 60 unauthenticated API requests an hour, so keep
+  # the check interval long when following many repositories.
+  - id: "frigate-advisories"
+    name: "Frigate"
+    url: "https://api.github.com/repos/blakeblackshear/frigate/security-advisories"
+    webhook: "https://discord.com/api/webhooks/YOUR_WEBHOOK_ID/YOUR_WEBHOOK_TOKEN"
+    strategy: "github_advisories"
+    ordinary_check_interval: 3600
+    webhook_name: "Frigate"
+    digest_threshold: 10
+
   # GitHub Trending. Add /<language> for one language and ?since=weekly or
   # ?since=monthly for a longer period. Add ?min_stars=100 to post only
   # repositories that gained at least that many stars in the period. Each
@@ -776,6 +789,8 @@ feeds:
 #   - 'kariera_mk': For new jobs from a Kariera.mk jobs or state-jobs API URL
 #   - 'vrabotuvanje': For new jobs from a Vrabotuvanje.com.mk /rabotni-mesta
 #     URL and its search filters
+#   - 'github_advisories': For security advisories published by one GitHub
+#     repository, from its /repos/<owner>/<name>/security-advisories API URL
 #   - 'github_trending': For repositories newly listed on a GitHub Trending page
 #   - 'awesome_selfhosted': For apps added to the Awesome-Selfhosted list
 #   - 'huggingface_trending': For models newly trending on Hugging Face
