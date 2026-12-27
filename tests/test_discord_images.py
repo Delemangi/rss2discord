@@ -288,7 +288,35 @@ def test_anhoch_image_downloader_rejects_encoded_traversal_before_request() -> N
     assert session.calls == []
 
 
-def test_anhoch_image_downloader_rejects_mismatched_image_signature() -> None:
+@pytest.mark.parametrize(
+    ("content", "content_type", "filename"),
+    [
+        (b"\xff\xd8\xff\xe0photo", "image/jpeg", "product-image.jpg"),
+        (b"\x89PNG\r\n\x1a\nphoto", "image/png", "product-image.png"),
+        (b"RIFF\x00\x00\x00\x00WEBPVP8 ", "image/webp", "product-image.webp"),
+        (b"GIF89aphoto", "image/gif", "product-image.gif"),
+    ],
+)
+@pytest.mark.parametrize("label", ["image/png", "image/jpeg"])
+def test_an_image_is_named_after_its_content_not_its_label(
+    label: str,
+    content: bytes,
+    content_type: str,
+    filename: str,
+) -> None:
+    # Given
+    session = RecordingImageSession(
+        StubImageResponse(chunks=(content,), headers={"Content-Type": label}),
+    )
+
+    # When
+    image = ProductImageDownloader(session, source="anhoch").download(IMAGE_URL)
+
+    # Then
+    assert image == DownloadedImage(filename, content_type, content)
+
+
+def test_anhoch_image_downloader_rejects_content_that_is_not_an_image() -> None:
     # Given
     session = RecordingImageSession(StubImageResponse(chunks=(b"not-a-jpeg",)))
 
