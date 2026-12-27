@@ -511,7 +511,9 @@ feeds:
   # Security advisories a GitHub repository publishes, one feed per repository.
   # ?min_severity= sets the lowest severity to post: low, medium, high (default)
   # or critical. GitHub allows 60 unauthenticated API requests an hour, so keep
-  # the check interval long when following many repositories.
+  # the check interval long when following many repositories. Set
+  # INSTALLED_VERSIONS_PATH to a JSON file of repository names and versions to
+  # also show the version you run.
   - id: "frigate-advisories"
     name: "Frigate"
     url: "https://api.github.com/repos/blakeblackshear/frigate/security-advisories"
