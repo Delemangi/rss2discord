@@ -59,7 +59,10 @@ from rss2discord.providers.huggingface_trending.strategy import (
 from rss2discord.providers.itmk_oglasnik.strategy import ITMkOglasnikStrategy
 from rss2discord.providers.kariera_mk.strategy import KarieraMkStrategy
 from rss2discord.providers.laptop_mk.catalog import LaptopMkCatalogClient
-from rss2discord.providers.laptop_mk.prices import LaptopMkPriceMonitor
+from rss2discord.providers.laptop_mk.prices import (
+    ComputerMkPriceMonitor,
+    LaptopMkPriceMonitor,
+)
 from rss2discord.providers.laptop_mk.strategy import LaptopMkStrategy
 from rss2discord.providers.loging.catalog import LogingCatalogClient
 from rss2discord.providers.loging.prices import LogingPriceMonitor
@@ -102,6 +105,12 @@ from rss2discord.providers.shopify.catalog import ShopifyCatalogClient
 from rss2discord.providers.shopify.prices import ShopifyPriceMonitor
 from rss2discord.providers.shopify.strategy import ShopifyStrategy
 from rss2discord.providers.show_hn.strategy import ShowHnStrategy
+from rss2discord.providers.small_classifieds.sites import (
+    LICITACIJA,
+    PAZAR5,
+    SEPRODAVA,
+)
+from rss2discord.providers.small_classifieds.strategy import SmallClassifiedsStrategy
 from rss2discord.providers.statuspage.strategy import StatuspageStrategy
 from rss2discord.providers.technomarket.catalog import TechnomarketCatalogClient
 from rss2discord.providers.technomarket.prices import TechnomarketPriceMonitor
@@ -418,6 +427,33 @@ _STRATEGY_SPECS: Final[dict[str, StrategySpec]] = {
         price_monitor=lambda feed, dependencies: LaptopMkPriceMonitor(
             feed,
             _monitor_dependencies(LaptopMkCatalogClient(), dependencies),
+        ),
+    ),
+    "computer_mk": StrategySpec(
+        discovery=lambda dependencies: LaptopMkStrategy(
+            dependencies.is_shutdown_requested,
+        ),
+        price_monitor=lambda feed, dependencies: ComputerMkPriceMonitor(
+            feed,
+            _monitor_dependencies(LaptopMkCatalogClient(), dependencies),
+        ),
+    ),
+    "pazar5": StrategySpec(
+        discovery=lambda dependencies: SmallClassifiedsStrategy(
+            PAZAR5,
+            dependencies.is_shutdown_requested,
+        ),
+    ),
+    "seprodava": StrategySpec(
+        discovery=lambda dependencies: SmallClassifiedsStrategy(
+            SEPRODAVA,
+            dependencies.is_shutdown_requested,
+        ),
+    ),
+    "licitacija": StrategySpec(
+        discovery=lambda dependencies: SmallClassifiedsStrategy(
+            LICITACIJA,
+            dependencies.is_shutdown_requested,
         ),
     ),
     "loging": StrategySpec(

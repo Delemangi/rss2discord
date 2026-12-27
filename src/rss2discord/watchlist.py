@@ -14,7 +14,9 @@ from rss2discord.models import EntryData, PriceDirection
 
 # Sellers here may leave the price out or type a placeholder such as "1 €".
 # Elsewhere an entry without a price is an article or a discussion.
-MARKETPLACE_STRATEGIES: Final = frozenset({"itmk_oglasnik", "pazar3", "reklama5"})
+MARKETPLACE_STRATEGIES: Final = frozenset(
+    {"itmk_oglasnik", "licitacija", "pazar3", "pazar5", "reklama5", "seprodava"},
+)
 _AMOUNT: Final = re.compile(r"\d+(?:[.,\s]\d+)*")
 _DECIMALS: Final = re.compile(r"[.,]\d{1,2}$")
 _EURO: Final = re.compile(r"€|eur|еур|евр", re.IGNORECASE)

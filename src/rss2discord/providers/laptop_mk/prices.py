@@ -9,6 +9,7 @@ from rss2discord.models import PriceSnapshot, SourceMetric
 from rss2discord.price_amount import format_mkd
 from rss2discord.providers.catalog_price_monitor import CatalogPriceMonitor
 from rss2discord.providers.laptop_mk.bounds import (
+    COMPUTER_MK_LABEL,
     LAPTOP_MK_LABEL,
     MAX_LAPTOP_MK_PRODUCTS,
 )
@@ -71,5 +72,12 @@ class LaptopMkPriceMonitor(CatalogPriceMonitor[LaptopMkProduct]):
                 ),
                 price_direction=price_direction(previous, current),
             ),
-            source_title=self._feed.name or LAPTOP_MK_LABEL,
+            source_title=self._feed.name or self.label,
         )
+
+
+class ComputerMkPriceMonitor(LaptopMkPriceMonitor):
+    """Monitor the sister shop, which runs the same storefront."""
+
+    provider = "computer_mk"
+    label = COMPUTER_MK_LABEL
