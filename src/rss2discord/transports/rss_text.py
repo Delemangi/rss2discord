@@ -12,7 +12,7 @@ WORDPRESS_FOOTER: Final = re.compile(
 # Git commit trailers say who else touched a commit, not what it changed.
 GIT_TRAILER: Final = re.compile(
     r"^(?:Co-authored-by|Signed-off-by|Reviewed-by|Acked-by|Tested-by|"
-    r"Reported-by|Helped-by|Change-Id):.*$",
+    r"Reported-by|Helped-by|Change-Id|\w+-Session):.*$",
     re.IGNORECASE | re.MULTILINE,
 )
 ISO_TIMESTAMP: Final = re.compile(

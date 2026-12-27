@@ -13,6 +13,7 @@ from rss2discord.discord.card_spec import (
 from rss2discord.discord.card_text import (
     bounded_join,
     escape_metadata_text,
+    format_day,
     truncate_rendered_text,
 )
 from rss2discord.discord.price_text import (
@@ -32,6 +33,9 @@ MAX_METRIC_VALUE_CHARACTERS: Final = 64
 # Brief stock flickers are not worth a card line; only a real outage is.
 MIN_RESTOCK_OUTAGE_SECONDS: Final = 86_400
 HEADLINE_BADGE_SEPARATOR: Final = " · "
+# Dates a reader wants to see as "in 12 days"; a deadline runs until its day ends.
+DEADLINE_LABELS: Final = frozenset({"Apply by", "Due", "Deprecating"})
+PAST_DATE_LABELS: Final = frozenset({"Added", "Released"})
 TIMESTAMP_TOKEN: Final[re.Pattern[str]] = re.compile(r"<t:\d+:[RrFfTtDd]>")
 
 
@@ -211,7 +215,11 @@ def _drop_duplicate_previous_price(
 
 def _insert_change_metric(entry: EntryData, metrics: list[SourceMetric]) -> None:
     percentage = entry.price_change_percentage
-    if percentage is None or any(metric.label == "Change" for metric in metrics):
+    if (
+        percentage is None
+        or percentage in {"+0.0%", "-0.0%"}
+        or any(metric.label == "Change" for metric in metrics)
+    ):
         return
     prior_index = next(
         (index for index, item in enumerate(metrics) if item.prior),
@@ -565,9 +573,17 @@ def _metric_parts(metric: SourceMetric) -> tuple[str, str]:
         truncate_rendered_text(metric.label, MAX_METRIC_LABEL_CHARACTERS),
     )
     value = _escape_metric_value(
-        truncate_rendered_text(tidy_prices(metric.value), MAX_METRIC_VALUE_CHARACTERS),
+        truncate_rendered_text(_readable_value(metric), MAX_METRIC_VALUE_CHARACTERS),
     )
     return label, value
+
+
+def _readable_value(metric: SourceMetric) -> str:
+    if metric.label in DEADLINE_LABELS | PAST_DATE_LABELS:
+        day = format_day(metric.value, end_of_day=metric.label in DEADLINE_LABELS)
+        if day is not None:
+            return day
+    return tidy_prices(metric.value)
 
 
 def _escape_metric_value(text: str) -> str:

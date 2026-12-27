@@ -236,7 +236,7 @@ def test_tweets_head_a_long_one_line_tweet_with_its_first_sentence() -> None:
     assert data.description == rest.strip()
 
 
-def test_tweets_keep_the_retweet_prefix_on_a_split_heading() -> None:
+def test_tweets_label_a_repost_instead_of_prefixing_its_heading() -> None:
     # Given
     entry = feedparser.parse(FEED).entries[0]
     first = "going through a crisis and this pic made me feel better"
@@ -248,7 +248,8 @@ def test_tweets_keep_the_retweet_prefix_on_a_split_heading() -> None:
     data = TweetsStrategy(include_retweets=True).get_entry_data(entry)
 
     # Then
-    assert data.title == f"RT by @stelasync: {first}"
+    assert data.title == first
+    assert data.categories == ("Reposted",)
     assert data.description == rest.strip()
 
 
@@ -484,6 +485,20 @@ def test_tweets_does_not_repeat_pinned_text(
     assert data.description == ""
 
 
+def test_tweets_do_not_repeat_text_whose_link_is_shortened() -> None:
+    entry = feedparser.FeedParserDict(
+        title="RT by @stelasync: Look https://x.com/i/web/status/2136671166576345530",
+        link="https://nitter.netbub.com/someone/status/1#m",
+        id="1",
+        summary="<p>Look nitter.netbub.com/i/web/status/213667116…</p>",
+    )
+
+    data = TweetsStrategy(include_retweets=True).get_entry_data(entry)
+
+    assert data.title == "Look https://x.com/i/web/status/2136671166576345530"
+    assert data.description == ""
+
+
 def test_tweets_does_not_repeat_retweet_text(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -505,7 +520,7 @@ def test_tweets_does_not_repeat_retweet_text(
 
     # Then
     data = strategy.get_entry_data(filtered[0])
-    assert data.title == "RT by @opencode: Same text"
+    assert data.title == "Same text"
     assert data.description == ""
 
 
@@ -531,7 +546,8 @@ def test_tweets_does_not_repeat_old_style_retweet_text(
 
     # Then
     data = strategy.get_entry_data(filtered[0])
-    assert data.title == "RT @other: Same text"
+    assert data.title == "Same text"
+    assert data.categories == ("Reposted",)
     assert data.description == ""
 
 
@@ -1176,7 +1192,7 @@ def test_tweets_refused_by_every_instance_do_not_pause_the_feed(
         ("RT by @stelasync: Image", "", "Retweeted @someone"),
         ("Image", "", "Media tweet"),
         ("R to @friend: Video", "", "R to @friend: Media tweet"),
-        ("RT by @stelasync: Image", "Image of a cat", "RT by @stelasync: Image"),
+        ("RT by @stelasync: Image", "Image of a cat", "Image"),
     ],
 )
 def test_tweets_name_a_tweet_that_has_no_text(
