@@ -173,13 +173,22 @@ def test_description_is_searched_only_when_asked(search_description: bool) -> No
 
 
 @pytest.mark.parametrize(
-    ("strategy", "copied"),
-    [("reklama5", True), ("itmk_oglasnik", True), ("anhoch", False)],
+    ("strategy", "resale", "copied"),
+    [
+        ("reklama5", False, True),
+        ("itmk_oglasnik", False, True),
+        ("anhoch", False, False),
+        ("anhoch", True, True),
+    ],
 )
-def test_item_can_be_limited_to_marketplaces(strategy: str, copied: bool) -> None:
+def test_item_can_be_limited_to_resold_goods(
+    strategy: str,
+    resale: bool,
+    copied: bool,
+) -> None:
     item = WATCHLIST.items[0].model_copy(update={"marketplaces_only": True})
     watchlist = WATCHLIST.model_copy(update={"items": (item,)})
-    source = feed().model_copy(update={"strategy": strategy})
+    source = feed().model_copy(update={"strategy": strategy, "resale": resale})
 
     assert (find_watched_item(source, entry(), watchlist) is not None) is copied
 

@@ -37,6 +37,7 @@ FeedStrategyName = Literal[
     "pazar3",
     "laptop_mk",
     "computer_mk",
+    "insomnia",
     "pazar5",
     "seprodava",
     "licitacija",
@@ -120,6 +121,8 @@ class FeedConfig(BaseModel):
     price_min_change_amount: Annotated[Decimal, Field(ge=0)] | None = None
     price_ignore_increases: bool = False
     restock_alerts: bool = False
+    # Marks a shop's used goods, so the watchlist treats them like resold ones.
+    resale: bool = False
     digest_threshold: Annotated[int, Field(ge=1)] | None = 100
     stale_after_days: Annotated[int, Field(ge=1)] | None = None
     # Overrides the global limit for a source that lists entries days late.
@@ -282,7 +285,8 @@ class WatchlistItem(BaseModel):
     match: NonEmptyString | Annotated[tuple[NonEmptyString, ...], Field(min_length=1)]
     # Also looks in the description, where sellers list a computer's parts.
     match_description: bool = False
-    # Skips shops, for items that only matter when resold.
+    # Skips shops, except their `resale` feeds, for items that only matter
+    # when resold.
     marketplaces_only: bool = False
     # Posts containing any of these in the searched text are skipped.
     exclude: tuple[NonEmptyString, ...] = ()

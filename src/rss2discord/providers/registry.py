@@ -56,6 +56,9 @@ from rss2discord.providers.hivetec.strategy import HivetecStrategy
 from rss2discord.providers.huggingface_trending.strategy import (
     HuggingFaceTrendingStrategy,
 )
+from rss2discord.providers.insomnia.catalog import InsomniaCatalogClient
+from rss2discord.providers.insomnia.prices import InsomniaPriceMonitor
+from rss2discord.providers.insomnia.strategy import InsomniaStrategy
 from rss2discord.providers.itmk_oglasnik.strategy import ITMkOglasnikStrategy
 from rss2discord.providers.kariera_mk.strategy import KarieraMkStrategy
 from rss2discord.providers.laptop_mk.catalog import LaptopMkCatalogClient
@@ -436,6 +439,15 @@ _STRATEGY_SPECS: Final[dict[str, StrategySpec]] = {
         price_monitor=lambda feed, dependencies: ComputerMkPriceMonitor(
             feed,
             _monitor_dependencies(LaptopMkCatalogClient(), dependencies),
+        ),
+    ),
+    "insomnia": StrategySpec(
+        discovery=lambda dependencies: InsomniaStrategy(
+            dependencies.is_shutdown_requested,
+        ),
+        price_monitor=lambda feed, dependencies: InsomniaPriceMonitor(
+            feed,
+            _monitor_dependencies(InsomniaCatalogClient(), dependencies),
         ),
     ),
     "pazar5": StrategySpec(

@@ -42,6 +42,8 @@ from rss2discord.providers.hivetec.strategy import HivetecStrategy
 from rss2discord.providers.huggingface_trending.strategy import (
     HuggingFaceTrendingStrategy,
 )
+from rss2discord.providers.insomnia.prices import InsomniaPriceMonitor
+from rss2discord.providers.insomnia.strategy import InsomniaStrategy
 from rss2discord.providers.itmk_oglasnik.strategy import ITMkOglasnikStrategy
 from rss2discord.providers.kariera_mk.strategy import KarieraMkStrategy
 from rss2discord.providers.laptop_mk.prices import (
@@ -146,6 +148,7 @@ EXPECTED_DISCOVERY_TYPES: dict[str, type[object]] = {
     "wolfinet": WolfinetStrategy,
     "laptop_mk": LaptopMkStrategy,
     "computer_mk": LaptopMkStrategy,
+    "insomnia": InsomniaStrategy,
     "pazar5": SmallClassifiedsStrategy,
     "seprodava": SmallClassifiedsStrategy,
     "licitacija": SmallClassifiedsStrategy,
@@ -176,6 +179,7 @@ EXPECTED_MONITOR_TYPES: dict[str, type[object]] = {
     "wolfinet": WolfinetPriceMonitor,
     "laptop_mk": LaptopMkPriceMonitor,
     "computer_mk": ComputerMkPriceMonitor,
+    "insomnia": InsomniaPriceMonitor,
     "loging": LogingPriceMonitor,
     "phones_mk": PhonesMkPriceMonitor,
     "riversoft": RiverSoftPriceMonitor,
