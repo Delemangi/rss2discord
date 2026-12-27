@@ -1,4 +1,5 @@
 import json
+import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -10,7 +11,9 @@ from rss2discord.delivery_store import DeliveryStore
 from rss2discord.fetch_errors import FeedFetchError
 from rss2discord.models import SourceMetric
 from rss2discord.providers.github_advisories.catalog import AdvisorySource
+from rss2discord.providers.github_advisories.models import AffectedPackage
 from rss2discord.providers.github_advisories.strategy import GitHubAdvisoriesStrategy
+from rss2discord.providers.github_advisories.versions import describe_installed
 from rss2discord.transports import paced_scan
 from tests.app_helpers import FakeSender
 
@@ -204,6 +207,101 @@ def test_the_first_advisory_of_a_repository_without_any_is_posted_once(
             app.process_feed(feed)
 
     assert [message.entry.title for message in sender.messages] == ["Advisory 0001"]
+
+
+@pytest.mark.parametrize(
+    ("installed", "ranges", "verdict"),
+    [
+        ("0.18.2", [(">= 0.18.0, <= 0.18.2", ">= 0.18.3")], " (affected)"),
+        ("0.18.4", [(">= 0.17.0", ">= 0.18.4")], " (already fixed)"),
+        ("2.11.3", [("< v2.11.4", "v2.11.4")], " (affected)"),
+        ("2026.6.2", [(">= 2026.5.1 < 2026.7.1", "2026.7.1")], " (affected)"),
+        ("0.18", [("<= 0.18.0", "0.18.1")], " (affected)"),
+        ("0.18.0", [("<= 0.17.2", ">=0.18.0-rc1")], " (already fixed)"),
+        ("0.17.1", [("0.17.1", None)], " (affected)"),
+        # Several release lines, each with its own fix.
+        (
+            "2026.10.33",
+            [
+                (">= 2026.9.2, < 2026.10.33", "2026.10.33"),
+                (">= 2026.11.1, < 2026.11.4", "2026.11.4"),
+            ],
+            " (already fixed)",
+        ),
+        (
+            "2026.11.2",
+            [
+                (">= 2026.9.2, < 2026.10.33", "2026.10.33"),
+                (">= 2026.11.1, < 2026.11.4", "2026.11.4"),
+            ],
+            " (affected)",
+        ),
+        # The Docker Engine and its Go module are numbered separately.
+        ("29.10.2", [("<=v2.0.0-beta.28", "v2.0.0-beta.29")], ""),
+        (
+            "29.9.1",
+            [("<=v2.0.0-beta.28", "v2.0.0-beta.29"), ("< 29.9.3", "29.9.3")],
+            " (affected)",
+        ),
+        ("29.10.2", [("<= v28.5.2", "None")], ""),
+        ("29.10.2", [(">= 1.12", ">= 23.0.3, >= 20.10.24")], ""),
+        # Nothing says that a later version has the fix.
+        ("2.11.9", [("<=2.11.2", "")], ""),
+        ("0.16.4", [("0.17.1", ">=0.17.2")], ""),
+        ("25.0.1", [("<= v25.0.5, <= v26.0.2", "> v26.1.4")], ""),
+        ("1.0", [("N/A", "")], ""),
+        ("1.0", [(None, None)], ""),
+        ("1.0", [], ""),
+        ("latest", [("< 2", "2")], ""),
+    ],
+)
+def test_the_running_version_is_judged_only_when_the_advisory_is_clear(
+    installed: str,
+    ranges: list[tuple[str | None, str | None]],
+    verdict: str,
+) -> None:
+    packages = [
+        AffectedPackage(vulnerable_version_range=affected, patched_versions=patched)
+        for affected, patched in ranges
+    ]
+
+    assert describe_installed(installed, packages) == f"{installed}{verdict}"
+
+
+@pytest.mark.parametrize(
+    ("content", "age_hours", "expected"),
+    [
+        ('{"blakeblackshear/frigate": "0.18.2"}', 1, "0.18.2 (affected)"),
+        ('{"blakeblackshear/frigate": "0.18.2"}', 25, None),
+        ('{"caddyserver/caddy": "2.11.9"}', 1, None),
+        ("not json", 1, None),
+        (None, 1, None),
+    ],
+)
+def test_the_running_version_comes_from_a_recent_versions_file(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    content: str | None,
+    age_hours: int,
+    expected: str | None,
+) -> None:
+    path = tmp_path / "versions.json"
+    if content is not None:
+        path.write_text(content, encoding="utf-8")
+        changed = (datetime.now(UTC) - timedelta(hours=age_hours)).timestamp()
+        os.utime(path, (changed, changed))
+    monkeypatch.setenv("INSTALLED_VERSIONS_PATH", str(path))
+    serve(monkeypatch, listing(advisory("0001")))
+    strategy = GitHubAdvisoriesStrategy()
+
+    entries, _ = strategy.fetch_entries(URL)
+
+    metrics = {
+        metric.label: metric.value
+        for metric in strategy.get_entry_data(entries[0]).source_metrics
+    }
+    assert metrics.get("Running") == expected
+    assert metrics["Fixed in"] == "0.18.4"
 
 
 @pytest.mark.parametrize("content", [b"<html>", b"{}", listing({"ghsa_id": "x"})])

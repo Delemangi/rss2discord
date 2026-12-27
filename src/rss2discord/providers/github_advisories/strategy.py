@@ -17,6 +17,10 @@ from rss2discord.providers.github_advisories.catalog import (
     fetch_advisories,
 )
 from rss2discord.providers.github_advisories.models import Advisory
+from rss2discord.providers.github_advisories.versions import (
+    describe_installed,
+    installed_version,
+)
 from rss2discord.transports.base import ScraperStrategy
 
 # Some projects write the fixed version as a range, such as ">= 0.18.4".
@@ -27,6 +31,7 @@ _AT_LEAST_RE: Final = re.compile(r"(?:>=|≥)\s*")
 class AdvisoryEntry:
     advisory: Advisory
     repository: str
+    installed: str | None = None
 
 
 @final
@@ -47,9 +52,10 @@ class GitHubAdvisoriesStrategy(ScraperStrategy):
     def fetch_entries(self, url: str) -> tuple[list[AdvisoryEntry], str]:
         source = AdvisorySource.from_url(url)
         advisories = fetch_advisories(source, self._is_shutdown_requested)
+        installed = installed_version(source.repository)
         # Entries post in order, so the newest advisory goes last.
         return [
-            AdvisoryEntry(advisory, source.repository)
+            AdvisoryEntry(advisory, source.repository, installed)
             for advisory in reversed(advisories)
         ], GITHUB_ADVISORIES_LABEL
 
@@ -64,6 +70,10 @@ class GitHubAdvisoriesStrategy(ScraperStrategy):
         fixed = _versions(package.patched_versions for package in packages)
         metrics = (
             ("Severity", _severity(advisory)),
+            (
+                "Running",
+                entry.installed and describe_installed(entry.installed, packages),
+            ),
             ("Fixed in", _AT_LEAST_RE.sub("", fixed) or "Not listed"),
             (
                 "Affected",
