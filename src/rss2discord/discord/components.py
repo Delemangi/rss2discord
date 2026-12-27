@@ -1,6 +1,7 @@
 """Build the Components V2 card payload for one entry."""
 
 import re
+from dataclasses import replace
 from typing import Final
 
 from rss2discord.configuration import FeedConfig
@@ -42,6 +43,7 @@ from rss2discord.discord.card_text import (
     thumbnail_description,
     truncate_description,
     truncate_escaped_text,
+    without_broken_characters,
 )
 from rss2discord.discord.image_urls import is_unavailable_image
 from rss2discord.discord.price_text import tidy_prices
@@ -87,6 +89,11 @@ def build_components_v2_payload(
     first entry in ``source_metrics`` is treated as the headline metric and is
     rendered at body size; every transport already orders its metrics that way.
     """
+    entry = replace(
+        entry,
+        title=without_broken_characters(entry.title),
+        description=without_broken_characters(entry.description),
+    )
     link = safe_markdown_url(entry.link)
     pwn_watch = is_pwn_watch_feed(feed.strategy, feed.url)
     presentation = (
@@ -340,6 +347,8 @@ def _without_leading_title(description: str, title: str) -> str:
     behind an emoji, which the card's heading already shows.
     """
     title_words = [_comparable_word(word) for word in title.split()]
+    if [_comparable_word(word) for word in description.split()] == title_words:
+        return ""
     if len(" ".join(title_words)) < MIN_REPEATED_TITLE_CHARACTERS:
         return description
     tokens = list(re.finditer(r"\S+", description))

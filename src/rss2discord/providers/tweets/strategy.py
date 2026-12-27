@@ -28,6 +28,7 @@ PINNED_TITLE_PREFIX: Final = "Pinned: "
 RETWEET_BY_PREFIX: Final = "RT by @"
 LEGACY_RETWEET_PREFIX: Final = "RT @"
 RETWEET_TITLE_PREFIXES: Final = (RETWEET_BY_PREFIX, LEGACY_RETWEET_PREFIX)
+REPOST_LABEL: Final = "Reposted"
 QUOTE_TITLE_LABEL: Final = "Quoted @"
 NITTER_LINK_LABEL: Final = "Nitter"
 X_STATUS_PATH_SEGMENTS: Final = 3
@@ -42,6 +43,8 @@ NITTER_FAILOVER_STATUS_CODES: Final = frozenset({403, 404})
 NITTER_FAILOVER_CAUSES: Final = frozenset(
     {"SAXParseException", "NonXMLContentType", "CharacterEncodingUnknown"},
 )
+# Nitter spells a link in full in the title and shortens it in the text.
+TWEET_LINK: Final = re.compile(r"(?:https?://|\b[\w-]+(?:\.[\w-]+)+/)\S*")
 # Nitter titles a tweet without text after its attachment.
 MEDIA_ONLY_TITLES: Final = frozenset({"image", "video", "gif"})
 EMPTY_TITLES: Final = frozenset({"", "...", "…", "No Title"})
@@ -310,7 +313,7 @@ def _lead_and_rest(text: str) -> tuple[str, str] | None:
 
 
 def _normalized(text: str) -> str:
-    return " ".join(text.split()).casefold()
+    return " ".join(TWEET_LINK.sub("", text).split()).casefold()
 
 
 def _retweet_payload(title: str) -> str:
@@ -609,6 +612,9 @@ class TweetsStrategy(ScraperStrategy):
             title_source = (
                 f"{QUOTE_TITLE_LABEL}{title_source[len(LEGACY_RETWEET_PREFIX) :]}"
             )
+        reposted = _is_retweet(entry)
+        if reposted:
+            title_source = _retweet_payload(title_source) or title_source
         title, title_clipped = _clip_title(title_source)
         description = _tweet_body(
             title_source,
@@ -627,7 +633,7 @@ class TweetsStrategy(ScraperStrategy):
         entry_id = self.get_entry_id(entry)
         retweeted_at = (
             self._retweeted_at.get(entry_id)
-            if entry_id is not None and _is_retweet(entry)
+            if entry_id is not None and reposted
             else None
         )
         images = _tweet_image_urls(entry, self._rss)
@@ -644,6 +650,9 @@ class TweetsStrategy(ScraperStrategy):
                 discussion_label=NITTER_LINK_LABEL if nitter_link else None,
                 image_url=images[0] if images else None,
                 image_urls=images,
+                categories=(
+                    (*data.categories, REPOST_LABEL) if reposted else data.categories
+                ),
                 timestamp=(
                     retweeted_at.isoformat() if retweeted_at else data.timestamp
                 ),

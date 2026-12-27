@@ -95,6 +95,10 @@ def without_comments_placeholder(data: EntryData) -> EntryData:
     return replace(data, description="")
 
 
+# Stands in for a comment that readers cannot see yet, or no longer can.
+HIDDEN_COMMENT_TEXTS: Final = frozenset({"[delayed]", "[flagged]", "[dead]"})
+
+
 class HackerNewsAdapter:
     def __init__(
         self,
@@ -205,6 +209,8 @@ class HackerNewsAdapter:
             return None
         comment = self._fetch_item(item.kids[0])
         if comment is None or comment.deleted or comment.dead:
+            return None
+        if (comment.text or "").strip() in HIDDEN_COMMENT_TEXTS:
             return None
         return comment
 

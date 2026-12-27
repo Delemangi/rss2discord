@@ -2,7 +2,7 @@
 
 import re
 from collections.abc import Callable, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time
 from typing import Final
 from urllib.parse import quote
 
@@ -24,6 +24,9 @@ BARE_LINK_PREFIX: Final[re.Pattern[str]] = re.compile(
     r"\b(?:https?://|www\.)",
     re.IGNORECASE,
 )
+
+# What a source leaves of an emoji it cannot store.
+BROKEN_CHARACTERS: Final[re.Pattern[str]] = re.compile("(?:\ufffd[\ufe0f\u200d]*)+")
 
 
 def bounded_join(
@@ -160,6 +163,20 @@ def safe_remote_media_url(url: str) -> str | None:
         return None
     quoted_url = quote(normalized_url, safe=":/?#[]@!$&'*+,;=%-._~")
     return quoted_url if len(quoted_url) <= MAX_HTTP_URL_LENGTH else None
+
+
+def without_broken_characters(text: str) -> str:
+    return BROKEN_CHARACTERS.sub("", text)
+
+
+def format_day(text: str, *, end_of_day: bool) -> str | None:
+    """Return a plain ISO date as a relative timestamp, or ``None``."""
+    try:
+        day = date.fromisoformat(text)
+    except ValueError:
+        return None
+    moment = datetime.combine(day, time.max if end_of_day else time.min, UTC)
+    return f"<t:{int(moment.timestamp())}:R>"
 
 
 def format_timestamp(timestamp: str) -> str:
