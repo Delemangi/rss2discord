@@ -238,6 +238,15 @@ class DeliveryStore:
             now=now,
         )
 
+    def load_price_steps(
+        self,
+        feed_id: str,
+        product_ids: Iterable[str],
+        *,
+        since: int,
+    ) -> Mapping[str, tuple[PriceSnapshot, ...]]:
+        return self._history.load_price_steps(feed_id, product_ids, since=since)
+
     def record_deal_post(self, snapshot: PriceSnapshot, posted_at: int) -> None:
         self._history.record_deal_post(snapshot, posted_at)
 

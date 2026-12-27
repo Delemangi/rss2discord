@@ -345,7 +345,10 @@ def test_anhoch_image_downloader_rejects_content_that_is_not_an_image() -> None:
             "content type text/htmlscript" + "a" * 49,
         ),
         (StubImageResponse(chunks=(b"",), status_code=404), "HTTP 404"),
-        (StubImageResponse(chunks=(b"not-a-jpeg",)), "not an image"),
+        (
+            StubImageResponse(chunks=(b"not-a-jpeg",)),
+            "not an image (image/jpeg, 10 bytes, starts 6e6f742d612d6a706567)",
+        ),
     ],
 )
 def test_unavailable_image_logs_its_host_and_reason(

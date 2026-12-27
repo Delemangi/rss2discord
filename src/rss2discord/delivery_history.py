@@ -456,6 +456,32 @@ class PriceHistoryRepository:
             for product_id, product_rows in grouped.items()
         }
 
+    def load_price_steps(
+        self,
+        feed_id: str,
+        product_ids: Iterable[str],
+        *,
+        since: int,
+    ) -> Mapping[str, tuple[PriceSnapshot, ...]]:
+        """Return each product's prices since a time, led by the one before it."""
+        steps: dict[str, tuple[PriceSnapshot, ...]] = {}
+        for chunk in _chunks(tuple(product_ids), _HISTORY_CHUNK_SIZE):
+            rows_by_product = self._rows_by_product(feed_id, chunk, int(time.time()))
+            for product_id, rows in rows_by_product.items():
+                ordered = sorted(rows, key=lambda row: row.observed_at)
+                older = sum(row.observed_at < since for row in ordered)
+                steps[product_id] = tuple(
+                    PriceSnapshot(
+                        feed_id,
+                        product_id,
+                        row.amount,
+                        row.formatted,
+                        row.currency,
+                    )
+                    for row in ordered[max(0, older - 1) :]
+                )
+        return steps
+
     def record_deal_post(self, snapshot: PriceSnapshot, posted_at: int) -> None:
         """Remember the price a product was last posted at as a deal."""
         with self._connection:

@@ -86,6 +86,14 @@ class PriceRecoveryStore(PriceSnapshotStore, Protocol):
         now: int | None = None,
     ) -> Mapping[str, PriceHistoryContext]: ...
 
+    def load_price_steps(
+        self,
+        feed_id: str,
+        product_ids: Iterable[str],
+        *,
+        since: int,
+    ) -> Mapping[str, tuple[PriceSnapshot, ...]]: ...
+
     def record_deal_post(self, snapshot: PriceSnapshot, posted_at: int) -> None: ...
 
     def record_deal_title(
