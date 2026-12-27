@@ -43,7 +43,7 @@ def backup_state(
     partial = target.with_name(f"{target.name}.partial")
     try:
         directory.mkdir(parents=True, exist_ok=True)
-        partial.unlink(missing_ok=True)
+        _remove_interrupted_backups(directory, database_path.stem)
         source_uri = database_path.resolve().as_uri() + "?mode=ro"
         with (
             closing(sqlite3.connect(source_uri, uri=True)) as source,
@@ -74,6 +74,24 @@ def backup_state(
         removed,
     )
     return target
+
+
+def _remove_interrupted_backups(directory: Path, stem: str) -> None:
+    """Delete partial copies left behind when the process stopped mid-backup."""
+    pattern = re.compile(
+        rf"{re.escape(stem)}-\d{{8}}T\d{{6}}Z\.db\.partial(-wal|-shm|-journal)?",
+    )
+    for path in directory.iterdir():
+        if not pattern.fullmatch(path.name):
+            continue
+        try:
+            path.unlink(missing_ok=True)
+        except OSError as error:
+            logger.warning(
+                "Could not remove interrupted state backup %s (%s)",
+                path.name,
+                type(error).__name__,
+            )
 
 
 def _prune_backups(directory: Path, stem: str, keep: int) -> int:
