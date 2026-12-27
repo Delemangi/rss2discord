@@ -36,7 +36,7 @@ def find_watched_item(
         return None
     drop = _drop_percentage(entry)
     for item in watchlist.items:
-        if item.marketplaces_only and not is_marketplace:
+        if item.marketplaces_only and not (is_marketplace or feed.resale):
             continue
         if price is not None and price < item.min_price_mkd:
             continue

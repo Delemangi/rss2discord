@@ -96,7 +96,7 @@ log_file_count: 5
 #     - name: "DDR5 computers"
 #       match: ["DDR5", "7800X3D"] # Any one of these is enough.
 #       match_description: true # Optional; also searches the ad's description.
-#       marketplaces_only: true # Optional; skips shops.
+#       marketplaces_only: true # Optional; skips shops, except their `resale` feeds.
 
 # Optional AI deals for Pazar3 and Reklama5. Each delivered listing is sent to
 # an OpenAI-compatible chat model (OpenCode Go by default), which identifies
@@ -126,7 +126,7 @@ feeds:
     name: "Example Tech Blog"
     url: "https://example.com/feed.xml"
     webhook: "https://discord.com/api/webhooks/YOUR_WEBHOOK_ID/YOUR_WEBHOOK_TOKEN"
-    strategy: "rss" # Optional: 'rss' (default), 'xenforo', 'itmk_oglasnik', 'pazar3', 'proxnet', 'reklama5', 'reddit', 'arctic_shift', 'arctic_shift_nsfw', 'brightdata_reddit', 'air_quality', 'ananas', 'anhoch', 'cccenter', 'ddstore', 'ekupi', 'fakulteti_mk', 'gjirafa50', 'hetzner_auction', 'hetzner_cloud', 'hivetec', 'neksio', 'neptun', 'openrouter_models', 'openrouter_prices', 'laptop_mk', 'computer_mk', 'pazar5', 'seprodava', 'licitacija', 'loging', 'phones_mk', 'riversoft', 'setec', 'shopify', 'technomarket', 'time_mk', 'tweets', 'tweets_retweets', 'tweets_all', 'cisa_kev', 'kariera_mk', 'vrabotuvanje', 'github_advisories', 'github_trending', 'awesome_selfhosted', 'huggingface_trending', 'statuspage', 'show_hn', 'emsc', 'meteoalarm', 'wolfinet', or 'woocommerce'
+    strategy: "rss" # Optional: 'rss' (default), 'xenforo', 'itmk_oglasnik', 'pazar3', 'proxnet', 'reklama5', 'reddit', 'arctic_shift', 'arctic_shift_nsfw', 'brightdata_reddit', 'air_quality', 'ananas', 'anhoch', 'cccenter', 'ddstore', 'ekupi', 'fakulteti_mk', 'gjirafa50', 'hetzner_auction', 'hetzner_cloud', 'hivetec', 'neksio', 'neptun', 'openrouter_models', 'openrouter_prices', 'laptop_mk', 'computer_mk', 'insomnia', 'pazar5', 'seprodava', 'licitacija', 'loging', 'phones_mk', 'riversoft', 'setec', 'shopify', 'technomarket', 'time_mk', 'tweets', 'tweets_retweets', 'tweets_all', 'cisa_kev', 'kariera_mk', 'vrabotuvanje', 'github_advisories', 'github_trending', 'awesome_selfhosted', 'huggingface_trending', 'statuspage', 'show_hn', 'emsc', 'meteoalarm', 'wolfinet', or 'woocommerce'
     # ordinary_check_interval: 3600 # Optional seconds between discovery checks; omit/null inherits refresh_interval
     webhook_name: "RSS Bot" # Optional: Custom name for the webhook
     webhook_avatar: "https://example.com/avatar.png" # Optional: Custom avatar URL
@@ -401,6 +401,17 @@ feeds:
     strategy: "computer_mk"
     price_check_interval: 21600
     webhook_name: "Computer.mk Bot"
+
+  # Insomnia category pages such as https://insomnia.mk/catalog/ram-memorii.
+  # One request returns the whole category.
+  - id: "insomnia-used-computers"
+    name: "Insomnia Used Computers"
+    url: "https://insomnia.mk/catalog/outletpolovni-gaming-kompjuteri"
+    webhook: "https://discord.com/api/webhooks/YOUR_WEBHOOK_ID/YOUR_WEBHOOK_TOKEN"
+    strategy: "insomnia"
+    price_check_interval: 21600
+    resale: true # Used goods: the watchlist treats them like marketplace ads
+    webhook_name: "Insomnia Bot"
 
   # Newest ads of one category on a small classifieds site. Also available:
   # 'seprodava' (https://seprodava.mk/oglasi/kategorija/elektronika) and
@@ -828,6 +839,8 @@ feeds:
 #   - 'show_hn': For Show HN posts that reach a minimum number of points
 #   - 'laptop_mk': For new products and price and restock monitoring from one
 #     Laptop.mk category URL such as https://laptop.mk/laptops
+#   - 'insomnia': For new products and price monitoring from one Insomnia
+#     /catalog/<category> URL
 #   - 'loging': For new products and price monitoring from one Loging
 #     /<id>/BrowseProducts category URL
 #   - 'phones_mk': For newly listed Phones.mk models and their lowest offer across
@@ -840,6 +853,8 @@ feeds:
 #     Store API shop, using the shop root, /shop/, or a /product-category/<slug>/ URL
 # - ordinary_check_interval: Optional positive finite seconds between ordinary discovery checks;
 #   omit or set to null to inherit the global refresh_interval. Independent of price_check_interval.
+# - resale: Set to true for a shop feed of used goods, so watchlist items with
+#   marketplaces_only also cover it. Default: false.
 # - seed_existing_on_first_fetch: Set to true for an RSS/Atom feed whose current
 #   entries should be silently baselined before notifications. An empty fetch waits
 #   for entries rather than initializing the feed. GitLab commit feeds expose only

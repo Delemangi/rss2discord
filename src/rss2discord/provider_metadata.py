@@ -68,6 +68,7 @@ STRATEGY_METADATA: Final[Mapping[str, StrategyMetadata]] = MappingProxyType(
         "wolfinet": StrategyMetadata("Wolfinet", price=True),
         "laptop_mk": StrategyMetadata("Laptop.mk", price=True, restock=True),
         "computer_mk": StrategyMetadata("Computer.mk", price=True),
+        "insomnia": StrategyMetadata("Insomnia", price=True),
         "pazar5": StrategyMetadata("Pazar5"),
         "seprodava": StrategyMetadata("SeProdava"),
         "licitacija": StrategyMetadata("Licitacija"),
