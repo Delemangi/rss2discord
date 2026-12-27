@@ -4,7 +4,12 @@ from typing import Final
 
 LAPTOP_MK_LABEL: Final = "Laptop.mk"
 LAPTOP_MK_HOST: Final = "laptop.mk"
-LAPTOP_MK_ORIGIN: Final = f"https://{LAPTOP_MK_HOST}"
+# Laptop.mk's sister shop runs the same storefront.
+COMPUTER_MK_LABEL: Final = "Computer.mk"
+COMPUTER_MK_HOST: Final = "computer.mk"
+LAPTOP_MK_HOSTS: Final = frozenset({LAPTOP_MK_HOST, COMPUTER_MK_HOST})
+COMPUTER_MK_PAGE_DELAY_SECONDS: Final = 2.0
+MAX_COMPUTER_MK_PAGES: Final = 40
 # OpenCart sort keys: newest first for discovery, by name for price scans.
 LAPTOP_MK_NEWEST_SORT: Final = ("p.date_added", "DESC")
 LAPTOP_MK_STABLE_SORT: Final = ("pd.name", "ASC")

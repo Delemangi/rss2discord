@@ -12,9 +12,9 @@ from bs4 import BeautifulSoup, Tag
 
 from rss2discord.fetch_errors import FeedFetchError
 from rss2discord.providers.laptop_mk.bounds import (
-    LAPTOP_MK_HOST,
+    COMPUTER_MK_HOST,
+    LAPTOP_MK_HOSTS,
     LAPTOP_MK_LABEL,
-    LAPTOP_MK_ORIGIN,
 )
 from rss2discord.providers.laptop_mk.models import LaptopMkProduct
 
@@ -36,9 +36,10 @@ def validate_category_url(url: str) -> str:
     except ValueError:
         raise FeedFetchError(LAPTOP_MK_LABEL, "InvalidUrl") from None
     path = parsed.path.removesuffix("/")
+    host = (parsed.hostname or "").removeprefix("www.")
     if (
         parsed.scheme != "https"
-        or parsed.hostname not in {LAPTOP_MK_HOST, f"www.{LAPTOP_MK_HOST}"}
+        or host not in LAPTOP_MK_HOSTS
         or port is not None
         or parsed.username is not None
         or parsed.password is not None
@@ -47,7 +48,16 @@ def validate_category_url(url: str) -> str:
         or _CATEGORY_PATH_RE.fullmatch(path) is None
     ):
         raise FeedFetchError(LAPTOP_MK_LABEL, "InvalidUrl")
-    return f"{LAPTOP_MK_ORIGIN}{path}"
+    return f"https://{host}{path}"
+
+
+def is_paged_shop(root: str) -> bool:
+    """Computer.mk's robots.txt forbids the sort and page size parameters."""
+    return urlsplit(root).hostname == COMPUTER_MK_HOST
+
+
+def in_stock_page_url(root: str, page: int) -> str:
+    return f"{root}?{urlencode({'fq': 1, 'page': page})}"
 
 
 def listing_url(root: str, *, sort: tuple[str, str], limit: int) -> str:
@@ -121,7 +131,7 @@ def _product_url(href: object) -> str | None:
         return None
     if (
         parsed.scheme != "https"
-        or parsed.hostname != LAPTOP_MK_HOST
+        or parsed.hostname not in LAPTOP_MK_HOSTS
         or port is not None
         or parsed.username is not None
         or parsed.password is not None
@@ -130,7 +140,7 @@ def _product_url(href: object) -> str | None:
     ):
         return None
     # Listing links carry the listing's query (limit, sort); drop it.
-    return f"{LAPTOP_MK_ORIGIN}{parsed.path}"
+    return f"https://{parsed.hostname}{parsed.path}"
 
 
 def _amount(tag: Tag | None) -> Decimal | None:
@@ -176,7 +186,7 @@ def _first_party_image(src: object) -> str | None:
         return None
     if (
         parsed.scheme != "https"
-        or parsed.hostname != LAPTOP_MK_HOST
+        or parsed.hostname not in LAPTOP_MK_HOSTS
         or port is not None
         or parsed.username is not None
         or parsed.password is not None

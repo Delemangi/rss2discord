@@ -44,7 +44,10 @@ from rss2discord.providers.huggingface_trending.strategy import (
 )
 from rss2discord.providers.itmk_oglasnik.strategy import ITMkOglasnikStrategy
 from rss2discord.providers.kariera_mk.strategy import KarieraMkStrategy
-from rss2discord.providers.laptop_mk.prices import LaptopMkPriceMonitor
+from rss2discord.providers.laptop_mk.prices import (
+    ComputerMkPriceMonitor,
+    LaptopMkPriceMonitor,
+)
 from rss2discord.providers.laptop_mk.strategy import LaptopMkStrategy
 from rss2discord.providers.loging.prices import LogingPriceMonitor
 from rss2discord.providers.loging.strategy import LogingStrategy
@@ -80,6 +83,7 @@ from rss2discord.providers.setec.prices import SetecPriceMonitor
 from rss2discord.providers.setec.strategy import SetecStrategy
 from rss2discord.providers.shopify.strategy import ShopifyStrategy
 from rss2discord.providers.show_hn.strategy import ShowHnStrategy
+from rss2discord.providers.small_classifieds.strategy import SmallClassifiedsStrategy
 from rss2discord.providers.statuspage.strategy import StatuspageStrategy
 from rss2discord.providers.technomarket.prices import TechnomarketPriceMonitor
 from rss2discord.providers.technomarket.strategy import TechnomarketStrategy
@@ -141,6 +145,10 @@ EXPECTED_DISCOVERY_TYPES: dict[str, type[object]] = {
     "tweets_all": TweetsStrategy,
     "wolfinet": WolfinetStrategy,
     "laptop_mk": LaptopMkStrategy,
+    "computer_mk": LaptopMkStrategy,
+    "pazar5": SmallClassifiedsStrategy,
+    "seprodava": SmallClassifiedsStrategy,
+    "licitacija": SmallClassifiedsStrategy,
     "loging": LogingStrategy,
     "phones_mk": PhonesMkStrategy,
     "riversoft": RiverSoftStrategy,
@@ -167,6 +175,7 @@ EXPECTED_MONITOR_TYPES: dict[str, type[object]] = {
     "ekupi": EkupiPriceMonitor,
     "wolfinet": WolfinetPriceMonitor,
     "laptop_mk": LaptopMkPriceMonitor,
+    "computer_mk": ComputerMkPriceMonitor,
     "loging": LogingPriceMonitor,
     "phones_mk": PhonesMkPriceMonitor,
     "riversoft": RiverSoftPriceMonitor,

@@ -236,6 +236,73 @@ def test_laptop_mk_discovery_reads_the_newest_products_oldest_first(
     assert entries[-1].product_id == "1"
 
 
+COMPUTER_MK_ROOT = "https://computer.mk/Video_Cards"
+
+
+def computer_mk_page(total: int, *product_ids: int) -> str:
+    return page(
+        total,
+        *(
+            card(number, href=f"{COMPUTER_MK_ROOT}/gpu-{number}?fq=1")
+            for number in product_ids
+        ),
+    )
+
+
+def serve_computer_mk(
+    monkeypatch: pytest.MonkeyPatch,
+    *documents: str,
+) -> list[str]:
+    requested: list[str] = []
+
+    def fetch(_scan: object, url: str) -> bytes:
+        requested.append(url)
+        return documents[len(requested) - 1].encode()
+
+    monkeypatch.setattr(paced_scan.PacedScan, "fetch", fetch)
+    return requested
+
+
+def test_computer_mk_reads_every_page_in_stock_without_forbidden_parameters(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    requested = serve_computer_mk(
+        monkeypatch,
+        computer_mk_page(3, 1, 2),
+        computer_mk_page(3, 3),
+    )
+
+    products = client().fetch_latest_products(COMPUTER_MK_ROOT)
+
+    assert [product.product_id for product in products] == ["1", "2", "3"]
+    assert products[0].url == "https://computer.mk/Video_Cards/gpu-1"
+    assert requested == [f"{COMPUTER_MK_ROOT}?fq=1&page={n}" for n in (1, 2)]
+
+
+def test_computer_mk_price_scan_reads_the_products_in_stock(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    serve_computer_mk(monkeypatch, computer_mk_page(1, 7))
+
+    products = client().fetch_catalog(
+        COMPUTER_MK_ROOT,
+        retry_policy=retry_policy(),
+        is_shutdown_requested=lambda: False,
+    )
+
+    assert [product.product_id for product in products] == ["7"]
+
+
+def test_computer_mk_rejects_a_catalog_that_ends_early(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    serve_computer_mk(monkeypatch, computer_mk_page(3, 1, 2), computer_mk_page(3))
+    catalog_client = client()
+
+    with pytest.raises(FeedFetchError, match="IncompleteCatalog"):
+        catalog_client.fetch_latest_products(COMPUTER_MK_ROOT)
+
+
 @pytest.mark.parametrize(
     ("document", "cause", "retryable"),
     [
