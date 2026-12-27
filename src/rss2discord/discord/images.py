@@ -290,7 +290,10 @@ def _read_image(
     # Some shops label a JPEG as PNG, so the content decides the format.
     actual_type = _image_type(content)
     if actual_type is None:
-        raise _ImageUnavailableError("not an image")
+        raise _ImageUnavailableError(
+            f"not an image ({content_type}, {len(content)} bytes, "
+            f"starts {content[:12].hex()})",
+        )
     return DownloadedImage(
         filename=f"product-image.{IMAGE_EXTENSIONS[actual_type]}",
         content_type=actual_type,

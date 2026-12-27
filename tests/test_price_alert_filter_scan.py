@@ -1,8 +1,11 @@
 """Scan-pipeline evidence for per-feed price alert filters."""
 
+import time
 from collections.abc import Callable, Sequence
 from decimal import Decimal
 from pathlib import Path
+
+import pytest
 
 from rss2discord.configuration import FeedConfig
 from rss2discord.delivery_store import DeliveryStore
@@ -293,3 +296,48 @@ def test_default_filters_deliver_every_change(tmp_path: Path) -> None:
         # Then it is still delivered
         assert len(sender.messages) == 1
         assert persisted_amounts(store) == {"1": Decimal(1001)}
+
+
+@pytest.mark.parametrize(
+    ("prices", "age_days", "alerts"),
+    [
+        ((1000, 800, 1000), 1, 0),  # back to an announced price
+        ((1000, 750, 1000), 1, 0),  # still above an announced price
+        ((1000, 850, 1000), 1, 1),  # lower than the announced price
+        ((1000, 800, 1000), 8, 1),  # announced too long ago
+        ((820, 800, 1000), 1, 1),  # the earlier drop was too small to announce
+        ((800, 1000), 1, 1),  # only ever rose before
+    ],
+)
+def test_a_drop_back_to_an_announced_price_is_silent(
+    tmp_path: Path,
+    prices: tuple[int, ...],
+    age_days: int,
+    alerts: int,
+) -> None:
+    with DeliveryStore(tmp_path / "state.db") as store:
+        for price in prices:
+            seed(store, (snapshot("1", price),))
+        with store._connection:
+            store._connection.execute("DELETE FROM price_history")
+            start = int(time.time()) - age_days * 86_400
+            store._connection.executemany(
+                "INSERT INTO price_history "
+                "(feed_id, product_id, amount, formatted, currency, observed_at) "
+                "VALUES ('feed', '1', ?, ?, 'MKD', ?)",
+                [
+                    (str(price), f"{price} MKD", start + index)
+                    for index, price in enumerate(prices)
+                ],
+            )
+        sender = RecordingSender([DiscordDeliveryResult.DELIVERED])
+
+        run(
+            store,
+            sender,
+            [PriceObservation("1", snapshot("1", 800))],
+            feed=shop(price_min_change_percentage=5),
+        )
+
+        assert len(sender.messages) == alerts
+        assert persisted_amounts(store) == {"1": Decimal(800)}

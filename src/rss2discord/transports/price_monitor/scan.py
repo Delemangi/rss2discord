@@ -24,7 +24,12 @@ from .contracts import (
     PriceDeliveryOutcome,
 )
 from .delivery import deliver_price_changes, drain_pending_price_notifications
-from .filters import split_price_alert_changes
+from .filters import (
+    REPEATED_DROP_WINDOW_DAYS,
+    is_price_drop,
+    split_price_alert_changes,
+    split_repeated_drops,
+)
 from .planning import (
     finish_price_delivery,
     prepare_price_delivery,
@@ -426,6 +431,8 @@ def _collect_scan_diff[ProductT](
     suppressed = tuple(
         record for record in suppressed if record.product_id not in restock_ids
     )
+    alerting, repeated = _without_repeated_drops(context, alerting)
+    suppressed = (*suppressed, *repeated)
     # A filtered change still advances its baseline so the same move is not
     # re-evaluated forever. Silent snapshots already ride the inline/bulk paths.
     silent = (*silent, *(record.current for record in suppressed))
@@ -448,6 +455,25 @@ def _collect_scan_diff[ProductT](
         restock_records=restock_records,
         restock_ids=frozenset(restock_ids),
     )
+
+
+def _without_repeated_drops[ProductT](
+    context: _ScanContext[ProductT],
+    alerting: tuple[PriceChangeRecord, ...],
+) -> tuple[tuple[PriceChangeRecord, ...], tuple[PriceChangeRecord, ...]]:
+    dropped = tuple(record.product_id for record in alerting if is_price_drop(record))
+    if not dropped:
+        return alerting, ()
+    dependencies = context.dependencies
+    steps = dependencies.sqlite_retry_policy.execute(
+        partial(
+            dependencies.snapshots.load_price_steps,
+            context.feed.id,
+            dropped,
+            since=int(time.time()) - REPEATED_DROP_WINDOW_DAYS * 86_400,
+        ),
+    )
+    return split_repeated_drops(alerting, context.feed, steps)
 
 
 def _delivery_records(

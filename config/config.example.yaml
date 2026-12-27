@@ -889,8 +889,9 @@ feeds:
 #   strategies. When true, price increases are never posted; drops still alert.
 #   A change is suppressed when any configured filter matches, and comparisons
 #   that cannot be established (currency change or previous amount at or below
-#   zero) still alert. These defaults preserve current behavior: every detected
-#   price change is posted.
+#   zero) still alert. By default every detected price change is posted, except
+#   a drop back to, or above, a price that a drop already announced in the
+#   last seven days.
 # - restock_alerts: Optional boolean, default false, valid only for Ananas,
 #   Anhoch, CCCenter, DDStore, Neptun, and WooCommerce. When true, a product
 #   that was reported out of stock and is now reported in stock posts one

@@ -1,15 +1,20 @@
 """Per-feed filters that decide which detected price changes are worth alerting."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from decimal import Decimal
+from itertools import pairwise
 from typing import Final
 
 from rss2discord.configuration import FeedConfig
-from rss2discord.models import PriceChangeRecord
+from rss2discord.models import PriceChangeRecord, PriceSnapshot
 
 # A change smaller than this shows as "+0.0%" or "-0.0%" on the card, which
 # tells nobody anything, so no feed alerts on it.
 MIN_VISIBLE_CHANGE_PERCENTAGE: Final = Decimal("0.05")
+
+# Some shops raise a price for a few hours and drop it back every day. A drop is
+# news only when it beats every drop that alerted within this many days.
+REPEATED_DROP_WINDOW_DAYS: Final = 7
 
 
 def _is_suppressed(record: PriceChangeRecord, feed: FeedConfig) -> bool:
@@ -54,3 +59,45 @@ def split_price_alert_changes(
         target = suppressed if _is_suppressed(record, feed) else alerting
         target.append(record)
     return tuple(alerting), tuple(suppressed)
+
+
+def is_price_drop(record: PriceChangeRecord) -> bool:
+    return (
+        record.previous.currency == record.current.currency
+        and record.current.amount < record.previous.amount
+    )
+
+
+def split_repeated_drops(
+    records: Sequence[PriceChangeRecord],
+    feed: FeedConfig,
+    steps_by_product: Mapping[str, Sequence[PriceSnapshot]],
+) -> tuple[tuple[PriceChangeRecord, ...], tuple[PriceChangeRecord, ...]]:
+    """Split alerts into news and drops back to an already announced price."""
+    news: list[PriceChangeRecord] = []
+    repeated: list[PriceChangeRecord] = []
+    for record in records:
+        steps = steps_by_product.get(record.product_id, ())
+        target = repeated if _repeats_a_drop(record, feed, steps) else news
+        target.append(record)
+    return tuple(news), tuple(repeated)
+
+
+def _repeats_a_drop(
+    record: PriceChangeRecord,
+    feed: FeedConfig,
+    steps: Sequence[PriceSnapshot],
+) -> bool:
+    if not is_price_drop(record):
+        return False
+    earlier = (
+        PriceChangeRecord(record.product_id, before, after)
+        for before, after in pairwise(steps)
+    )
+    return any(
+        is_price_drop(step)
+        and step.current.currency == record.current.currency
+        and step.current.amount <= record.current.amount
+        and not _is_suppressed(step, feed)
+        for step in earlier
+    )

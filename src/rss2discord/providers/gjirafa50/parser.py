@@ -96,7 +96,8 @@ def _parse_product(
     title_link = card.select_one(".product-title a[href]")
     if title_link is None:
         raise FeedFetchError(GJIRAFA50_LABEL, "InvalidProduct")
-    title = title_link.get_text(" ", strip=True)
+    # The shop escapes some inch marks twice, as in 43\\".
+    title = title_link.get_text(" ", strip=True).replace('\\"', '"')
     href = _attribute(title_link, "href")
     if not title or len(title) > MAX_GJIRAFA50_TEXT_LENGTH:
         raise FeedFetchError(GJIRAFA50_LABEL, "InvalidProduct")

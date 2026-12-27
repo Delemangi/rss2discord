@@ -203,3 +203,14 @@ def test_parser_rejects_html_over_tag_budget_before_building_tree(
         parse_gjirafa50_page(payload, observed_at, ROOT_URL)
 
     parse_html.assert_not_called()
+
+
+def test_parser_removes_the_backslash_before_an_inch_mark() -> None:
+    payload = catalog_payload(1, [(1, 100)]).replace(
+        b">Product 1<",
+        rb">TV 43\\\"<",
+    )
+
+    page = parse_gjirafa50_page(payload, datetime.now(UTC), ROOT_URL)
+
+    assert page.products[0].title == 'TV 43"'
