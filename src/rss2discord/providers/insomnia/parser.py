@@ -62,9 +62,11 @@ def parse_product_card(
 ) -> InsomniaProduct | None:
     """Parse one card; None when it shows no usable price."""
     link = card.select_one("a.product__link[href]")
+    if link is None:
+        raise FeedFetchError(INSOMNIA_LABEL, "InvalidProduct")
     name = _text(card.select_one(".product__name"))
-    url = None if link is None else _product_url(link.get("href"))
-    product_id = None if link is None else link.get("data-product")
+    url = _product_url(link.get("href"))
+    product_id = link.get("data-product")
     if (
         not name
         or url is None
