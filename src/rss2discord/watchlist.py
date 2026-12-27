@@ -31,9 +31,12 @@ def find_watched_item(
     price = _price_mkd(entry)
     if price is None and feed.strategy not in MARKETPLACE_STRATEGIES:
         return None
+    drop = _drop_percentage(entry)
     title = " ".join(entry.title.casefold().split())
     for item in watchlist.items:
         if price is not None and price < item.min_price_mkd:
+            continue
+        if drop is not None and drop < item.min_price_drop_percentage:
             continue
         if _contains(title, item.match) and not any(
             word.casefold() in title for word in item.exclude
@@ -68,6 +71,14 @@ def _contains(title: str, wanted: str) -> bool:
     """Match the text itself, but not as part of a longer number."""
     text = re.escape(" ".join(wanted.casefold().split()))
     return re.search(rf"(?<!\d){text}(?!\d)", title) is not None
+
+
+def _drop_percentage(entry: EntryData) -> float | None:
+    """Return the size of a price drop; ``None`` for other posts."""
+    change = entry.price_change_percentage
+    if change is None or entry.restocked:
+        return None
+    return -float(change.removesuffix("%"))
 
 
 def _price_mkd(entry: EntryData) -> Decimal | None:

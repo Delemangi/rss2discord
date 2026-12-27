@@ -120,6 +120,29 @@ def test_only_price_rises_are_skipped() -> None:
     assert find_watched_item(feed(), rise, WATCHLIST) is None
 
 
+@pytest.mark.parametrize(
+    ("change", "restocked", "copied"),
+    [
+        ("-9.9%", False, False),
+        ("-10.0%", False, True),
+        ("-35.2%", False, True),
+        ("-1.0%", True, True),
+        (None, False, True),
+    ],
+)
+def test_small_price_drops_can_be_skipped(
+    change: str | None,
+    restocked: bool,
+    copied: bool,
+) -> None:
+    item = WATCHLIST.items[0].model_copy(update={"min_price_drop_percentage": 10})
+    watchlist = WATCHLIST.model_copy(update={"items": (item,)})
+    offer = replace(entry(), price_change_percentage=change, restocked=restocked)
+
+    assert (find_watched_item(feed(), offer, watchlist) is not None) is copied
+    assert find_watched_item(feed(), offer, WATCHLIST) is not None
+
+
 def test_copy_pings_only_the_configured_user() -> None:
     sender = Mock()
     sender.send.return_value = DiscordDeliveryResult.DELIVERED
