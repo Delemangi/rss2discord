@@ -63,12 +63,11 @@ def parse_product_card(
     """Parse one card; None when it shows no usable price."""
     link = card.select_one("a.product__link[href]")
     name = _text(card.select_one(".product__name"))
-    if link is None or not name:
-        raise FeedFetchError(INSOMNIA_LABEL, "InvalidProduct")
-    url = _product_url(link.get("href"))
-    product_id = link.get("data-product")
+    url = None if link is None else _product_url(link.get("href"))
+    product_id = None if link is None else link.get("data-product")
     if (
-        url is None
+        not name
+        or url is None
         or not isinstance(product_id, str)
         or _PRODUCT_ID_RE.fullmatch(product_id) is None
     ):
@@ -78,6 +77,7 @@ def parse_product_card(
         return None
     original = _amount(card.select_one(".fn_old_price"))
     stock, available = _stock(card.select_one(".product__label--stock"))
+    specifications = [_text(item) for item in card.select(".product__features__item")]
     return InsomniaProduct(
         product_id=product_id,
         name=name,
@@ -87,11 +87,7 @@ def parse_product_card(
         original_price=original if original is not None and original > price else None,
         stock=stock,
         available=available,
-        specifications="\n".join(
-            text
-            for item in card.select(".product__features__item")
-            if (text := _text(item))
-        ),
+        specifications="\n".join(filter(None, specifications)),
         observed_at=observed_at,
     )
 

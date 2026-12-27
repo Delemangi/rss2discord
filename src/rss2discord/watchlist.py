@@ -34,9 +34,10 @@ def find_watched_item(
     is_marketplace = feed.strategy in MARKETPLACE_STRATEGIES
     if price is None and not is_marketplace:
         return None
+    is_resold = _is_resold(feed)
     drop = _drop_percentage(entry)
     for item in watchlist.items:
-        if item.marketplaces_only and not (is_marketplace or feed.resale):
+        if item.marketplaces_only and not is_resold:
             continue
         if price is not None and price < item.min_price_mkd:
             continue
@@ -67,6 +68,11 @@ def send_watchlist_copy(
         mention_user_id=watchlist.mention_user_id,
     )
     return True
+
+
+def _is_resold(feed: FeedConfig) -> bool:
+    """Tell marketplace ads and a shop's used goods from new ones."""
+    return feed.resale or feed.strategy in MARKETPLACE_STRATEGIES
 
 
 def _offers(entry: EntryData, item: WatchlistItem) -> bool:
