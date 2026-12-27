@@ -28,6 +28,7 @@ STRATEGY_METADATA: Final[Mapping[str, StrategyMetadata]] = MappingProxyType(
         "cisa_kev": StrategyMetadata("CISA KEV"),
         "kariera_mk": StrategyMetadata("Kariera.mk"),
         "vrabotuvanje": StrategyMetadata("Vrabotuvanje.com.mk"),
+        "github_advisories": StrategyMetadata("GitHub Advisories"),
         "github_trending": StrategyMetadata("GitHub Trending"),
         "awesome_selfhosted": StrategyMetadata("Awesome-Selfhosted"),
         "huggingface_trending": StrategyMetadata("Hugging Face Trending"),

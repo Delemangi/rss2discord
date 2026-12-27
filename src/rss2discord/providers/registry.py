@@ -37,6 +37,7 @@ from rss2discord.providers.ekupi.prices import EkupiPriceMonitor
 from rss2discord.providers.ekupi.strategy import EkupiStrategy
 from rss2discord.providers.emsc.strategy import EmscStrategy
 from rss2discord.providers.fakulteti_mk.strategy import FakultetiMkStrategy
+from rss2discord.providers.github_advisories.strategy import GitHubAdvisoriesStrategy
 from rss2discord.providers.github_trending.strategy import GitHubTrendingStrategy
 from rss2discord.providers.gjirafa50.background_monitor import (
     Gjirafa50BackgroundPriceMonitor,
@@ -206,6 +207,11 @@ _STRATEGY_SPECS: Final[dict[str, StrategySpec]] = {
     ),
     "vrabotuvanje": StrategySpec(
         discovery=lambda dependencies: VrabotuvanjeStrategy(
+            dependencies.is_shutdown_requested,
+        ),
+    ),
+    "github_advisories": StrategySpec(
+        discovery=lambda dependencies: GitHubAdvisoriesStrategy(
             dependencies.is_shutdown_requested,
         ),
     ),
