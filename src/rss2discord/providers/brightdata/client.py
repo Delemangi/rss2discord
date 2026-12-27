@@ -19,6 +19,7 @@ from rss2discord.providers.brightdata.bounds import (
     BRIGHTDATA_LABEL,
     BRIGHTDATA_MAX_POLLS,
     BRIGHTDATA_MONTHLY_CREDIT_LIMIT,
+    BRIGHTDATA_PAGE_ATTEMPTS,
     BRIGHTDATA_POLL_SECONDS,
     BRIGHTDATA_REDDIT_LISTING_URL,
     BRIGHTDATA_REQUEST_SECONDS,
@@ -108,16 +109,18 @@ class BrightDataRedditClient:
             raise FeedFetchError(BRIGHTDATA_LABEL, "UnsupportedSort")
         if self._is_shutdown_requested():
             raise FeedFetchInterruptedError
-        self._require_budget()
         url = BRIGHTDATA_REDDIT_LISTING_URL.format(subreddit=scope.subreddit)
-        posts = parse_reddit_listing(
-            _page_html(self._collect(self._trigger(url))),
-            scope.subreddit,
-        )
-        if not posts:
-            # An adult subreddit, a login wall, or a changed page layout.
-            raise FeedFetchError(BRIGHTDATA_LABEL, "NoReadablePosts")
-        return RedditPage(posts=posts, after=None)
+        for _ in range(BRIGHTDATA_PAGE_ATTEMPTS):
+            self._require_budget()
+            posts = parse_reddit_listing(
+                _page_html(self._collect(self._trigger(url))),
+                scope.subreddit,
+            )
+            if posts:
+                return RedditPage(posts=posts, after=None)
+            logger.info("Bright Data returned no posts for r/%s", scope.subreddit)
+        # An adult subreddit, a login wall, or a changed page layout.
+        raise FeedFetchError(BRIGHTDATA_LABEL, "NoReadablePosts")
 
     def _require_budget(self) -> None:
         month_start = self._now().astimezone(UTC).strftime("%Y-%m-01")
