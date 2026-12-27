@@ -19,6 +19,7 @@ from rss2discord.discord.card_spec import (
     TEXT_DISPLAY_COMPONENT,
 )
 from rss2discord.discord.message import WebhookMessage
+from rss2discord.discord.price_text import tidy_prices
 from rss2discord.discord.report import (
     csv_safe,
     html_shell,
@@ -285,7 +286,8 @@ def _move_line(
         .replace("\r", "")
     )
     line = (
-        f"{previous_price} → {record.current_price} ({percent:+.1f}%) [{title}]({link})"
+        f"{tidy_prices(previous_price)} → {tidy_prices(record.current_price)} "
+        f"({percent:+.1f}%) [{title}]({link})"
     )
     marker = _low_marker(_context_for(record, contexts))
     return f"{line} · {marker}" if marker else line

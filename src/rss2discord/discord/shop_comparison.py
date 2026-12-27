@@ -5,6 +5,7 @@ from typing import Final
 from rss2discord.models import ShopOffer
 
 from .card_text import escape_metadata_text, safe_markdown_url
+from .price_text import tidy_prices
 
 MAX_LISTED_SHOPS: Final = 3
 
@@ -28,7 +29,7 @@ def _shop_list(
     with_price: bool = True,
 ) -> str:
     return " · ".join(
-        f"{_shop_link(offer)} {escape_metadata_text(offer.price)}"
+        f"{_shop_link(offer)} {escape_metadata_text(tidy_prices(offer.price))}"
         if with_price
         else _shop_link(offer)
         for offer in offers[:MAX_LISTED_SHOPS]

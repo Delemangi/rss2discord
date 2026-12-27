@@ -325,8 +325,8 @@ def test_components_v2_payload_without_discount_is_unchanged() -> None:
             author="Author",
             timestamp="2026-07-20T12:00:00+00:00",
             source_metrics=(
-                SourceMetric("Price", "80 MKD"),
-                SourceMetric("Original", "100 MKD"),
+                SourceMetric("Price", "80 ден."),
+                SourceMetric("Original", "100 ден."),
             ),
         ),
     )
@@ -347,7 +347,7 @@ def test_components_v2_payload_without_discount_is_unchanged() -> None:
                         "type": 10,
                     },
                     {
-                        "content": "Price: **80 MKD**\n-# \u200b\n-# Original: 100 MKD",
+                        "content": "Price: **80 ден.**\n-# \u200b\n-# Original: 100 ден.",
                         "type": 10,
                     },
                     {"content": "Description", "type": 10},
@@ -374,7 +374,7 @@ def test_discount_badge_respects_text_limits() -> None:
             description="D" * 5000,
             author="",
             timestamp=None,
-            source_metrics=(SourceMetric("Price", "80 MKD"),),
+            source_metrics=(SourceMetric("Price", "80 ден."),),
             discount_percentage="20.0%",
         ),
     )
@@ -400,9 +400,9 @@ def test_price_change_card_without_history_fields_is_unchanged() -> None:
             author="Author",
             timestamp="2026-07-20T12:00:00+00:00",
             source_metrics=(
-                SourceMetric("Price", "80 MKD"),
-                SourceMetric("Previous", "90 MKD", prior=True),
-                SourceMetric("Original", "100 MKD"),
+                SourceMetric("Price", "80 ден."),
+                SourceMetric("Previous", "90 ден.", prior=True),
+                SourceMetric("Original", "100 ден."),
             ),
             price_change_percentage="-11.1%",
             discount_percentage="20.0%",
@@ -425,7 +425,7 @@ def test_price_change_card_without_history_fields_is_unchanged() -> None:
                         "type": 10,
                     },
                     {
-                        "content": "Price: **80 MKD** ~~90 MKD~~\n-# \u200b\n-# Change: -11.1% · Discount: 20% off list\n-# List price: 100 MKD",
+                        "content": "Price: **80 ден.** ~~90 ден.~~\n-# \u200b\n-# Change: -11.1% · Discount: 20% off list\n-# List price: 100 ден.",
                         "type": 10,
                     },
                     {"content": "Description", "type": 10},
@@ -450,11 +450,11 @@ def test_period_low_badge_respects_text_limits() -> None:
             description="D" * 5000,
             author="",
             timestamp=None,
-            source_metrics=(SourceMetric("Price", "80 MKD"),),
+            source_metrics=(SourceMetric("Price", "80 ден."),),
             price_change_percentage="-11.1%",
             price_direction=PriceDirection.DECREASE,
-            price_period_low="80 MKD",
-            price_period_high="120 MKD",
+            price_period_low="80 ден.",
+            price_period_high="120 ден.",
             price_is_period_low=True,
         ),
     )
@@ -480,9 +480,9 @@ def test_restocked_false_price_change_card_is_unchanged() -> None:
             author="Author",
             timestamp="2026-07-20T12:00:00+00:00",
             source_metrics=(
-                SourceMetric("Price", "80 MKD"),
-                SourceMetric("Previous", "90 MKD", prior=True),
-                SourceMetric("Original", "100 MKD"),
+                SourceMetric("Price", "80 ден."),
+                SourceMetric("Previous", "90 ден.", prior=True),
+                SourceMetric("Original", "100 ден."),
             ),
             price_change_percentage="-11.1%",
             discount_percentage="20.0%",
@@ -506,7 +506,7 @@ def test_restocked_false_price_change_card_is_unchanged() -> None:
                         "type": 10,
                     },
                     {
-                        "content": "Price: **80 MKD** ~~90 MKD~~\n-# \u200b\n-# Change: -11.1% · Discount: 20% off list\n-# List price: 100 MKD",
+                        "content": "Price: **80 ден.** ~~90 ден.~~\n-# \u200b\n-# Change: -11.1% · Discount: 20% off list\n-# List price: 100 ден.",
                         "type": 10,
                     },
                     {"content": "Description", "type": 10},
@@ -532,8 +532,8 @@ def test_restocked_false_discovery_card_is_unchanged() -> None:
             author="Author",
             timestamp="2026-07-20T12:00:00+00:00",
             source_metrics=(
-                SourceMetric("Price", "80 MKD"),
-                SourceMetric("Original", "100 MKD"),
+                SourceMetric("Price", "80 ден."),
+                SourceMetric("Original", "100 ден."),
             ),
             discount_percentage="20.0%",
             restocked=False,
@@ -555,7 +555,7 @@ def test_restocked_false_discovery_card_is_unchanged() -> None:
                         "type": 10,
                     },
                     {
-                        "content": "Price: **80 MKD** ~~100 MKD~~ · **20% off list**",
+                        "content": "Price: **80 ден.** ~~100 ден.~~ · **20% off list**",
                         "type": 10,
                     },
                     {"content": "Description", "type": 10},
@@ -583,7 +583,7 @@ def test_restock_badge_respects_text_limits() -> None:
             description="D" * 5000,
             author="",
             timestamp=None,
-            source_metrics=(SourceMetric("Price", "80 MKD"),),
+            source_metrics=(SourceMetric("Price", "80 ден."),),
             restocked=True,
         ),
     )
@@ -608,12 +608,12 @@ def test_combined_restock_and_period_low_badges_respect_text_limits() -> None:
             description="D" * 5000,
             author="",
             timestamp=None,
-            source_metrics=(SourceMetric("Price", "80 MKD"),),
+            source_metrics=(SourceMetric("Price", "80 ден."),),
             restocked=True,
             price_change_percentage="-11.1%",
             price_direction=PriceDirection.DECREASE,
-            price_period_low="80 MKD",
-            price_period_high="120 MKD",
+            price_period_low="80 ден.",
+            price_period_high="120 ден.",
             price_is_period_low=True,
         ),
     )
@@ -639,11 +639,11 @@ def test_period_range_respects_text_limits() -> None:
             description="D" * 5000,
             author="",
             timestamp=None,
-            source_metrics=(SourceMetric("Price", "85 MKD"),),
+            source_metrics=(SourceMetric("Price", "85 ден."),),
             price_change_percentage="-5.6%",
             price_direction=PriceDirection.DECREASE,
-            price_period_low="80 MKD",
-            price_period_high="120 MKD",
+            price_period_low="80 ден.",
+            price_period_high="120 ден.",
             price_is_period_low=False,
         ),
     )
@@ -656,4 +656,4 @@ def test_period_range_respects_text_limits() -> None:
     assert len(contents[0]) <= MAX_HEADING_CHARACTERS
     assert contents[-1] == "-# News"
     assert len(contents[-1]) <= MAX_FOOTER_LINE_CHARACTERS
-    assert any("30-day range: 80 MKD – 120 MKD" in content for content in contents)
+    assert any("30-day range: 80 ден. – 120 ден." in content for content in contents)

@@ -504,7 +504,7 @@ def test_digest_keeps_a_restock_with_a_real_move_in_the_drop_list() -> None:
 
     assert "1 restocked" in description
     assert "Largest drops" in description
-    assert "100 MKD → 80 MKD" in description
+    assert "100 ден. → 80 ден." in description
 
 
 def test_digest_marks_a_top_drop_at_a_new_low() -> None:

@@ -496,7 +496,7 @@ def test_deal_card_is_gold_with_a_reason_badge() -> None:
 
     assert container["accent_color"] == DEAL_ACCENT_COLOR
     rendered = str(container["components"])
-    assert "🔥 **40% below the usual 10000 MKD**" in rendered
+    assert "🔥 **40% below the usual 10.000 ден.**" in rendered
     assert "Great deal: " in rendered
     assert "Price drop: " not in rendered
 
