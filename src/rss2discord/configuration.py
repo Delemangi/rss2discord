@@ -280,6 +280,11 @@ class WatchlistItem(BaseModel):
     exclude: tuple[NonEmptyString, ...] = ()
     # Keeps out accessories, which usually name the product they fit.
     min_price_mkd: Annotated[int, Field(ge=0)] = 0
+    # Skips smaller price drops; new offers and restocks are always posted.
+    min_price_drop_percentage: Annotated[
+        float,
+        Field(ge=0, lt=100, allow_inf_nan=False),
+    ] = 0
 
 
 class WatchlistConfig(BaseModel):

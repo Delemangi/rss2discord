@@ -91,6 +91,8 @@ log_file_count: 5
 #       match: "5090"
 #       exclude: [] # Skip titles containing any of these, such as "laptop".
 #       min_price_mkd: 60000 # Keeps out accessories; euro prices are converted.
+#       min_price_drop_percentage: 10 # Optional; skips smaller price drops, but
+#       # never new offers or restocks.
 
 # Optional AI deals for Pazar3 and Reklama5. Each delivered listing is sent to
 # an OpenAI-compatible chat model (OpenCode Go by default), which identifies
