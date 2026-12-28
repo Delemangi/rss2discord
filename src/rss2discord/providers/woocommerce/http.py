@@ -15,6 +15,7 @@ from rss2discord.providers.woocommerce.bounds import (
     MAX_WOOCOMMERCE_REDIRECTS,
     MAX_WOOCOMMERCE_RESPONSE_BYTES,
     WOOCOMMERCE_CATEGORIES_API_PATH,
+    WOOCOMMERCE_CATEGORIES_PER_PAGE,
     WOOCOMMERCE_LABEL,
     WOOCOMMERCE_PRODUCT_FIELDS,
     WOOCOMMERCE_STORE_API_PATH,
@@ -118,7 +119,7 @@ class WooCommerceHttpClient:
             query = urlencode(
                 {
                     "page": page,
-                    "per_page": 100,
+                    "per_page": WOOCOMMERCE_CATEGORIES_PER_PAGE,
                     "_fields": "id,name,slug",
                 },
             )
@@ -135,12 +136,18 @@ class WooCommerceHttpClient:
                 raise FeedFetchError(WOOCOMMERCE_LABEL, "InvalidResponse") from None
             for category in page_categories:
                 if category.id in seen:
-                    raise FeedFetchError(WOOCOMMERCE_LABEL, "DuplicateCategoryId")
+                    # Categories with the same name can swap places between
+                    # requests, so one may show up on two pages.
+                    continue
                 seen.add(category.id)
                 categories.append(category)
                 if len(categories) > MAX_WOOCOMMERCE_CATEGORIES:
                     raise FeedFetchError(WOOCOMMERCE_LABEL, "CategoryLimitExceeded")
-            if page >= total_pages:
+            # Some shops report too few pages, so a full page is never the last.
+            if (
+                page >= total_pages
+                and len(page_categories) < WOOCOMMERCE_CATEGORIES_PER_PAGE
+            ):
                 return tuple(categories)
         raise FeedFetchError(WOOCOMMERCE_LABEL, "CategoryLimitExceeded")
 

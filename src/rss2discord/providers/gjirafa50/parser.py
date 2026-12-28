@@ -3,6 +3,7 @@
 import re
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
+from html import unescape
 from typing import Annotated, ClassVar, Final
 from urllib.parse import urljoin, urlsplit
 
@@ -31,6 +32,7 @@ MAX_GJIRAFA50_PAGE_PRODUCTS: Final = 24
 MAX_GJIRAFA50_HTML_TAG_TOKENS: Final = 10_000
 MAX_GJIRAFA50_PRICE_TEXT_LENGTH: Final = 20
 MAX_GJIRAFA50_PRICE_THOUSANDS_GROUPS: Final = (MAX_PRICE_AMOUNT_WHOLE_DIGITS - 1) // 3
+LINE_BREAK_TAG: Final = re.compile(r"<br\s*/?>", re.IGNORECASE)
 GJIRAFA50_PRICE_PATTERN: Final = re.compile(
     rf"(?:0|[1-9][0-9]{{0,{MAX_PRICE_AMOUNT_WHOLE_DIGITS - 1}}}|"
     rf"[1-9][0-9]{{0,2}}(?:\.[0-9]{{3}})"
@@ -96,8 +98,7 @@ def _parse_product(
     title_link = card.select_one(".product-title a[href]")
     if title_link is None:
         raise FeedFetchError(GJIRAFA50_LABEL, "InvalidProduct")
-    # The shop escapes some inch marks twice, as in 43\\".
-    title = title_link.get_text(" ", strip=True).replace('\\"', '"')
+    title = _clean_title(title_link.get_text(" ", strip=True))
     href = _attribute(title_link, "href")
     if not title or len(title) > MAX_GJIRAFA50_TEXT_LENGTH:
         raise FeedFetchError(GJIRAFA50_LABEL, "InvalidProduct")
@@ -124,6 +125,12 @@ def _parse_product(
         formatted,
         observed_at,
     )
+
+
+def _clean_title(text: str) -> str:
+    """Undo the second round of escaping the shop applies to some titles."""
+    unescaped = unescape(text).replace('\\"', '"')
+    return " ".join(LINE_BREAK_TAG.sub(" ", unescaped).split())
 
 
 def _attribute(tag: Tag, name: str) -> str:
