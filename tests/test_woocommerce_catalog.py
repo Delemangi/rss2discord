@@ -216,6 +216,36 @@ def test_woocommerce_catalog_rejects_page_limit(
         catalog(monkeypatch, [response])
 
 
+def test_woocommerce_catalog_finds_a_category_despite_shifting_pages(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Given - the shop reports one page, and a category repeats on the second
+    first_page = [
+        category_payload(number, f"Category {number}", f"category-{number}")
+        for number in range(1, 101)
+    ]
+    second_page = [first_page[-1], category_payload(200, "SSD/HDD", "ssd-hdd")]
+    headers = {"X-WP-TotalPages": "1"}
+    get = RecordingGet(
+        [
+            StubResponse(categories_payload(first_page), headers=headers),
+            StubResponse(categories_payload(second_page), headers=headers),
+            _page([1], total=1, pages=1),
+        ],
+    )
+    monkeypatch.setattr(woocommerce_http.requests, "get", get)
+
+    # When
+    products = WooCommerceCatalogClient().fetch_catalog(
+        CATEGORY_URL,
+        retry_policy=no_wait_fetch_retry_policy(),
+        is_shutdown_requested=lambda: False,
+    )
+
+    # Then
+    assert [product.id for product in products] == [1]
+
+
 def test_woocommerce_catalog_rejects_unknown_category(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

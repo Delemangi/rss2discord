@@ -214,3 +214,14 @@ def test_parser_removes_the_backslash_before_an_inch_mark() -> None:
     page = parse_gjirafa50_page(payload, datetime.now(UTC), ROOT_URL)
 
     assert page.products[0].title == 'TV 43"'
+
+
+def test_parser_cleans_titles_the_shop_escaped_twice() -> None:
+    payload = catalog_payload(1, [(1, 100)]).replace(
+        b">Product 1<",
+        b">LANCOM R&amp;amp;S&amp;nbsp;&amp;nbsp;39&amp;quot;&lt;br /&gt;<",
+    )
+
+    page = parse_gjirafa50_page(payload, datetime.now(UTC), ROOT_URL)
+
+    assert page.products[0].title == 'LANCOM R&S 39"'
