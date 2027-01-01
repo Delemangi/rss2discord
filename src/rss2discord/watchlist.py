@@ -28,8 +28,6 @@ def find_watched_item(
     watchlist: WatchlistConfig,
 ) -> WatchlistItem | None:
     """Return the first watched item an entry offers, or ``None``."""
-    if feed.id in watchlist.exclude_feeds:
-        return None
     if entry.price_direction is PriceDirection.INCREASE:
         return None
     price = _price_mkd(entry)
@@ -57,7 +55,7 @@ def send_watchlist_copy(
     sleep: Callable[[float], bool],
 ) -> bool:
     """Repost a delivered card about a watched item; return whether it was tried."""
-    if watchlist is None:
+    if watchlist is None or message.feed.id in watchlist.exclude_feeds:
         return False
     if find_watched_item(message.feed, message.entry, watchlist) is None:
         return False

@@ -104,11 +104,19 @@ def test_accessories_articles_and_other_numbers_do_not_match(
     assert find_watched_item(feed(), entry(title, price), WATCHLIST) is None
 
 
-def test_excluded_feeds_never_match() -> None:
+def test_excluded_feeds_are_never_copied() -> None:
     watchlist = WATCHLIST.model_copy(update={"exclude_feeds": ("shop",)})
+    sender = Mock()
 
-    assert find_watched_item(feed(), entry(), WATCHLIST) is not None
-    assert find_watched_item(feed(), entry(), watchlist) is None
+    copied = send_watchlist_copy(
+        message(entry()),
+        watchlist,
+        sender,
+        lambda _seconds: False,
+    )
+
+    assert not copied
+    assert sender.mock_calls == []
 
 
 def test_excluded_feeds_must_exist() -> None:
