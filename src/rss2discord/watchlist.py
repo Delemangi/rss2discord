@@ -28,6 +28,8 @@ def find_watched_item(
     watchlist: WatchlistConfig,
 ) -> WatchlistItem | None:
     """Return the first watched item an entry offers, or ``None``."""
+    if feed.id in watchlist.exclude_feeds:
+        return None
     if entry.price_direction is PriceDirection.INCREASE:
         return None
     price = _price_mkd(entry)

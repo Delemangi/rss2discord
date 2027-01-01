@@ -85,6 +85,7 @@ log_file_count: 5
 # not retried.
 # watchlist:
 #   webhook_ref: watchlist # Or webhook: "https://discord.com/api/webhooks/..."
+#   exclude_feeds: [] # Feed IDs that are never copied to the watchlist.
 #   mention_user_id: "YOUR_DISCORD_USER_ID" # Optional; pings you with each post.
 #   items:
 #     - name: "RTX 5090"

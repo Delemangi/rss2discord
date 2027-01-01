@@ -104,6 +104,26 @@ def test_accessories_articles_and_other_numbers_do_not_match(
     assert find_watched_item(feed(), entry(title, price), WATCHLIST) is None
 
 
+def test_excluded_feeds_never_match() -> None:
+    watchlist = WATCHLIST.model_copy(update={"exclude_feeds": ("shop",)})
+
+    assert find_watched_item(feed(), entry(), WATCHLIST) is not None
+    assert find_watched_item(feed(), entry(), watchlist) is None
+
+
+def test_excluded_feeds_must_exist() -> None:
+    config = {
+        "feeds": [feed().model_dump()],
+        "watchlist": {**WATCHLIST.model_dump(), "exclude_feeds": ["nope"]},
+    }
+
+    with pytest.raises(
+        ValidationError,
+        match="watchlist exclude_feeds lists unknown feeds: nope",
+    ):
+        AppConfig.model_validate(config)
+
+
 @pytest.mark.parametrize("price", [None, "1 €", "По договор"])
 def test_marketplace_ads_match_without_a_real_price(price: str | None) -> None:
     ad = entry("5090 Founders Edition", price)
