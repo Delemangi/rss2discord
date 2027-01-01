@@ -313,6 +313,7 @@ class WatchlistConfig(BaseModel):
     # Discord user to ping with every post; quote it, since it is a long number.
     mention_user_id: Annotated[str, Field(pattern=r"^\d{17,20}$")] | None = None
     items: Annotated[tuple[WatchlistItem, ...], Field(min_length=1)]
+    exclude_feeds: tuple[FeedIdValue, ...] = ()
 
 
 LISTING_DEAL_STRATEGIES: Final = frozenset({"pazar3", "reklama5"})
@@ -409,14 +410,15 @@ class AppConfig(BaseModel):
         return resolved_data
 
     @model_validator(mode="after")
-    def require_known_deal_feeds(self) -> Self:
-        if self.deals is None:
-            return self
+    def require_known_excluded_feeds(self) -> Self:
         feed_ids = {feed.id for feed in self.feeds}
-        unknown = sorted(set(self.deals.exclude_feeds) - feed_ids)
-        if unknown:
-            msg = f"deals exclude_feeds lists unknown feeds: {', '.join(unknown)}"
-            raise ValueError(msg)
+        for owner, section in (("deals", self.deals), ("watchlist", self.watchlist)):
+            if section is None:
+                continue
+            unknown = sorted(set(section.exclude_feeds) - feed_ids)
+            if unknown:
+                msg = f"{owner} exclude_feeds lists unknown feeds: {', '.join(unknown)}"
+                raise ValueError(msg)
         return self
 
     @model_validator(mode="after")
